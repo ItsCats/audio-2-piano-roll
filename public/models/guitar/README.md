@@ -1,0 +1,51 @@
+# Guitar tab models (ONNX, int8 weights)
+
+Piano2Vision's guitar transcription: given a recording of a guitar, these models say for every 11.6 ms
+frame which fret each of the six strings plays (or that it is silent), and where notes start. The app
+turns that into notes with string and fret (`src/lib/guitar/transcribe/`). They run in the browser with
+ONNX Runtime Web (WebAssembly), only when you import a song with the Guitar option.
+
+**License: CC BY-NC-SA 4.0 (non-commercial, share alike), separate from the site's AGPL code. See
+[LICENSE](LICENSE) for the attribution and the training data.**
+
+| | |
+|---|---|
+| Architecture | [Guitab](https://github.com/DanieleMorotti/guitab) (Daniele Morotti; MIT code): CQT front end, convolution + transformer, a tab head (per string: silent or fret 0..19) and an onset head |
+| Weights | fine-tuned by the Piano2Vision contributors from Guitab's published weights ([huggingface.co/danmor/guitab](https://huggingface.co/danmor/guitab), CC BY-NC-SA 4.0) |
+| Input | `x` [1, 432, 288] float32: 5 s of Guitab's log-CQT feature (22.05 kHz, hop 256, 36 bins per octave from E1, 0..1) |
+| Outputs | `tab` [1, 432, 6, C] probabilities (C = 21: silent + frets 0..19; later models may have C = 25), `onset` [1, 432, 6] probabilities; string order low E … high e |
+| Note extraction | Guitab's `extract_notes` with its DEFAULT_PARAMS; each model's own settings (e.g. `onset`) are in `src/lib/guitar/transcribe/manifest.json` |
+| Files | `<id>.part1.bin`, `<id>.part2.bin`, …: one ONNX file split into pieces of at most 9.5 MB (Netlify recommends at most 10 MB per file). `cat <id>.part*.bin > <id>.onnx` restores it; the worker joins the pieces, checks the sha256 and keeps the file in the browser's Cache API |
+
+## Shipped models
+
+| Id | Used for | Size | SHA-256 (joined) | Notes |
+|---|---|---|---|---|
+| `guitar-normal` | "Normal" | 5,810,227 bytes (1 piece) | `df9b81313c4a2b3a40cf4a03d20d1f5727d94de0abe9c990f029246550ba510c` | Guitab "small" size; note threshold `onset` 0.65 (Guitab's default is 0.6); note lengths with Guitab's default `frame` 0.6, `legato` 8, `reattack` 0.75, kept on purpose (the settings tuned for the big model found fewer notes with this one) |
+| `guitar-high` | "High accuracy" | 23,050,238 bytes (3 pieces) | `2b5f9714d7022eb9b322fcb72a2928b2f80ad3a40fe1b33c877f859cb171d964` | Guitab "mid" size; `onset` 0.6, `frame` 0.4, `legato` 12, `reattack` 0.75 (notes no longer end too early) |
+
+Both: 21 classes per string (silent + frets 0..19), int8 weights (the big one scores the same as its full-precision
+version). The settings were chosen on check sets, never on test songs. `GUITAR_MODEL_SLOTS` in
+`src/lib/guitar/transcribe/slots.ts` says which file each option uses.
+
+The training notices that must stay with the weights are next to them: `NOTICE-gen.txt` (generated clips made from
+EGFxSet and EG-IPT notes), `NOTICE-guitar-techs.txt` (Guitar-TECHS) and `NOTICE-captures.txt` (the amp captures and
+cabinet impulse responses used to process training audio; none of them is contained in the weights).
+
+## Adding or replacing a model
+
+```bash
+node scripts/package-guitar-model.mjs guitar-normal path/to/guitar-normal.int8.onnx   # reads path/to/guitar-normal.int8.json too
+node scripts/package-guitar-model.mjs guitar-high   path/to/guitar-high.int8.onnx
+# a new id instead (e.g. guitar-high-v2): point the option at it, one line in src/lib/guitar/transcribe/slots.ts:
+#   export const GUITAR_MODEL_SLOTS = { normal: 'guitar-normal', high: 'guitar-high-v2' };
+node scripts/package-guitar-model.mjs --remove guitar-high
+```
+
+Replacing a file under the same id is safe too: the browser asks for it with `?v=<sha256 prefix>`, so the new
+file is fetched and the old cached copy is dropped.
+
+The `.json` next to a model may hold Guitab's decoding settings (`onset`, `frame`, `legato`, `reattack`,
+…) and `frets` / `tab_classes`; missing ones mean 20 frets / 21 classes and Guitab's defaults. After a
+change, write the parity reference again (`tests/guitar/makeRef.run.ts`) so `tests/unit/guitarParity.test.ts`
+checks the new model, and update this table.

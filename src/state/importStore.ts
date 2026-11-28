@@ -47,6 +47,7 @@ import type { Gray, Quad, ReadProgress } from '../lib/omr';
 import { isSheetReaderId, NO_TEMPO_READ_WARNING, quickStaysAfterCrash, readerOf, sheetReaderChoice, type SheetReaderId } from '../lib/omr/readers';
 import { toast } from './toastStore';
 import { holdReload } from '../lib/newVersion';
+import { useGuitarUi } from './guitarUi';
 
 export type ImportStage = TranscriptionStage | 'downloading' | 'uploading' | 'done' | 'error';
 
@@ -94,7 +95,13 @@ export interface ImportJob {
   reanalyzeResult?: ReanalyzeResult;
   /** a failure with a heading of its own (above `error`) */
   errorTitle?: string;
+  /** a guitar import (lib/guitar): the timeline says "Finding the guitar notes" */
+  guitar?: { input: GuitarInputChoice; slot: GuitarSlotChoice };
 }
+
+/** Guitar import choices: a guitar-only recording or a full song; the normal or high-accuracy model. */
+export type GuitarInputChoice = 'guitar' | 'mix';
+export type GuitarSlotChoice = 'normal' | 'high';
 
 /**
  * Why an "Analyze again" failed, when that needs its own words: the song was deleted while it ran, the
@@ -190,7 +197,14 @@ export interface ImportPrefs {
   pianoBlend?: boolean;
   /** the sheet-music reader picked on the "MIDI / Sheet music" tab (absent: the device default, src/lib/omr/readers.ts) */
   sheetReader?: SheetReaderId;
+  /**
+   * The Import page's Guitar choices (absent: piano, the guitar defaults): `on` the page imports audio as
+   * guitar, `input` guitar only or full song, `model` normal or high accuracy. Older app versions drop it.
+   */
+  guitar?: { on: boolean; input: GuitarInputChoice; model: GuitarSlotChoice };
 }
+
+export const GUITAR_PREF_DEFAULT: NonNullable<ImportPrefs['guitar']> = { on: false, input: 'guitar', model: 'normal' };
 
 interface ImportState {
   job: ImportJob | null;
@@ -204,6 +218,8 @@ interface ImportState {
   setPianoBlendPref: (value: boolean) => void;
   /** remember the sheet-music reader picked */
   setSheetReaderPref: (value: SheetReaderId) => void;
+  /** remember the Guitar choices */
+  setGuitarPref: (patch: Partial<NonNullable<ImportPrefs['guitar']>>) => void;
   /** the last failed import's retry and recording (cleared by the next import, Dismiss or Cancel) */
   failed: FailedImport | null;
   /** `separate` defaults to the user's choice for the current detection preset */
@@ -246,6 +262,15 @@ interface ImportState {
   ) => Promise<string | null>;
   importDemo: () => Promise<string>;
   /**
+   * A recording imported as guitar (lib/guitar/importGuitar.ts): a full song is separated first (the
+   * "other" stem), then our guitar model finds the notes with string and fret. Defaults: the remembered
+   * Guitar choices.
+   */
+  importGuitar: (
+    blob: Blob,
+    meta: { title: string; artist?: string; source: SongSource; fileName?: string; input?: GuitarInputChoice; slot?: GuitarSlotChoice; pendingId?: string },
+  ) => Promise<string | null>;
+  /**
    * "Analyze again": the stored song's recording analyzed once more with these options, its notes
    * replaced (every level rebuilt) and the old notes kept as its other version. Nothing is written
    * before the new notes exist, so a cancel, a failure or a killed tab leaves the song as it was.
@@ -268,7 +293,7 @@ function loadPrefs(): ImportPrefs {
   }
 }
 
-/** The stored prefs (older records lack `engine`, `pianoModel`, `pianoBlend` and `sheetReader`; anything unexpected is dropped). */
+/** The stored prefs (older records lack `engine`, `pianoModel`, `pianoBlend`, `sheetReader` and `guitar`; anything unexpected is dropped). */
 export function parsePrefs(raw: string | null): ImportPrefs {
   try {
     if (!raw) return { separate: {} };
@@ -286,6 +311,15 @@ export function parsePrefs(raw: string | null): ImportPrefs {
       ...(p.pianoModel === true ? { pianoModel: true } : {}),
       ...(typeof p.pianoBlend === 'boolean' ? { pianoBlend: p.pianoBlend } : {}),
       ...(isSheetReaderId(p.sheetReader) ? { sheetReader: p.sheetReader } : {}),
+      ...(p.guitar && typeof p.guitar === 'object'
+        ? {
+            guitar: {
+              on: p.guitar.on === true,
+              input: p.guitar.input === 'mix' ? ('mix' as const) : ('guitar' as const),
+              model: p.guitar.model === 'high' ? ('high' as const) : ('normal' as const),
+            },
+          }
+        : {}),
     };
   } catch {
     return { separate: {} };
@@ -680,6 +714,44 @@ export async function checkCrashedSpecialist(turnOff: () => void): Promise<boole
   return true;
 }
 
+/** the guitar import's marker: { pendingId?, phase: 'separating' | 'model', slot } */
+export const GUITAR_RUNNING_KEY = 'piano2vision-guitar-running';
+const GUITAR_RUNNING_LOCK = 'piano2vision-guitar-running';
+/** interrupted guitar-import records whose run took the tab down, and where */
+const crashedGuitarRecords = new Map<string, { phase: string; slot: string }>();
+
+/**
+ * A tab that died during a guitar import: the record it left is resumed more lightly (guitarResume) and a
+ * toast says why. After a crash in separation the song is used as it is; after a crash in the
+ * high-accuracy model the normal one is used.
+ */
+export async function checkCrashedGuitar(turnOffHigh: () => void): Promise<boolean> {
+  const m = await takeCrashMarker(GUITAR_RUNNING_KEY, GUITAR_RUNNING_LOCK);
+  if (!m) return false;
+  const phase = m.phase === 'separating' ? 'separating' : 'model';
+  const slot = m.slot === 'high' ? 'high' : 'normal';
+  if (typeof m.pendingId === 'string') crashedGuitarRecords.set(m.pendingId, { phase, slot });
+  if (phase === 'model' && slot === 'high') turnOffHigh();
+  toast.warn(
+    'The guitar import stopped the page',
+    phase === 'separating'
+      ? 'The page most likely ran out of memory while removing the singing, drums and bass. Close other tabs and try again, or use “Guitar only”.'
+      : slot === 'high'
+        ? 'The page most likely ran out of memory while the high-accuracy guitar model ran, so “Normal” is picked again.'
+        : 'The page most likely ran out of memory while the guitar model ran. Close other tabs and try again.',
+  );
+  return true;
+}
+
+/** How an interrupted guitar import runs again: as started, unless that took the tab down. */
+export function guitarResume(rec: { id: string; guitar?: { input?: unknown; slot?: unknown } }, crashed = crashedGuitarRecords.get(rec.id)): { input: GuitarInputChoice; slot: GuitarSlotChoice } {
+  let input: GuitarInputChoice = rec.guitar?.input === 'mix' ? 'mix' : 'guitar';
+  let slot: GuitarSlotChoice = rec.guitar?.slot === 'high' ? 'high' : 'normal';
+  if (crashed?.phase === 'separating') input = 'guitar';
+  if (crashed?.phase === 'model') slot = 'normal';
+  return { input, slot };
+}
+
 let crashChecks: Promise<void> = Promise.resolve();
 /** Resolves once this page load has looked for crash markers (the interrupted-import notice waits for it). */
 export function crashChecksDone(): Promise<void> {
@@ -747,6 +819,11 @@ const BROWSER_SEP: ImportStage[] = ['decoding', 'separating', 'loading-model', '
 /** in-browser separation with the piano-model blend: the piano model runs after pitch detection */
 const BROWSER_SEP_BLEND: ImportStage[] = ['decoding', 'separating', 'loading-model', 'analyzing', 'piano-model', 'arranging', 'saving'];
 const SERVER_SEP: ImportStage[] = ['uploading', 'separating', 'downloading', ...TRANSCRIBE];
+
+/** a guitar import: decode, (separate,) the guitar model, build the song */
+export function guitarPlan(input: GuitarInputChoice): ImportStage[] {
+  return ['validating', 'decoding', ...(input === 'mix' ? (['separating'] as ImportStage[]) : []), 'loading-model', 'analyzing', 'arranging', 'saving'];
+}
 
 function planFor(kind: SongSource['kind'], sep: SeparationEngine | undefined, youtubeServer = false, blend = false): ImportStage[] {
   if (kind === 'midi' || kind === 'demo' || kind === 'score') return ['validating', 'arranging', 'saving'];
@@ -1238,6 +1315,12 @@ export const useImport = create<ImportState>((set, get) => {
       savePrefs(prefs);
     },
 
+    setGuitarPref: (patch) => {
+      const prefs: ImportPrefs = { ...get().prefs, guitar: { ...GUITAR_PREF_DEFAULT, ...get().prefs.guitar, ...patch } };
+      set({ prefs });
+      savePrefs(prefs);
+    },
+
     setSheetReaderPref: (value) => {
       if (!isSheetReaderId(value)) return;
       const prefs: ImportPrefs = { ...get().prefs, sheetReader: value };
@@ -1492,8 +1575,79 @@ export const useImport = create<ImportState>((set, get) => {
       }
     },
 
+    importGuitar: async (blob, meta) => {
+      const pref = { ...GUITAR_PREF_DEFAULT, ...get().prefs.guitar };
+      const input = meta.input ?? pref.input;
+      const slot = meta.slot ?? pref.model;
+      const ctx = start(meta.title, meta.source.kind, guitarPlan(input), undefined, input === 'mix' ? 'mix' : 'piano', 'basic-pitch', false);
+      ctx.update({ guitar: { input, slot } });
+      const fileName = meta.fileName ?? meta.source.fileName ?? recordingName(meta.title, blob.type);
+      let unmark: () => void = () => {};
+      try {
+        await pend(ctx, {
+          id: meta.pendingId,
+          title: meta.title,
+          artist: meta.artist,
+          kind: meta.source.kind,
+          source: meta.source,
+          blob: blob.size <= PENDING_COPY_MAX_BYTES ? blob : undefined,
+          mimeType: blob.type,
+          fileName,
+          separate: input === 'mix',
+          // the guitar choices, so a killed tab's import runs again as guitar (older versions ignore them)
+          ...({ guitar: { input, slot } } as Record<string, unknown>),
+        });
+        const { transcribeGuitar, songFromGuitar } = await import('../lib/guitar/importGuitar');
+        if (ctx.signal.aborted) return null;
+        const result = await transcribeGuitar(blob, {
+          input,
+          slot,
+          signal: ctx.signal,
+          onProgress: ctx.onProgress,
+          onPhase: (phase) => {
+            unmark();
+            unmark = setCrashMarker(GUITAR_RUNNING_KEY, GUITAR_RUNNING_LOCK, { pendingId: ctx.pendingId, phase, slot });
+          },
+        });
+        unmark();
+        unmark = () => {};
+        if (ctx.signal.aborted) return null;
+        ctx.update({ stage: 'arranging', progress: null, detail: 'Building the tab and the piano levels' });
+        const song = songFromGuitar(result, { title: meta.title, artist: meta.artist, source: meta.source, slot });
+        song.transcription.warnings = [...ctx.early, ...song.transcription.warnings];
+        ctx.update({ warnings: song.transcription.warnings, stage: 'saving', progress: null, detail: 'Saving to your library' });
+        try {
+          try {
+            await saveAudio(song.id, blob, fileName);
+          } catch (err) {
+            if (!ctx.unpend || !isQuotaError(err)) throw err;
+            await ctx.unpend();
+            await saveAudio(song.id, blob, fileName);
+          }
+        } catch (err) {
+          song.hasAudio = false;
+          toast.warn('Original audio not stored', `Browser storage is full or unavailable (${(err as Error).message}). The tab is still saved.`);
+        }
+        // its first open in the Studio shows the Guitar view
+        useGuitarUi.getState().markOpenOnce(song.id);
+        return await finish(ctx, song);
+      } catch (err) {
+        unmark();
+        return fail(ctx, err, {
+          retry: () => get().importGuitar(blob, { ...meta, input, slot, pendingId: undefined }),
+          recording: isRecording(meta.source.kind) ? { blob, fileName } : undefined,
+        });
+      }
+    },
+
     resumePending: async (rec, resumeOpts = {}) => {
       if (!rec.blob) return null;
+      // a guitar import runs again as guitar (more lightly if it took the tab down)
+      if ((rec as PendingImport & { guitar?: unknown }).guitar) {
+        await crashChecks;
+        const { input, slot } = guitarResume(rec as PendingImport & { guitar?: { input?: unknown; slot?: unknown } });
+        return get().importGuitar(rec.blob, { title: rec.title, artist: rec.artist, source: rec.source, fileName: rec.fileName, input, slot, pendingId: rec.id });
+      }
       if (rec.kind === 'score') {
         const sheet = rec.sheet;
         if (!sheet) return null;
@@ -1812,6 +1966,7 @@ if (typeof window !== 'undefined') {
         checkCrashedSeparation((preset) => useImport.getState().setSeparatePref(preset, false, 'browser')),
         checkCrashedSpecialist(() => useImport.getState().setPianoModelPref(false)),
         checkCrashedBlend(() => useImport.getState().setPianoBlendPref(false)),
+        checkCrashedGuitar(() => useImport.getState().setGuitarPref({ model: 'normal' })),
       ])
         // (after them: a crash during "Analyze again" has said it already)
         .then(() => checkInterruptedReanalysis())
@@ -1891,9 +2046,17 @@ export const SHEET_STAGE_LABELS: Partial<Record<ImportStage, string>> = {
 };
 
 /** A stage's label in the progress timeline of this job. */
-export function stageLabel(job: Pick<ImportJob, 'sheet' | 'pianoPart'>, stage: ImportStage): string {
-  return (job.sheet && SHEET_STAGE_LABELS[stage]) || (job.pianoPart && PIANO_PART_STAGE_LABELS[stage]) || STAGE_LABELS[stage];
+export function stageLabel(job: Pick<ImportJob, 'sheet' | 'pianoPart' | 'guitar'>, stage: ImportStage): string {
+  return (job.guitar && GUITAR_STAGE_LABELS[stage]) || (job.sheet && SHEET_STAGE_LABELS[stage]) || (job.pianoPart && PIANO_PART_STAGE_LABELS[stage]) || STAGE_LABELS[stage];
 }
+
+/** Timeline labels of a guitar import (the rest as in STAGE_LABELS). */
+export const GUITAR_STAGE_LABELS: Partial<Record<ImportStage, string>> = {
+  separating: 'Removing singing, drums and bass',
+  'loading-model': 'Getting the guitar model ready',
+  analyzing: 'Finding the guitar notes',
+  arranging: 'Building the tab',
+};
 
 /** Timeline labels of a "Remove singing and drums" import (the rest as in STAGE_LABELS). */
 export const PIANO_PART_STAGE_LABELS: Partial<Record<ImportStage, string>> = {

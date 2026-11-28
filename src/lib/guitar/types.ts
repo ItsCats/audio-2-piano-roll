@@ -1,0 +1,63 @@
+/**
+ * The guitar part of a song (Song.guitar). Every field is optional on Song, so songs without a guitar
+ * part, and older app versions, are unaffected: an older version keeps the field when it saves the song
+ * (it stores the whole object) and simply does not show it.
+ *
+ * Strings are numbered as in tab, MusicXML and Guitar Pro: 1 = the highest string (high e), 6 = the
+ * lowest (low E). Frets count from the capo (0 = open string, or the capo).
+ */
+import type { Difficulty } from '../music/types';
+
+export interface GuitarNote {
+  id: number;
+  /** sounding pitch (tuning and capo applied) */
+  midi: number;
+  /** seconds of song time, like Note */
+  start: number;
+  dur: number;
+  /** 0..1 */
+  vel: number;
+  /** 1 = high e … 6 = low E */
+  string: number;
+  /** fret relative to the capo */
+  fret: number;
+  /** fretting finger (1 = index … 4 = little finger), when worked out */
+  finger?: 1 | 2 | 3 | 4;
+  /** string and fret were set by the user: the fingering pass never moves the note */
+  fixed?: true;
+  /** how sure the model was of this note's fret (0..1), when it came from a transcription */
+  conf?: number;
+  /** a transcribed note moved to another string: where the model heard it (set once, on the first move) */
+  heard?: { string: number; fret: number };
+}
+
+/** Where a guitar part came from. */
+export type GuitarSource =
+  /** heard in a recording by the guitar model ('guitar': a guitar-only recording; 'mix-other': the "other" stem of a full song) */
+  | { kind: 'transcribed'; input: 'guitar' | 'mix-other'; model: 'normal' | 'high'; modelId: string }
+  /** the song's piano notes of one level, fingered for guitar */
+  | { kind: 'from-piano'; level: Difficulty };
+
+export interface GuitarPart {
+  v: 1;
+  id: string;
+  /** "Guitar", "Lead" … */
+  name: string;
+  /** MIDI pitch of each open string, string 1 first (standard: 64 59 55 50 45 40) */
+  tuning: number[];
+  capo: number;
+  source: GuitarSource;
+  /** inferred from audio (an estimate) */
+  estimated: boolean;
+  notes: GuitarNote[];
+  /** the user changed notes by hand */
+  edited?: boolean;
+  createdAt: number;
+}
+
+export interface SongGuitar {
+  v: 1;
+  parts: GuitarPart[];
+  /** id of the part shown in the Guitar view (absent: the first) */
+  active?: string;
+}

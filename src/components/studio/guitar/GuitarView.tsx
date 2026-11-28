@@ -1,0 +1,227 @@
+/**
+ * The Studio's Guitar view: the tab roll with the hand coach (lib/render/guitar/tabRoll.ts) on the audio
+ * clock, dragging sideways to move through the song, and tapping a note to fix it (another string for the
+ * same pitch, or delete it). Loaded with the Guitar code only when a song has a guitar part.
+ */
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { X, Trash2 } from 'lucide-react';
+import { TabRollRenderer } from '../../../lib/render/guitar/tabRoll';
+import { activePart } from '../../../lib/guitar/sanitize';
+import { alternatives, withHeard } from '../../../lib/guitar/convert';
+import { editActivePart } from './guitarEdit';
+import { assignFingers } from '../../../lib/guitar/fingering';
+import { STRING_COLORS, STRING_LONG_NAMES, STRING_NAMES } from '../../../lib/guitar/tuning';
+import type { GuitarNote, GuitarPart } from '../../../lib/guitar/types';
+import { useStudio } from '../../../state/studioStore';
+import { useTransport } from '../../../state/transportStore';
+import { useGuitarUi } from '../../../state/guitarUi';
+import { getPlayer } from '../../../state/playback';
+import { useStageFullscreen } from '../../../state/fullscreenStore';
+import { cn } from '../../ui';
+
+function FixSheet({ part, note, onClose }: { part: GuitarPart; note: GuitarNote; onClose: () => void }) {
+  const alts = alternatives(part, note, 24);
+  const move = (string: number, fret: number) => {
+    editActivePart((p) => ({
+      ...p,
+      edited: true,
+      notes: assignFingers(p.notes.map((n) => (n.id === note.id ? { ...withHeard(p, n, string, fret), fixed: true as const } : n))),
+    }));
+  };
+  const remove = () => {
+    editActivePart((p) => ({ ...p, edited: true, notes: p.notes.filter((n) => n.id !== note.id) }));
+    onClose();
+  };
+  return (
+    <div
+      role="dialog"
+      aria-label="Fix this note"
+      data-testid="guitar-fix"
+      className="absolute inset-x-2 bottom-2 z-10 rounded-xl border border-ink-700 bg-ink-850/95 p-3 shadow-2xl backdrop-blur sm:inset-x-auto sm:right-3 sm:w-[360px]"
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="text-[13.5px] font-semibold text-ink-50">
+            {note.fret === 0 ? `Open ${STRING_LONG_NAMES[note.string - 1]} string` : `Fret ${note.fret} on the ${STRING_LONG_NAMES[note.string - 1]} string`}
+          </p>
+          <p className="text-[12px] text-ink-300">Wrong string? Pick where you’d play it.</p>
+        </div>
+        <button type="button" onClick={onClose} aria-label="Close" className="focus-ring -m-1 flex h-9 w-9 items-center justify-center rounded-lg text-ink-300 hover:text-ink-50">
+          <X size={18} />
+        </button>
+      </div>
+      <div className="mt-2.5 flex flex-wrap gap-1.5">
+        {alts.map((a) => {
+          const on = a.string === note.string;
+          const col = STRING_COLORS[a.string - 1];
+          return (
+            <button
+              key={a.string}
+              type="button"
+              aria-pressed={on}
+              onClick={() => move(a.string, a.fret)}
+              className={cn('focus-ring flex h-11 min-w-[58px] items-center justify-center gap-1.5 rounded-lg border px-2.5 text-[14px] font-bold', on ? 'border-white' : 'border-ink-700 hover:border-ink-500')}
+              style={{ background: on ? col.fill : 'transparent', color: on ? col.ink : col.fill }}
+              title={`${STRING_LONG_NAMES[a.string - 1]} string, fret ${a.fret}`}
+            >
+              <span className="text-[12px] font-semibold opacity-80">{STRING_NAMES[a.string - 1]}</span>
+              {a.fret}
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-2.5 flex justify-between">
+        <button type="button" onClick={remove} className="focus-ring flex h-9 items-center gap-1.5 rounded-lg px-2 text-[12.5px] text-bad hover:bg-bad/10">
+          <Trash2 size={14} /> Delete note
+        </button>
+        {note.fixed && <span className="self-center text-[11.5px] text-ink-400">Fixed by you</span>}
+      </div>
+    </div>
+  );
+}
+
+export function GuitarView() {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rendererRef = useRef<TabRollRenderer | null>(null);
+  const dirty = useRef(true);
+  const song = useStudio((s) => s.song);
+  const part = useMemo(() => activePart(song?.guitar), [song?.guitar]);
+  const { lowOnTop, coach, zoom, selected, select } = useGuitarUi();
+  const loop = useTransport((s) => (s.loopEnabled ? s.loop : null));
+  const fullscreen = useStageFullscreen((s) => s.mode !== 'off');
+  const [size, setSize] = useState({ w: 0, h: 0 });
+
+  useEffect(() => {
+    rendererRef.current = new TabRollRenderer(canvasRef.current!);
+    return () => {
+      rendererRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!song || !part) return;
+    rendererRef.current?.setPart({ notes: part.notes, tempo: song.tempo, duration: song.duration, strings: part.tuning.length });
+    dirty.current = true;
+  }, [part, song?.tempo, song?.duration]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    dirty.current = true;
+  }, [lowOnTop, coach, zoom, selected, loop]);
+
+  // a note that went away (deleted, undone) is no longer selected
+  useEffect(() => {
+    if (selected !== null && !part?.notes.some((n) => n.id === selected)) select(null);
+  }, [part, selected, select]);
+  useEffect(() => () => select(null), [song?.id, select]);
+
+  useEffect(() => {
+    const el = containerRef.current!;
+    const ro = new ResizeObserver(() => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const r = el.getBoundingClientRect();
+      const dpr = Math.min(fullscreen ? 3 : 2, window.devicePixelRatio || 1);
+      canvas.style.width = `${r.width}px`;
+      canvas.style.height = `${r.height}px`;
+      rendererRef.current?.resize(r.width, r.height, dpr);
+      setSize({ w: Math.round(r.width), h: Math.round(r.height) });
+      dirty.current = true;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fullscreen]);
+
+  useEffect(() => {
+    const c = canvasRef.current;
+    if (!c) return;
+    const redraw = () => (dirty.current = true);
+    c.addEventListener('contextrestored', redraw);
+    return () => c.removeEventListener('contextrestored', redraw);
+  }, []);
+
+  // render loop on the audio clock
+  useEffect(() => {
+    let raf = 0;
+    let last = -1;
+    const player = getPlayer();
+    const frame = () => {
+      raf = requestAnimationFrame(frame);
+      const r = rendererRef.current;
+      if (!r) return;
+      const t = player.getVisualTime();
+      if (!player.isPlaying && !dirty.current && t === last) return;
+      last = t;
+      dirty.current = false;
+      const ui = useGuitarUi.getState();
+      const tr = useTransport.getState();
+      r.render({ time: t, selected: ui.selected, lowOnTop: ui.lowOnTop, coach: ui.coach, zoom: ui.zoom, loop: tr.loopEnabled ? tr.loop : null });
+      // where the hit line and the lanes are (CSS px), for the tests and the full-screen stage
+      const L = r.layout;
+      const geo = `${Math.round(L.hitX)},${Math.round(L.pps * 100) / 100},${Math.round(L.lanes.y)},${Math.round(L.laneH * 100) / 100},${L.kind}`;
+      const c = canvasRef.current;
+      if (c && c.dataset.layout !== geo) c.dataset.layout = geo;
+    };
+    raf = requestAnimationFrame(frame);
+    const unsub = player.subscribe(() => (dirty.current = true));
+    return () => {
+      cancelAnimationFrame(raf);
+      unsub();
+    };
+  }, []);
+
+  // drag sideways to move through the song; a tap picks a note (or clears the pick)
+  const drag = useRef<{ x0: number; y0: number; t0: number; moved: boolean; id: number } | null>(null);
+  const local = (e: React.PointerEvent) => {
+    const rect = canvasRef.current!.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
+  const stateNow = () => {
+    const ui = useGuitarUi.getState();
+    return { time: getPlayer().getVisualTime(), selected: ui.selected, lowOnTop: ui.lowOnTop, coach: ui.coach, zoom: ui.zoom, loop: null };
+  };
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0) return;
+    const { x, y } = local(e);
+    drag.current = { x0: x, y0: y, t0: getPlayer().getTime(), moved: false, id: e.pointerId };
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    const r = rendererRef.current;
+    if (!d || d.id !== e.pointerId || !r) return;
+    const { x } = local(e);
+    if (!d.moved && Math.abs(x - d.x0) < 8) return;
+    d.moved = true;
+    const pps = r.layout.pps;
+    getPlayer().seek(Math.max(0, d.t0 - (x - d.x0) / pps));
+  };
+  const onPointerUp = (e: React.PointerEvent) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!d || d.id !== e.pointerId || d.moved) return;
+    const { x, y } = local(e);
+    const id = rendererRef.current?.hitTest(x, y, stateNow()) ?? null;
+    select(id);
+    dirty.current = true;
+  };
+
+  const sel = selected !== null ? part?.notes.find((n) => n.id === selected) : undefined;
+  return (
+    <div ref={containerRef} className="absolute inset-0 overflow-hidden bg-ink-950" data-testid="guitar-view" data-size={`${size.w}x${size.h}`}>
+      <canvas
+        ref={canvasRef}
+        data-testid="guitar-canvas"
+        className="block touch-none select-none"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={() => (drag.current = null)}
+        aria-label="Guitar tab. Drag sideways to move through the song, tap a note to fix it."
+        role="img"
+      />
+      {part && sel && <FixSheet key={sel.id} part={part} note={sel} onClose={() => select(null)} />}
+    </div>
+  );
+}

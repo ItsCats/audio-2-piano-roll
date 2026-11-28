@@ -93,6 +93,13 @@
   for = "/models/homr/*.bin"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+# Guitar tab models (src/lib/guitar/transcribe; pieces under 10 MB, CC BY-NC-SA 4.0, see
+# public/models/guitar/README.md). Requested with ?v=<sha256 prefix> and sha256-checked like the piano model;
+# only the pieces get the long cache (the LICENSE and README next to them stay revalidated).
+[[headers]]
+  for = "/models/guitar/*.bin"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
 # CREPE tiny pitch model (2 MB, src/lib/pitch)
 [[headers]]
   for = "/models/crepe/*"

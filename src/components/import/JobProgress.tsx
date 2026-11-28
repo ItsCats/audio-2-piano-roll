@@ -33,9 +33,10 @@ const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
  * The step the speed measurement covers ("separation", "pitch detection 1 of 2"): the ETA is for
  * this step only, so it says which one (more steps follow, see the checklist below the bar).
  */
-export function etaStep(job: Pick<ImportJob, 'stage' | 'detail' | 'transcriber' | 'sheet'>): string {
+export function etaStep(job: Pick<ImportJob, 'stage' | 'detail' | 'transcriber' | 'sheet' | 'guitar'>): string {
   const part = job.detail?.match(/\((\d+) of (\d+)\)/);
   if (job.sheet) return job.stage === 'analyzing' ? 'reading' : job.stage === 'loading-model' ? 'download' : stageLabel(job, job.stage).toLowerCase();
+  if (job.guitar) return job.stage === 'analyzing' ? 'guitar model' : job.stage === 'loading-model' ? 'download' : job.stage === 'separating' ? 'separation' : stageLabel(job, job.stage).toLowerCase();
   switch (job.stage) {
     case 'separating':
       return 'separation';

@@ -26,5 +26,6 @@ if (import.meta.env.DEV) {
   // handy for debugging and used by the E2E tests
   void import('./state/playback').then((m) => Object.assign(window, { __pv: { getPlayer: m.getPlayer, peekPlayer: m.peekPlayer, audioStatus: m.useAudioStatus } }));
   void import('./state/studioStore').then((m) => Object.assign(window, { __studio: m.useStudio }));
+  void import('./state/guitarUi').then((m) => Object.assign(window, { __guitarUi: m.useGuitarUi }));
 }
 if (import.meta.env.DEV) void import('./state/settingsStore').then((m) => Object.assign(window, { __settings: m.useSettings }));

@@ -11,6 +11,7 @@ import { songSheetTempo } from './index';
 import { ensureSheet } from './lock';
 import { TEMPO_UNIT_Q } from './score';
 import { DIV } from './types';
+import { usablePart } from '../guitar/sanitize';
 
 /** Whether tempo marks may change the playback speed: not with a recording or a hands video to stay in sync with. */
 export const canRetime = (song: Pick<Song, 'hasAudio' | 'handVideo'>): boolean => !song.hasAudio && !song.handVideo;
@@ -110,7 +111,26 @@ export function bpmOf(tempo: TempoInfo, qpm: number): number {
 }
 
 
-export type RetimePatch = Pick<Song, 'arrangements' | 'base' | 'basePedal' | 'tempo' | 'duration' | 'sheet'>;
+export type RetimePatch = Pick<Song, 'arrangements' | 'base' | 'basePedal' | 'tempo' | 'duration' | 'sheet' | 'guitar'>;
+
+/** The song's guitar parts with every note time mapped by `f` (only when the song has them). */
+function retimedGuitar(song: Song, f: (t: number) => number): Pick<RetimePatch, 'guitar'> {
+  const g = song.guitar;
+  if (!g) return {};
+  return {
+    guitar: {
+      ...g,
+      // (a part from a newer version is left as it is)
+      parts: g.parts.map((p) => (!usablePart(p) ? p : {
+        ...p,
+        notes: p.notes.map((n) => {
+          const start = f(n.start);
+          return { ...n, start, dur: Math.max(0.01, f(n.start + n.dur) - start) };
+        }),
+      })),
+    },
+  };
+}
 
 /**
  * Re-times the song from position `pos0` (divisions on the locked grid; snapped down to a beat of
@@ -179,6 +199,7 @@ export function retime(song: Song, pos0In: number, qpm: number): { patch: Retime
       tempo,
       duration: f(song.duration),
       sheet: { ...sheet, grid },
+      ...retimedGuitar(song, f),
     },
     f,
   };
@@ -275,6 +296,7 @@ export function scaleSongTempo(
       tempo,
       duration: f(song.duration),
       sheet,
+      ...retimedGuitar(song, f),
     },
     k,
     f,

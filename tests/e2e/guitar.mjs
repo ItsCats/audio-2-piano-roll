@@ -1,0 +1,317 @@
+/**
+ * The guitar section in Playwright Chromium (dev server, cross-origin isolated routes):
+ *
+ *   node tests/e2e/guitar.mjs [--port 5393] [--shots DIR]
+ *
+ *  - a song without a guitar part: the Studio is as before (two views, five panel tabs, no Guitar view);
+ *  - Import → "Guitar" → "Guitar only" + "High accuracy" with the synthetic test clip (tests/guitar/clip.ts,
+ *    rendered here, never stored): the timeline says "Finding the guitar notes", the Studio opens in the
+ *    Guitar view with a guitar part from the model, the Guitar panel tab says where it came from;
+ *  - the tab roll draws (fret numbers on the lanes), plays with the plucked-string voice, and tapping a
+ *    note opens the fix card; picking another string moves it (undo puts it back), and the fix is saved
+ *    (still there after a reload);
+ *  - a piano song gets a guitar part with "Show as guitar" (Notes tab), and the view switch shows Guitar;
+ *  - screenshots: desktop 1440×900, iPhone 14 portrait and landscape (the song copied into that context).
+ * Screenshots go to --shots (default: the OS temp folder), never into the repo.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createServer } from 'vite';
+
+const args = process.argv.slice(2);
+const opt = (name, def) => {
+  const i = args.indexOf(`--${name}`);
+  return i < 0 ? def : args[i + 1];
+};
+const port = Number(opt('port', '5393'));
+const shots = opt('shots', fs.mkdtempSync(path.join(os.tmpdir(), 'p2v-guitar-')));
+fs.mkdirSync(shots, { recursive: true });
+const { chromium, devices } = await import('playwright');
+
+let failed = 0;
+const ok = (cond, msg, detail) => {
+  console.log(`${cond ? 'PASS' : 'FAIL'} ${msg}${detail !== undefined ? ` ${JSON.stringify(detail)}` : ''}`);
+  if (!cond) failed++;
+  return cond;
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const shot = (page, name) => page.screenshot({ path: path.join(shots, `${name}.png`) });
+
+// (fs.allow: node_modules may be a link to a shared folder, e.g. in a git worktree; the fonts load from it)
+const server = await createServer({ server: { port, strictPort: true, fs: { allow: [process.cwd(), fs.realpathSync('node_modules')] } }, logLevel: 'error' });
+await server.listen();
+const base = `http://localhost:${port}`;
+const clip = await server.ssrLoadModule('/tests/guitar/clip.ts');
+const wav = { name: 'Guitar riff.wav', mimeType: 'audio/wav', buffer: Buffer.from(clip.wavFloat32(clip.parityClip(), clip.CLIP_SR)) };
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+
+/** The guitar view's geometry (GuitarView sets it on the canvas): hit line x, px per second, lanes top, lane height. */
+const layoutOf = async (page) => {
+  const s = await page.locator('[data-testid="guitar-canvas"]').getAttribute('data-layout');
+  const [hitX, pps, lanesY, laneH, kind] = s.split(',');
+  return { hitX: +hitX, pps: +pps, lanesY: +lanesY, laneH: +laneH, kind };
+};
+const guitarNotes = (page) => page.evaluate(() => window.__studio.getState().song?.guitar?.parts[0]?.notes ?? []);
+/** a canvas has many differently colored pixels in its lane area (notes drawn) */
+const lanePixels = (page) =>
+  page.evaluate(() => {
+    const c = document.querySelector('[data-testid="guitar-canvas"]');
+    const ctx = c.getContext('2d');
+    const d = ctx.getImageData(0, 0, c.width, Math.round(c.height * 0.5)).data;
+    const colors = new Set();
+    let lit = 0;
+    for (let i = 0; i < d.length; i += 4 * 7) {
+      const v = d[i] + d[i + 1] + d[i + 2];
+      if (v > 200) lit++;
+      colors.add(`${d[i] >> 4},${d[i + 1] >> 4},${d[i + 2] >> 4}`);
+    }
+    return { lit, colors: colors.size };
+  });
+
+try {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+
+  // ---- a song without a guitar part: the Studio as before
+  await page.goto(`${base}/studio`);
+  await page.getByRole('button', { name: 'Demo' }).click();
+  await page.waitForURL(/\/studio\/[^/]+$/, { timeout: 60000 });
+  await page.waitForFunction(() => window.__studio?.getState().song, null, { timeout: 30000 });
+  await sleep(500);
+  const views = await page.getByRole('radiogroup', { name: 'View' }).first().getByRole('radio').allTextContents();
+  ok(views.length === 2, 'piano song: the view switch has Piano roll and Sheet music only', views);
+  const panelTabs = await page.locator('aside [role="tablist"] [role="tab"]').count();
+  ok(panelTabs === 5, 'piano song: five panel tabs (no Guitar tab)', panelTabs);
+  ok((await page.locator('[data-testid="guitar-view"]').count()) === 0, 'piano song: no Guitar view');
+  const demoId = await page.evaluate(() => window.__studio.getState().song.id);
+
+  // ---- "Show as guitar" on the piano song
+  await page.locator('aside [role="tab"]', { hasText: 'Notes' }).click();
+  await page.getByTestId('make-guitar-part').click();
+  await page.getByTestId('guitar-view').waitFor({ timeout: 30000 });
+  const fromPiano = await guitarNotes(page);
+  ok(fromPiano.length > 20, 'Show as guitar: the demo gets a guitar part', fromPiano.length);
+  ok(
+    fromPiano.every((n) => n.fret >= 0 && [64, 59, 55, 50, 45, 40][n.string - 1] + n.fret === n.midi),
+    'Show as guitar: every note’s string and fret play its pitch',
+  );
+  ok((await page.getByRole('radiogroup', { name: 'View' }).first().getByRole('radio').count()) === 3, 'Show as guitar: the view switch now has Guitar');
+  await sleep(600);
+  await shot(page, 'desktop-1440-from-piano');
+
+  // ---- Import as guitar
+  await page.goto(`${base}/import`);
+  await page.getByRole('radio', { name: 'Guitar', exact: true }).click();
+  await page.getByRole('radio', { name: 'Guitar only' }).click();
+  await page.getByRole('radio', { name: 'High accuracy' }).click();
+  ok(await page.getByTestId('guitar-options').isVisible(), 'Import: the Guitar options show');
+  ok((await page.getByText('What kind of recording is it?').count()) === 1, 'Import: piano detection options are hidden for guitar');
+  const prefs = await page.evaluate(() => JSON.parse(localStorage.getItem('piano2vision-import-prefs') ?? '{}').guitar);
+  ok(prefs?.on === true && prefs.input === 'guitar' && prefs.model === 'high', 'Import: the Guitar choices are remembered', prefs);
+  await shot(page, 'desktop-1440-import');
+  const t0 = Date.now();
+  await page.locator('[role="button"] input[type="file"]').first().setInputFiles(wav);
+  const sawLabel = await page
+    .getByText('Finding the guitar notes')
+    .first()
+    .waitFor({ timeout: 60000 })
+    .then(() => true)
+    .catch(() => false);
+  ok(sawLabel, 'Import: the timeline says “Finding the guitar notes”');
+  await page.waitForURL(/\/studio\/[^/]+$/, { timeout: 240000 });
+  const importMs = Date.now() - t0;
+  await page.getByTestId('guitar-view').waitFor({ timeout: 30000 });
+  const song = await page.evaluate(() => {
+    const s = window.__studio.getState().song;
+    return { id: s.id, title: s.title, method: s.transcription.method, pianoNotes: s.arrangements.hard.notes.length, part: s.guitar?.parts[0] };
+  });
+  ok(!!song.part && song.part.source.kind === 'transcribed' && song.part.source.model === 'high' && song.part.source.input === 'guitar', 'Import: the song has a transcribed guitar part', song.part?.source);
+  ok(song.part.notes.length >= 25, 'Import: the model found the riff’s notes', { notes: song.part.notes.length, played: clip.CLIP_NOTES.length, ms: importMs });
+  ok(song.pianoNotes > 0 && song.method === 'basic-pitch', 'Import: the song also has piano notes and an existing method value (older versions open it)', song);
+  ok(await page.evaluate(() => window.__guitarUi.getState().view), 'Import: the Studio opens in the Guitar view');
+  await page.locator('aside [role="tab"]', { hasText: 'Guitar' }).click();
+  const src = await page.getByTestId('guitar-part-source').textContent();
+  ok(/high-accuracy guitar model in a guitar-only recording/.test(src ?? ''), 'Guitar panel: says where the part came from', src);
+  const unsureText = (await page.getByTestId('guitar-unsure-text').textContent()) ?? '';
+  const unsureNotes = song.part.notes.filter((n) => n.conf !== undefined && n.conf < 0.5).length;
+  ok(unsureNotes > 0 && unsureText.includes(`the ${unsureNotes} note`), 'Guitar panel: the least sure notes are counted (dotted yellow edge)', { unsureNotes, unsureText });
+  ok((await page.getByTestId('guitar-rebuild-piano').count()) === 1 && (await page.getByTestId('guitar-back-to-heard').isDisabled()), 'Guitar panel (transcribed part): rebuild piano notes; nothing moved yet to put back');
+  const header = await page.evaluate(() => ({
+    exportVideo: [...document.querySelectorAll('header button')].some((b) => /Export Video/.test(b.textContent ?? '')),
+    practiceTab: [...document.querySelectorAll('aside [role="tab"]')].some((b) => /Practice/.test(b.textContent ?? '')),
+    handButton: !!document.querySelector('button[aria-label^="Computer plays"]'),
+    stageFullscreenButton: !!document.querySelector('[data-fullscreen] > button[data-fs-enter]'),
+    headerFullscreenButton: !!document.querySelector('[data-testid="guitar-fullscreen"]'),
+  }));
+  ok(!header.exportVideo && !header.practiceTab && !header.handButton && !header.stageFullscreenButton && header.headerFullscreenButton, 'Guitar view: no Export Video, Practice tab or hand button; Full screen in the header, off the notes', header);
+
+  // ---- the tab roll draws
+  await page.evaluate(() => window.__pv.getPlayer().seek(0.2));
+  await sleep(400);
+  const px = await lanePixels(page);
+  ok(px.colors > 20 && px.lit > 50, 'Guitar view: notes are drawn on the lanes', px);
+  const L = await layoutOf(page);
+  ok(L.laneH >= 30 && L.kind === 'wide', 'Guitar view (desktop): lanes tall enough for readable fret numbers', L);
+  await shot(page, 'desktop-1440-guitar');
+
+  // ---- playback with the plucked-string voice
+  await page.evaluate(() => window.__pv.getPlayer().play());
+  await sleep(1500);
+  const play = await page.evaluate(() => ({ playing: window.__pv.getPlayer().isPlaying, t: window.__pv.getPlayer().getTime(), guitarVoice: !!window.__pv.getPlayer().altVoice }));
+  ok(play.playing && play.t > 0.5 && play.guitarVoice, 'Guitar view: plays with the guitar voice', play);
+  // a hand muted earlier (piano practice) never silences the guitar
+  const muted = await page.evaluate(() => {
+    const p = window.__pv.getPlayer();
+    p.setOptions({ hands: { L: true, R: false } });
+    const n = p.events.length;
+    p.setOptions({ hands: { L: true, R: true } });
+    return { events: n, notes: window.__studio.getState().song.guitar.parts[0].notes.length };
+  });
+  ok(muted.events >= muted.notes * 2, 'Guitar view: muting the right hand does not mute the guitar', muted);
+  await shot(page, 'desktop-1440-guitar-playing');
+  await page.evaluate(() => window.__pv.getPlayer().pause());
+
+  // ---- tap a note, move it to another string, undo, redo, saved
+  await page.evaluate(() => window.__pv.getPlayer().seek(0));
+  await sleep(300);
+  const notes = await guitarNotes(page);
+  const target = notes.find((n) => n.start > 1 && n.start < 4 && n.fret > 0 && n.midi >= 50) ?? notes[0];
+  const L2 = await layoutOf(page);
+  const lane = target.string - 1; // high e on top
+  const box = await page.locator('[data-testid="guitar-canvas"]').boundingBox();
+  await page.mouse.click(box.x + L2.hitX + target.start * L2.pps + 10, box.y + L2.lanesY + (lane + 0.5) * L2.laneH);
+  const fix = page.getByTestId('guitar-fix');
+  ok(await fix.waitFor({ timeout: 5000 }).then(() => true).catch(() => false), 'Tap a note: the fix card opens', target);
+  await shot(page, 'desktop-1440-guitar-fix');
+  const alt = fix.locator('button[aria-pressed="false"]').first();
+  await alt.click();
+  await sleep(300);
+  const moved = (await guitarNotes(page)).find((n) => n.id === target.id);
+  ok(moved && moved.string !== target.string && moved.fixed === true && [64, 59, 55, 50, 45, 40][moved.string - 1] + moved.fret === target.midi, 'Fix: the note moved to another string at the same pitch', { from: [target.string, target.fret], to: moved && [moved.string, moved.fret] });
+  await page.keyboard.press('Control+z');
+  await sleep(200);
+  const undone = (await guitarNotes(page)).find((n) => n.id === target.id);
+  ok(undone.string === target.string && !undone.fixed, 'Fix: Ctrl+Z puts it back');
+  await page.keyboard.press('Control+Shift+z');
+  await sleep(1200); // the Studio saves 0.6 s after an edit
+  await page.reload();
+  await page.getByTestId('guitar-view').waitFor({ timeout: 30000 });
+  await page.waitForFunction(() => window.__studio?.getState().song?.guitar, null, { timeout: 30000 });
+  const saved = (await guitarNotes(page)).find((n) => n.id === target.id);
+  ok(saved && saved.string === moved.string && saved.fixed === true && saved.heard?.string === target.string && saved.heard?.fret === target.fret, 'Fix: saved (still there after a reload), remembering where the model heard it');
+  await page.locator('aside [role="tab"]', { hasText: 'Guitar' }).click();
+  await page.getByTestId('guitar-back-to-heard').click();
+  await sleep(200);
+  const restored = (await guitarNotes(page)).find((n) => n.id === target.id);
+  ok(restored.string === target.string && restored.fret === target.fret && !restored.heard, 'Back to what the model heard: the note is on its first string again');
+  await page.keyboard.press('Control+z');
+  // rebuild the piano notes from the tab (one undo step)
+  await page.getByTestId('guitar-rebuild-piano').click();
+  await sleep(300);
+  const rebuilt = await page.evaluate(() => {
+    const s = window.__studio.getState().song;
+    return { piano: s.base.map((n) => n.midi).sort((a, b) => a - b).join(), guitar: s.guitar.parts[0].notes.map((n) => n.midi).sort((a, b) => a - b).join() };
+  });
+  ok(rebuilt.piano === rebuilt.guitar, 'Rebuild piano notes from the tab: the piano notes are the guitar notes');
+  // the Guitar view is forced only on the first open after the import
+  await page.getByRole('radio', { name: 'Piano roll' }).first().click();
+  await page.goto(`${base}/library`);
+  await page.goto(`${base}/studio/${song.id}`);
+  await page.waitForFunction(() => window.__studio?.getState().song, null, { timeout: 30000 });
+  await sleep(500);
+  ok((await page.getByTestId('guitar-view').count()) === 0, 'Opening the song again keeps the view picked last (Piano roll)');
+  await page.getByRole('radio', { name: 'Guitar', exact: true }).first().click();
+  await page.getByTestId('guitar-view').waitFor({ timeout: 30000 });
+
+  // ---- "Full song": separated first (SCNet in the browser), then the normal model on the "other" stem
+  await page.goto(`${base}/import`);
+  await page.getByRole('radio', { name: 'Full song' }).click();
+  await page.getByRole('radio', { name: 'Normal' }).click();
+  const t1 = Date.now();
+  await page.locator('[role="button"] input[type="file"]').first().setInputFiles({ ...wav, name: 'Guitar riff full.wav' });
+  const sawSep = await page
+    .getByText('Removing singing, drums and bass')
+    .first()
+    .waitFor({ timeout: 60000 })
+    .then(() => true)
+    .catch(() => false);
+  ok(sawSep, 'Full song: the timeline says “Removing singing, drums and bass”');
+  await page.waitForURL(/\/studio\/[^/]+$/, { timeout: 600000 });
+  await page.getByTestId('guitar-view').waitFor({ timeout: 30000 });
+  const mix = await page.evaluate(() => {
+    const s = window.__studio.getState().song;
+    return { source: s.guitar?.parts[0]?.source, notes: s.guitar?.parts[0]?.notes.length, separation: s.transcription.separation, warnings: s.transcription.warnings };
+  });
+  ok(mix.source?.input === 'mix-other' && mix.source.model === 'normal' && mix.separation?.engine === 'scnet-browser' && mix.notes >= 15, 'Full song: separated in the browser, then the guitar notes found', { ...mix, ms: Date.now() - t1 });
+  // back to the guitar-only song for the rest
+  await page.goto(`${base}/studio/${song.id}`);
+  await page.getByTestId('guitar-view').waitFor({ timeout: 30000 });
+  await page.waitForFunction(() => window.__studio?.getState().song?.guitar, null, { timeout: 30000 });
+
+  // ---- the song for the phone screenshots
+  const record = await page.evaluate(
+    (id) =>
+      new Promise((resolve, reject) => {
+        const rq = indexedDB.open('pianovision');
+        rq.onerror = () => reject(rq.error);
+        rq.onsuccess = () => {
+          const g = rq.result.transaction('songs').objectStore('songs').get(id);
+          g.onsuccess = () => resolve({ ...g.result, hasAudio: false });
+          g.onerror = () => reject(g.error);
+        };
+      }),
+    song.id,
+  );
+  ok(errors.length === 0, 'no page errors (desktop)', errors);
+  await ctx.close();
+
+  for (const [name, viewport] of [
+    ['iphone14-portrait', null],
+    ['iphone14-landscape', { width: 844, height: 390 }],
+  ]) {
+    const dev = devices['iPhone 14'];
+    const c2 = await browser.newContext({ ...dev, ...(viewport ? { viewport } : {}) });
+    const p2 = await c2.newPage();
+    const errs = [];
+    p2.on('pageerror', (e) => errs.push(e.message));
+    await p2.goto(`${base}/library`);
+    await p2.evaluate(
+      (rec) =>
+        new Promise((resolve, reject) => {
+          const rq = indexedDB.open('pianovision', 3);
+          rq.onupgradeneeded = () => {
+            const d = rq.result;
+            if (!d.objectStoreNames.contains('songs')) d.createObjectStore('songs', { keyPath: 'id' });
+          };
+          rq.onsuccess = () => {
+            const tx = rq.result.transaction('songs', 'readwrite');
+            tx.objectStore('songs').put(rec);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
+          };
+          rq.onerror = () => reject(rq.error);
+        }),
+      record,
+    );
+    await p2.goto(`${base}/studio/${record.id}`);
+    await p2.getByTestId('guitar-view').waitFor({ timeout: 60000 });
+    await p2.evaluate(() => window.__pv.getPlayer().seek(3.4));
+    await sleep(900);
+    const lay = await layoutOf(p2);
+    ok(lay.laneH >= 26 && lay.kind === (name.includes('portrait') ? 'portrait' : 'side'), `${name}: lanes tall enough for readable fret numbers, ${name.includes('portrait') ? 'coach under the roll' : 'coach beside it'}`, lay);
+    const scroll = await p2.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
+    ok(scroll[0] <= scroll[1], `${name}: no sideways page scroll`, scroll);
+    await shot(p2, `${name}-guitar`);
+    ok(errs.length === 0, `no page errors (${name})`, errs);
+    await c2.close();
+  }
+  void demoId;
+} finally {
+  await browser.close();
+  await server.close();
+}
+console.log(`screenshots: ${shots}`);
+process.exit(failed ? 1 : 0);

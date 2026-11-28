@@ -14,6 +14,7 @@ import type { AudioSettings } from './types';
 import { audioSessionForPlayback } from './audioSession';
 
 const LOOKAHEAD = 0.2;
+const BOTH_HANDS: Record<Hand, boolean> = { L: true, R: true };
 const TICK_MS = 25;
 
 interface Anchor {
@@ -32,6 +33,17 @@ export interface PlayerOptions {
 }
 
 type Listener = () => void;
+
+/**
+ * What plays the scheduled notes: the piano engine, or another instrument (the guitar view's plucked
+ * strings, lib/guitar/synth.ts) set with setVoice. `tag` is the note's id.
+ */
+export interface PlayerVoice {
+  noteOn(midi: number, velocity: number, time: number, tag?: number): void;
+  noteOff(midi: number, time: number, tag?: number): void;
+  allNotesOff(time?: number, fast?: boolean): void;
+  setPedal(down: boolean, time: number): void;
+}
 
 export class PlaybackController {
   readonly ctx: AudioContext;
@@ -56,6 +68,8 @@ export class PlaybackController {
   private countInUntilCtx = 0;
   private listeners = new Set<Listener>();
   private holdAt: number | null = null; // wait-mode freeze point
+  /** another instrument playing the song's notes instead of the piano (null: the piano) */
+  private altVoice: PlayerVoice | null = null;
   opts: PlayerOptions = {
     metronome: false,
     metronomeVolume: 0.7,
@@ -83,6 +97,28 @@ export class PlaybackController {
     this.originalGain = this.ctx.createGain();
     this.originalGain.gain.value = 0;
     this.originalGain.connect(align());
+  }
+
+  /** The instrument that plays the scheduled notes. */
+  private get voice(): PlayerVoice {
+    return this.altVoice ?? this.engine;
+  }
+
+  /**
+   * Play the notes with another instrument (null: the piano again). What was sounding stops; while
+   * playing, the notes from here on are scheduled on the new voice.
+   */
+  setVoice(v: PlayerVoice | null): void {
+    if (v === this.altVoice) return;
+    this.voice.allNotesOff(this.ctx.currentTime, true);
+    this.altVoice = v;
+    this.rebuildEvents();
+    if (this.playing) this.startFrom(this.getTime(), false);
+  }
+
+  /** Where another voice connects (the player's master bus). */
+  get output(): AudioNode {
+    return this.master;
   }
 
   subscribe(l: Listener): () => void {
@@ -118,8 +154,13 @@ export class PlaybackController {
     this.rebuildEvents();
   }
 
+  /** Hands that play: both while another voice plays (the guitar has no hands to mute). */
+  private get playHands(): Record<Hand, boolean> {
+    return this.altVoice ? BOTH_HANDS : this.opts.hands;
+  }
+
   private rebuildEvents() {
-    this.events = buildEvents(this.notes, this.pedal, this.opts.hands);
+    this.events = buildEvents(this.notes, this.pedal, this.playHands);
     this.eventIdx = firstEventIndexAtOrAfter(this.events, this.playing ? this.scheduledUntil : this.pausedAt);
   }
 
@@ -127,14 +168,14 @@ export class PlaybackController {
     const prevHands = this.opts.hands;
     const prevRate = this.opts.rate;
     this.opts = { ...this.opts, ...partial };
-    if (partial.hands && (partial.hands.L !== prevHands.L || partial.hands.R !== prevHands.R)) {
+    if (partial.hands && (partial.hands.L !== prevHands.L || partial.hands.R !== prevHands.R) && !this.altVoice) {
       this.rebuildEvents();
-      if (this.playing) this.engine.allNotesOff(this.ctx.currentTime, false);
+      if (this.playing) this.voice.allNotesOff(this.ctx.currentTime, false);
     }
     if (partial.rate !== undefined && partial.rate !== prevRate && this.playing) {
       // re-anchor at the current position with the new rate
       const now = this.getTime();
-      this.engine.allNotesOff(this.ctx.currentTime, false);
+      this.voice.allNotesOff(this.ctx.currentTime, false);
       this.startFrom(now, false);
     }
     if (this.originalEl) this.originalEl.playbackRate = this.opts.rate;
@@ -200,7 +241,7 @@ export class PlaybackController {
     if (this.playing) return;
     audioSessionForPlayback(); // iPhone: sound even with the silent switch on
     if (this.ctx.state !== 'running') await this.ctx.resume();
-    if (!this.engine.loaded) await this.engine.load();
+    if (!this.engine.loaded && !this.altVoice) await this.engine.load();
     let from = this.pausedAt;
     if (from >= this.duration - 0.05) from = this.opts.loop?.start ?? 0;
     this.startFrom(from, this.opts.countIn);
@@ -211,7 +252,7 @@ export class PlaybackController {
     if (!this.playing) return;
     this.pausedAt = Math.max(0, this.getTime());
     this.stopScheduling();
-    this.engine.allNotesOff(this.ctx.currentTime, false);
+    this.voice.allNotesOff(this.ctx.currentTime, false);
     this.originalEl?.pause();
     this.emit();
   }
@@ -225,7 +266,7 @@ export class PlaybackController {
     const clamped = Math.max(0, Math.min(this.duration, t));
     this.holdAt = null; // a seek ends a wait-mode freeze (practice holds again at the next note)
     if (this.playing) {
-      this.engine.allNotesOff(this.ctx.currentTime);
+      this.voice.allNotesOff(this.ctx.currentTime);
       this.startFrom(clamped, false);
     } else {
       this.pausedAt = clamped;
@@ -267,10 +308,10 @@ export class PlaybackController {
     this.eventIdx = firstEventIndexAtOrAfter(this.events, songTime);
     // notes already sounding at the seek point: re-strike those that began just before it
     const recent = this.notes.filter(
-      (n) => this.opts.hands[n.hand] && n.start < songTime && n.start > songTime - 0.06 && n.start + n.dur > songTime,
+      (n) => this.playHands[n.hand] && n.start < songTime && n.start > songTime - 0.06 && n.start + n.dur > songTime,
     );
-    for (const n of recent) this.engine.noteOn(n.midi, n.vel, ctxStart, n.id);
-    if (pedalDownAt(this.pedal, songTime)) this.engine.setPedal(true, ctxStart);
+    for (const n of recent) this.voice.noteOn(n.midi, n.vel, ctxStart, n.id);
+    if (pedalDownAt(this.pedal, songTime)) this.voice.setPedal(true, ctxStart);
     this.beatIdx = this.tempo ? this.tempo.beats.findIndex((b) => b >= songTime) : -1;
     this.syncOriginal(ctxStart);
     this.tick();
@@ -313,14 +354,14 @@ export class PlaybackController {
     if (loop && loop.end > loop.start + 0.2 && horizon >= loop.end && this.scheduledUntil < loop.end) {
       this.scheduleRange(this.scheduledUntil, loop.end);
       const loopCtx = this.songToCtx(loop.end);
-      this.engine.allNotesOff(loopCtx, false);
+      this.voice.allNotesOff(loopCtx, false);
       const past = this.anchors.filter((x) => x.ctxTime <= now);
       const future = this.anchors.filter((x) => x.ctxTime > now);
       this.anchors = [...past.slice(-1), ...future, { ctxTime: loopCtx, songTime: loop.start, rate: a.rate }];
       this.scheduledUntil = loop.start;
       this.eventIdx = firstEventIndexAtOrAfter(this.events, loop.start);
       this.beatIdx = this.tempo ? this.tempo.beats.findIndex((b) => b >= loop.start) : -1;
-      if (pedalDownAt(this.pedal, loop.start)) this.engine.setPedal(true, loopCtx);
+      if (pedalDownAt(this.pedal, loop.start)) this.voice.setPedal(true, loopCtx);
       if (this.originalEl) window.setTimeout(() => this.originalEl && (this.originalEl.currentTime = loop.start), Math.max(0, (loopCtx - now) * 1000));
       horizon = loop.start + (horizonCtx - loopCtx) * a.rate;
     }
@@ -334,7 +375,7 @@ export class PlaybackController {
     if (!looping && t >= this.duration + 0.5) {
       this.pausedAt = this.duration;
       this.stopScheduling();
-      this.engine.allNotesOff(now, false);
+      this.voice.allNotesOff(now, false);
       this.originalEl?.pause();
       this.emit();
       return;
@@ -353,9 +394,10 @@ export class PlaybackController {
       const e = ev[this.eventIdx++];
       if (e.t < from - 1e-6) continue;
       const when = this.songToCtx(e.t);
-      if (e.kind === 'on') this.engine.noteOn(e.midi, e.vel, when, e.tag);
-      else if (e.kind === 'off') this.engine.noteOff(e.midi, when, e.tag);
-      else this.engine.setPedal(e.down, when);
+      const v = this.voice;
+      if (e.kind === 'on') v.noteOn(e.midi, e.vel, when, e.tag);
+      else if (e.kind === 'off') v.noteOff(e.midi, when, e.tag);
+      else v.setPedal(e.down, when);
     }
     if (this.opts.metronome && this.tempo && this.beatIdx >= 0) {
       const beats = this.tempo.beats;

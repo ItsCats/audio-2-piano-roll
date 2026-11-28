@@ -1,0 +1,38 @@
+Generated electric-guitar training data (gen/): credits and licenses
+
+Real single-note recordings used by the sample renderer (stage A). Both are licensed under Creative Commons
+Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/. You may use, change and
+share them, including for training, as long as you give credit:
+
+- EGFxSet: Hegel Pedroza, Gerardo Meza, Iran R. Roman. "EGFxSet: Electric guitar tones processed through real
+  effects of distortion, modulation, delay and reverb." ISMIR Late Breaking Demo, 2022. Dataset:
+  https://doi.org/10.5281/zenodo.7044411 (Zenodo record 7044411, version 1.0), CC BY 4.0. Also cite: Pedroza HE,
+  Abreu W, Corey R, Roman IR. "Leveraging real electric guitar tones and effects to improve robustness in guitar
+  tablature transcription modeling." DAFx 2024.
+  Used: Clean.zip (clean Stratocaster notes, every string and fret, 5 pickup settings). The notes are cut, re-pitched
+  (resampled), bent, faded and mixed into new phrases (changes were made).
+- EG-IPT: Marco Fiorini, Nicolas Brochec, Joakim Borg, Riccardo Pasini. "EG-IPT Dataset (Electric Guitar
+  Instrumental Playing Techniques)", 2025. Dataset: https://doi.org/10.5281/zenodo.15205644 (Zenodo record
+  15205644, version 1), CC BY 4.0.
+  Used (only if downloaded; day 7 fetches just these files from inside the archive): the DI recordings of the
+  ordinario, muted and staccato notes of the three pickup settings, changed as above (staccato is indexed but not
+  played by the renderer yet).
+
+Licenses checked on the Zenodo records on 26 Nov 2026: both records say "Creative Commons Attribution 4.0
+International" (license id cc-by-4.0), open access.
+
+Amp sound: Neural Amp Modeler captures and cabinet impulse responses from the kit's nam/ folder, TRAIN split only
+(GPL-3.0 / GPL-2.0-or-later; see NOTICE-captures.txt). They are only used to make training audio. Neither the
+generated audio nor the trained weights contain the capture or IR files.
+
+Notes and phrases: made by our own rule-based generator (notegen.py) from scales, chord shapes and rhythm rules.
+Nothing is copied from songs or tabs.
+
+Code in gen/ (notegen.py, posstats.py, guitar.py, synth_wg.py, samplebank.py, amppath.py, wet.py, gen6.py, demo.py,
+democheck.py, tools/zipremote.py; day 7: gen7.py, fetch7.py in the kit folder): written for this project, MIT license, the same as the rest of the training kit.
+If the repository's own license is different (for example AGPL), the repository's license applies when these files
+are part of it.
+
+Trained models: if generated audio made from these recordings is used to train a model, keep this NOTICE with the
+model (credit to EGFxSet and EG-IPT). The model's own license stays as before (CC BY-NC-SA 4.0 for the Guitab-based
+weights, see NOTICE-weights.txt).

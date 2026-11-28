@@ -22,6 +22,8 @@ import {
   Piano,
   FileMusic,
   FileText,
+  Guitar,
+  Maximize,
   X,
 } from 'lucide-react';
 import { useStudio, currentArrangement } from '../state/studioStore';
@@ -56,8 +58,20 @@ import { arrowSeekDelta, shouldHandleGlobalKey } from '../state/studioKeys';
 import { sheetActionHandler, sheetKeyAction } from '../state/sheetKeys';
 import { buildSheet } from '../lib/sheet';
 import { useSheetDockLayout } from '../state/sheetUi';
+import { useGuitarUi } from '../state/guitarUi';
+import { hasGuitarPart as songHasGuitarPart } from '../lib/guitar/sanitize';
+import type { Note, Song } from '../lib/music/types';
+import type { GuitarStudioVoice } from '../components/studio/guitar/guitarStudio';
 
-type PanelTab = 'look' | 'labels' | 'sound' | 'practice' | 'arrangement';
+type PanelTab = 'look' | 'labels' | 'sound' | 'practice' | 'arrangement' | 'guitar';
+
+// the Guitar view, its panel tab and its sound load only for songs with a guitar part
+const loadGuitar = () => import('../components/studio/guitar/guitarStudio');
+const GuitarView = lazy(() => loadGuitar().then((m) => ({ default: m.GuitarView })));
+const GuitarPanel = lazy(() => loadGuitar().then((m) => ({ default: m.GuitarPanel })));
+
+/** The Guitar view is showing: the song has a guitar part and the view is picked. */
+const guitarShown = (song: Song | null | undefined, view: boolean): boolean => view && songHasGuitarPart(song);
 
 // the sheet-music view and its notation library load only when they are wanted
 const loadSheetView = () => import('../components/studio/SheetMusicView');
@@ -81,11 +95,17 @@ const warmSheet = () => {
   else setTimeout(go, 200);
 };
 
-/** "Piano roll / Sheet music" switch (words on wide screens, icons with tooltips otherwise). */
+/**
+ * "Piano roll / Sheet music" switch (words on wide screens, icons with tooltips otherwise), with
+ * "Guitar" as a third choice for songs that have a guitar part.
+ */
 function ViewSwitch({ className }: { className?: string }) {
   const view = useSettings((s) => s.sheet.view);
   const setSheet = useSettings((s) => s.setSheet);
-  const option = (value: 'roll' | 'sheet', label: string, Icon: typeof Piano) => ({
+  const hasGuitar = useStudio((s) => songHasGuitarPart(s.song));
+  const guitarView = useGuitarUi((s) => s.view);
+  const setGuitar = useGuitarUi((s) => s.set);
+  const option = <V extends string>(value: V, label: string, Icon: typeof Piano) => ({
     value,
     title: label,
     label: (
@@ -98,17 +118,35 @@ function ViewSwitch({ className }: { className?: string }) {
   return (
     // start loading the notation library as soon as the switch is approached
     <span className={cn('shrink-0', className)} onPointerOver={(e) => e.pointerType !== 'touch' && warmSheet()} onFocus={warmSheet}>
-      <Segmented<'roll' | 'sheet'>
-        ariaLabel="View"
-        value={view}
-        onChange={(v) => setSheet({ view: v })}
-        options={[option('roll', 'Piano roll', Piano), option('sheet', 'Sheet music', FileMusic)]}
-      />
+      {hasGuitar ? (
+        <Segmented<'roll' | 'sheet' | 'guitar'>
+          ariaLabel="View"
+          value={guitarView ? 'guitar' : view}
+          onChange={(v) => {
+            if (v === 'guitar') {
+              useStudio.getState().setEditMode(false);
+              setGuitar({ view: true });
+            } else {
+              setGuitar({ view: false });
+              setSheet({ view: v });
+            }
+          }}
+          options={[option('roll', 'Piano roll', Piano), option('sheet', 'Sheet music', FileMusic), option('guitar', 'Guitar', Guitar)]}
+        />
+      ) : (
+        <Segmented<'roll' | 'sheet'>
+          ariaLabel="View"
+          value={view}
+          onChange={(v) => setSheet({ view: v })}
+          options={[option('roll', 'Piano roll', Piano), option('sheet', 'Sheet music', FileMusic)]}
+        />
+      )}
     </span>
   );
 }
 
-function ExportMenu({ onVideo, onSheetPdf }: { onVideo: () => void; onSheetPdf: () => void }) {
+/** `pianoNote`: the Guitar view is showing: the menu says these exports use the piano notes. */
+function ExportMenu({ onVideo, onSheetPdf, pianoNote = false }: { onVideo: () => void; onSheetPdf: () => void; pianoNote?: boolean }) {
   const [open, setOpen] = useState(false);
   const [wav, setWav] = useState<{ progress: number; abort: AbortController } | null>(null);
   const song = useStudio((s) => s.song)!;
@@ -156,6 +194,7 @@ function ExportMenu({ onVideo, onSheetPdf }: { onVideo: () => void; onSheetPdf: 
       </Button>
       {open && (
         <div className="panel absolute top-10 right-0 z-30 w-60 p-1.5" role="menu">
+          {pianoNote && <p className="px-2.5 pt-1 pb-1.5 text-[11.5px] text-ink-400">These use the piano notes, not the tab.</p>}
           {[
             { icon: Film, label: 'Video (MP4 / WebM)…', onClick: () => { setOpen(false); onVideo(); } },
             { icon: Music2, label: `MIDI file (${difficulty})`, onClick: () => { setOpen(false); void downloadMidi(song, difficulty).catch((e) => console.error(e)); showExportNoticeOnce(); } },
@@ -224,6 +263,17 @@ function useStudioKeyboard(computerKeys: boolean) {
         if (e.code === 'KeyZ') return void (octave.current = Math.max(-3, octave.current - 1));
         if (e.code === 'KeyX') return void (octave.current = Math.min(3, octave.current + 1));
       }
+      // the Guitar view: undo / redo of note fixes, Esc closes the fix card (no piano edit keys)
+      if (guitarShown(st.song, useGuitarUi.getState().view)) {
+        if (mod && (e.code === 'KeyZ' || e.code === 'KeyY')) {
+          e.preventDefault();
+          if (e.code === 'KeyY' || e.shiftKey) st.redo();
+          else st.undo();
+          return;
+        }
+        if (e.code === 'Escape') return void useGuitarUi.getState().select(null);
+        if (e.code === 'KeyE') return;
+      }
       if (e.code === 'Space') {
         e.preventDefault();
         player.toggle();
@@ -286,6 +336,31 @@ function usePlayerSync() {
   const song = useStudio((s) => s.song);
   const arr = useStudio(currentArrangement);
   const transport = useTransport();
+  // the Guitar view plays the guitar part with its plucked-string voice (loaded with the Guitar code)
+  const guitarView = useGuitarUi((s) => s.view);
+  const guitarVolume = useGuitarUi((s) => s.volume);
+  const guitar = guitarShown(song, guitarView) ? song!.guitar : undefined;
+  const [voice, setVoice] = useState<GuitarStudioVoice | null>(null);
+  const wantVoice = !!guitar;
+  useEffect(() => {
+    if (!wantVoice) return;
+    let alive = true;
+    let made: GuitarStudioVoice | null = null;
+    void loadGuitar().then((m) => {
+      if (!alive) return;
+      made = m.createGuitarVoice(getPlayer());
+      setVoice(made);
+    });
+    return () => {
+      alive = false;
+      // the piano notes first, then the piano voice: nothing of one is ever played by the other
+      const a = currentArrangement(useStudio.getState());
+      if (a) getPlayer().updateNotes(a.notes, a.pedal);
+      getPlayer().setVoice(null);
+      made?.dispose();
+      setVoice(null);
+    };
+  }, [wantVoice]);
   const practice = useSettings((s) => s.practice);
   const songId = song?.id;
   const hasAudio = song?.hasAudio;
@@ -318,8 +393,18 @@ function usePlayerSync() {
   }, [songId, hasAudio]);
 
   useEffect(() => {
-    if (arr) getPlayer().updateNotes(arr.notes, arr.pedal);
-  }, [arr]);
+    const player = getPlayer();
+    if (guitar && voice) {
+      // the notes before the voice (also while playing): the piano's notes never reach the guitar voice
+      const notes: Note[] = voice.playNotes(guitar);
+      player.updateNotes(notes, []);
+      player.setVoice(voice);
+    } else if (arr) {
+      player.updateNotes(arr.notes, arr.pedal);
+      player.setVoice(null);
+    }
+  }, [arr, guitar, voice]);
+  useEffect(() => voice?.setVolume(guitarVolume), [voice, guitarVolume]);
 
   // time-signature changes on the sheet: the metronome accents the sheet's bar lines
   const sheetMeters = song?.sheet?.meters;
@@ -391,6 +476,24 @@ export default function StudioPage() {
   const sheetTools = useSheetDockLayout();
   const [computerKeys, setComputerKeys] = useState(false);
   const importDemo = useImport((s) => s.importDemo);
+  const guitarView = useGuitarUi((s) => s.view);
+  const guitarOn = guitarShown(song, guitarView);
+  const hasGuitarPart = songHasGuitarPart(song);
+  // the first time a song just imported as guitar opens, it opens in the Guitar view (after that, the
+  // view stays whatever was picked last)
+  const openedId = song?.id;
+  useEffect(() => {
+    const ui = useGuitarUi.getState();
+    if (openedId && ui.openOnce === openedId) {
+      ui.set({ view: true });
+      ui.consumeOpenOnce();
+    }
+  }, [openedId]);
+  // the panel's Guitar tab only exists for songs with a guitar part
+  useEffect(() => {
+    if (tab === 'guitar' && !hasGuitarPart) setTab('look');
+    else if (tab === 'practice' && guitarOn) setTab('look');
+  }, [tab, hasGuitarPart, guitarOn]);
 
   useEffect(() => {
     if (id) void open(id);
@@ -471,8 +574,10 @@ export default function StudioPage() {
     { id: 'look', label: 'Look', icon: Palette },
     { id: 'labels', label: 'Labels', icon: Type },
     { id: 'sound', label: 'Sound', icon: SlidersHorizontal },
-    { id: 'practice', label: 'Practice', icon: Target },
+    // practice mode follows the piano notes: not offered in the Guitar view
+    ...(guitarOn ? [] : [{ id: 'practice' as const, label: 'Practice', icon: Target }]),
     { id: 'arrangement', label: 'Notes', icon: ListMusic },
+    ...(hasGuitarPart ? [{ id: 'guitar' as const, label: 'Guitar', icon: Guitar }] : []),
   ];
 
   return (
@@ -497,11 +602,13 @@ export default function StudioPage() {
               <Badge tone="ok">{song.source.kind === 'midi' ? 'MIDI' : song.source.kind === 'score' ? 'Sheet music' : 'Exact'}</Badge>
             )}
             <span className="hidden text-[11.5px] text-ink-400 2xl:inline">{saving ? 'Saving…' : 'Saved'}</span>
-            <ViewSwitch className="ml-auto md:hidden" />
-            <IconButton className="md:hidden" label={panelOpen ? 'Hide panel' : 'Show panel'} onClick={() => setPanelOpen((o) => !o)}>
+            {/* phones: the switch shares the title row; with a third view (Guitar) it moves to the row below */}
+            {!hasGuitarPart && <ViewSwitch className="ml-auto md:hidden" />}
+            <IconButton className={cn('md:hidden', hasGuitarPart && 'ml-auto')} label={panelOpen ? 'Hide panel' : 'Show panel'} onClick={() => setPanelOpen((o) => !o)}>
               {panelOpen ? <PanelRightClose size={18} /> : <PanelRightOpen size={18} />}
             </IconButton>
           </div>
+          {!guitarOn && (
           <Segmented<Difficulty>
             ariaLabel="Difficulty"
             value={difficulty}
@@ -517,8 +624,10 @@ export default function StudioPage() {
               title: `${counts(d)} notes`,
             }))}
           />
-          <ViewSwitch className="hidden md:inline-flex" />
+          )}
+          <ViewSwitch className={hasGuitarPart ? 'inline-flex' : 'hidden md:inline-flex'} />
           {/* on: an outlined look of its own (Export Video next to it is solid blue); 44 px on phones */}
+          {!guitarOn && (
           <Button
             size="sm"
             variant="subtle"
@@ -533,16 +642,24 @@ export default function StudioPage() {
             {/* the word from 420 px (a phone's header has no room for it): the outline marks it on */}
             <span className="hidden min-[420px]:inline">{editMode ? 'Editing' : 'Edit'}</span>
           </Button>
+          )}
+          {/* the Guitar view: no video button (videos show the piano), and its Full screen button here, where it covers no notes */}
+          {guitarOn ? (
+            <IconButton label="Full screen (F)" onClick={() => toggleStageFullscreen()} data-fs-enter data-testid="guitar-fullscreen">
+              <Maximize size={17} />
+            </IconButton>
+          ) : (
           <Button size="sm" variant="primary" icon={<Film size={15} />} onClick={() => setExportOpen(true)}>
             <span className="hidden lg:inline">Export Video</span>
           </Button>
-          <ExportMenu onVideo={() => setExportOpen(true)} onSheetPdf={() => setPdfOpen(true)} />
+          )}
+          <ExportMenu onVideo={() => setExportOpen(true)} onSheetPdf={() => setPdfOpen(true)} pianoNote={guitarOn} />
           <IconButton className="max-md:hidden" label={panelOpen ? 'Hide panel' : 'Show panel'} onClick={() => setPanelOpen((o) => !o)}>
             {panelOpen ? <PanelRightClose size={18} /> : <PanelRightOpen size={18} />}
           </IconButton>
         </header>
         <SheetReaderNotice key={song.id} song={song} />
-        {editMode &&
+        {editMode && !guitarOn &&
           (view === 'sheet' ? (
             sheetTools === 'row' && (
               <Suspense fallback={<div className="h-[45px] border-b border-ink-800 bg-ink-900/95" />}>
@@ -555,8 +672,18 @@ export default function StudioPage() {
         {/* full screen covers the app and the controls around the view (edit mode is for the normal layout) */}
         {/* the sheet music has its own toolbar in the stage's corner: its Full screen button lives there */}
         {/* the sheet keeps Edit mode in full screen (its edit tools dock inside the stage) */}
-        <FullscreenStage onEnter={() => useSettings.getState().sheet.view !== 'sheet' && setEditMode(false)} enterButton={view !== 'sheet'}>
-          {view === 'sheet' ? (
+        <FullscreenStage onEnter={() => useSettings.getState().sheet.view !== 'sheet' && setEditMode(false)} enterButton={!guitarOn && view !== 'sheet'}>
+          {guitarOn ? (
+            <Suspense
+              fallback={
+                <div className="absolute inset-0 flex items-center justify-center bg-ink-950 text-ink-400">
+                  <Loader2 className="animate-spin" size={22} />
+                </div>
+              }
+            >
+              <GuitarView />
+            </Suspense>
+          ) : view === 'sheet' ? (
             <Suspense
               fallback={
                 <div className="absolute inset-0 flex items-center justify-center bg-ink-950 text-ink-400">
@@ -571,12 +698,12 @@ export default function StudioPage() {
           )}
         </FullscreenStage>
         {/* phones and tablets: the sheet's edit tools as a dock above the transport */}
-        {editMode && view === 'sheet' && sheetTools === 'dock' && (
+        {editMode && !guitarOn && view === 'sheet' && sheetTools === 'dock' && (
           <Suspense fallback={null}>
             <SheetEditBar layout="dock" />
           </Suspense>
         )}
-        <Transport compact={editMode && view === 'sheet' && sheetTools !== 'row'} />
+        <Transport compact={editMode && !guitarOn && view === 'sheet' && sheetTools !== 'row'} guitar={guitarOn} />
       </div>
 
       {panelOpen && (
@@ -615,6 +742,11 @@ export default function StudioPage() {
             {tab === 'sound' && <SoundPanel />}
             {tab === 'practice' && <PracticePanel computerKeys={computerKeys} setComputerKeys={setComputerKeys} />}
             {tab === 'arrangement' && <ArrangementPanel />}
+            {tab === 'guitar' && hasGuitarPart && (
+              <Suspense fallback={null}>
+                <GuitarPanel />
+              </Suspense>
+            )}
           </div>
           <div className="border-t border-ink-800 px-4 py-2 text-[11px] text-ink-400">
             <Link to="/settings" className="hover:text-ink-200">

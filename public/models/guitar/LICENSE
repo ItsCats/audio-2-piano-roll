@@ -1,0 +1,66 @@
+Guitar tab models (the *.bin files in this folder)
+===================================================
+
+These model files are licensed separately from the Piano2Vision website code. They are NOT covered by
+the GNU AGPL that covers the rest of Piano2Vision.
+
+License: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)
+Legal code: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+Summary:    https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+You may share and adapt these files for non-commercial purposes only, you must give appropriate credit
+(below), indicate if changes were made, and distribute your adaptations under the same license.
+
+Attribution
+-----------
+
+The models are a modified version of the Guitab model weights by Daniele Morotti
+(https://huggingface.co/danmor/guitab, CC BY-NC-SA 4.0). Guitab's code
+(https://github.com/DanieleMorotti/guitab) is MIT licensed:
+
+    MIT License
+
+    Copyright (c) 2026 Daniele Morotti
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE.
+
+Changes: the Piano2Vision contributors trained Guitab-based models further for electric, distorted and
+phone-recorded guitar (2026), in two sizes of the Guitab design (starting from Guitab's published weights,
+with averaged checkpoints), exported them to ONNX with the large weights stored as int8, and split each
+file into pieces of at most 9.5 MB for hosting. See README.md for the files.
+
+Training data (not included in these files)
+-------------------------------------------
+
+- GuitarSet (Xi, Bittner, Pauwels, Ye, Bello; ISMIR 2018), CC BY 4.0, https://zenodo.org/records/3371780
+- SynthTab (Zang et al.; ICASSP 2024), CC BY-NC 4.0, https://github.com/AirLabUR/SynthTab
+- Guitar-TECHS (Pedroza Villalobos, Taheri, Abreu, Corey, Roman; ICASSP 2025), CC BY 4.0,
+  https://doi.org/10.1109/ICASSP49660.2025.10887996
+  (players 1 and 2 for training, in some of the averaged models; player 3 only to choose checkpoints),
+  https://zenodo.org/records/14963133 (NOTICE-guitar-techs.txt)
+- EGFxSet (Pedroza, Meza, Roman; 2022), CC BY 4.0, https://doi.org/10.5281/zenodo.7044411, and
+- EG-IPT (Fiorini, Brochec, Borg, Pasini; 2025), CC BY 4.0, https://doi.org/10.5281/zenodo.15205644:
+  single notes from both were cut, re-pitched, bent and mixed into generated training clips
+  (NOTICE-gen.txt)
+
+Amp captures from the Neural Amp Modeler community (GPL v3) and guitarix cabinet impulse responses
+(GPL-2.0-or-later) were used only to process training audio; no part of them is in these files
+(NOTICE-captures.txt lists them).
+
+There is no warranty: the files are provided as is, as stated in the CC BY-NC-SA 4.0 legal code.

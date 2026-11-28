@@ -1,0 +1,174 @@
+/// <reference lib="webworker" />
+/**
+ * Dedicated module worker: the guitar tab model (Guitab architecture, ONNX with int8 weights,
+ * public/models/guitar/) on onnxruntime-web's WASM backend. Downloads the model's pieces once (Cache API,
+ * checked by sha256), computes the CQT feature, runs the 5 s windows and returns the notes
+ * (pipeline.ts). The session is kept for the next job unless the request says `release`.
+ */
+import * as ort from 'onnxruntime-web/wasm';
+import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
+import { runGuitarPipeline } from './pipeline';
+import { CQT_BINS } from './cqt';
+import { guitarDownloadFailed, type GuitarProgressMessage, type GuitarRunRequest, type GuitarWorkerResponse } from './protocol';
+
+declare const self: DedicatedWorkerGlobalScope;
+
+const post = (msg: GuitarWorkerResponse) => self.postMessage(msg);
+const CACHE_PREFIX = 'piano2vision-guitar-';
+
+async function sha256Hex(buf: ArrayBuffer): Promise<string> {
+  const d = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
+  return Array.from(d, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function loadModel(req: GuitarRunRequest, onBytes: (loaded: number, total: number) => void): Promise<{ bytes: ArrayBuffer; fromCache: boolean }> {
+  const { modelUrl: url, modelParts: parts, modelSha256: sha256, modelBytes: expected, modelId } = req;
+  const prefix = `${CACHE_PREFIX}${modelId}-`;
+  const cacheName = `${prefix}${sha256.slice(0, 16)}`;
+  let cache: Cache | null = null;
+  try {
+    cache = await caches.open(cacheName);
+    // older versions of this model
+    for (const k of await caches.keys()) if (k.startsWith(prefix) && k !== cacheName) await caches.delete(k);
+  } catch {
+    cache = null; // no Cache API (private mode, opaque origin)
+  }
+  const hit = cache ? await cache.match(url).catch(() => undefined) : undefined;
+  if (hit) {
+    const bytes = await hit.arrayBuffer();
+    if ((await sha256Hex(bytes)) === sha256) return { bytes, fromCache: true };
+    await cache?.delete(url).catch(() => false);
+  }
+  const chunks: Uint8Array[] = [];
+  let got = 0;
+  let last = 0;
+  for (const u of parts) {
+    let res: Response;
+    try {
+      // (no-store: the pieces are cached whole in the Cache API, a second HTTP-cache copy would only cost space)
+      res = await fetch(u, { cache: 'no-store' });
+    } catch (err) {
+      throw new Error(guitarDownloadFailed(expected), { cause: err });
+    }
+    if (!res.ok || !res.body) throw new Error(`Could not download the guitar model (HTTP ${res.status}). Try again later.`);
+    const reader = res.body.getReader();
+    for (;;) {
+      let step: ReadableStreamReadResult<Uint8Array>;
+      try {
+        step = await reader.read();
+      } catch (err) {
+        throw new Error(guitarDownloadFailed(expected), { cause: err });
+      }
+      if (step.done) break;
+      chunks.push(step.value);
+      got += step.value.length;
+      const now = performance.now();
+      if (now - last > 100) {
+        last = now;
+        onBytes(got, Math.max(expected, got));
+      }
+    }
+  }
+  onBytes(got, got);
+  const bytes = await new Blob(chunks as BlobPart[]).arrayBuffer();
+  chunks.length = 0;
+  if ((await sha256Hex(bytes)) !== sha256) throw new Error('The guitar model download was damaged. Please try again.');
+  if (cache) await cache.put(url, new Response(bytes, { headers: { 'content-type': 'application/octet-stream' } })).catch(() => undefined);
+  return { bytes, fromCache: false };
+}
+
+let session: ort.InferenceSession | null = null;
+let sessionKey = '';
+let sessionThreads = 1;
+
+async function getSession(req: GuitarRunRequest, progress: (m: Omit<GuitarProgressMessage, 'type' | 'jobId'>) => void) {
+  const wanted = self.crossOriginIsolated ? Math.max(1, Math.min(8, req.threads)) : 1;
+  const key = `${req.modelSha256}|${wanted}`;
+  if (session && sessionKey === key) return { s: session, fromCache: true, reused: true, loadMs: 0, createMs: 0 };
+  if (session) {
+    await session.release().catch(() => undefined);
+    session = null;
+  }
+  const t0 = performance.now();
+  ort.env.wasm.wasmPaths = { wasm: new URL(ortWasmUrl, self.location.href).href };
+  // onnxruntime-web reads numThreads when its WASM module first loads: a worker keeps its first count
+  ort.env.wasm.numThreads = wanted;
+  ort.env.wasm.proxy = false;
+  progress({ stage: 'loading-model', progress: 0, loaded: 0, total: 0 });
+  const { bytes, fromCache } = await loadModel(req, (loaded, total) =>
+    progress({ stage: 'loading-model', progress: total > 0 ? 0.9 * Math.min(1, loaded / total) : 0, loaded, total }),
+  );
+  const t1 = performance.now();
+  progress({ stage: 'loading-model', progress: 0.9 });
+  const s = await ort.InferenceSession.create(new Uint8Array(bytes), {
+    executionProviders: ['wasm'],
+    graphOptimizationLevel: 'all',
+    enableCpuMemArena: false,
+    enableMemPattern: false,
+  });
+  const t2 = performance.now();
+  progress({ stage: 'loading-model', progress: 1 });
+  session = s;
+  sessionKey = key;
+  sessionThreads = Math.max(1, ort.env.wasm.numThreads ?? wanted);
+  return { s, fromCache, reused: false, loadMs: t1 - t0, createMs: t2 - t1 };
+}
+
+async function run(req: GuitarRunRequest): Promise<void> {
+  const t0 = performance.now();
+  const { jobId } = req;
+  const progress = (m: Omit<GuitarProgressMessage, 'type' | 'jobId'>) => post({ type: 'progress', jobId, ...m });
+  const { s, fromCache, reused, loadMs, createMs } = await getSession(req, progress);
+  const inName = s.inputNames[0];
+  let classes = 0;
+  const r = await runGuitarPipeline(
+    req.audio,
+    async (x, win) => {
+      const res = await s.run({ [inName]: new ort.Tensor('float32', x, [1, win, CQT_BINS]) });
+      const tab = res.tab;
+      const onset = res.onset;
+      if (!tab || !onset || tab.dims.length !== 4 || tab.dims[2] !== 6) throw new Error('The guitar model gave an unexpected result.');
+      // the manifest's window and class count must be the model's own (a mismatch means a mixed-up file)
+      if (tab.dims[1] !== win || tab.dims[3] !== req.tabClasses) {
+        throw new Error(`The guitar model file doesn't match its settings (window ${tab.dims[1]}, ${tab.dims[3]} classes; expected ${win}, ${req.tabClasses}).`);
+      }
+      classes = tab.dims[3];
+      const out = { tab: tab.data as Float32Array, onset: onset.data as Float32Array, classes };
+      return out;
+    },
+    req.params,
+    { progress: (p) => progress(p), window: req.window },
+  );
+  const threads = sessionThreads;
+  if (req.release) {
+    await session?.release().catch(() => undefined);
+    session = null;
+    sessionKey = '';
+  }
+  post({
+    type: 'result',
+    jobId,
+    notes: r.notes,
+    frames: r.probs.frames,
+    ms: performance.now() - t0,
+    stats: { fromCache, reusedSession: reused, loadMs, createMs, featureMs: r.featureMs, inferMs: r.inferMs, decodeMs: r.decodeMs, windows: r.windows, threads, classes },
+  });
+}
+
+// onnxruntime-web starts its WASM threads as copies of this script (worker name em-pthread…); its own
+// message handler must stay in place there.
+if (!(self.name ?? '').startsWith('em-pthread')) {
+  let queue: Promise<void> = Promise.resolve();
+  self.onmessage = (e: MessageEvent<GuitarRunRequest>) => {
+    const req = e.data;
+    if (req?.type !== 'run') return;
+    queue = queue.then(() =>
+      run(req).catch(async (err) => {
+        await session?.release().catch(() => undefined);
+        session = null;
+        sessionKey = '';
+        post({ type: 'error', jobId: req.jobId, message: err instanceof Error ? err.message : String(err) });
+      }),
+    );
+  };
+}

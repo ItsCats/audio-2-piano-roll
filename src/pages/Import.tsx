@@ -11,6 +11,9 @@ import { JobProgress } from '../components/import/JobProgress';
 import { DetectionOptions } from '../components/import/DetectionOptions';
 import { SheetMusicTab } from '../components/import/SheetMusicTab';
 import { HandsVideoImport } from '../components/import/HandsVideoImport';
+import { GuitarImportOptions, InstrumentChoice, useGuitarChoice } from '../components/import/GuitarImportOptions';
+import { classifyFile } from '../lib/transcription/decode';
+import { titleFromFileName } from '../lib/songs';
 import { useSettings } from '../state/settingsStore';
 import { NO_SOUND_SHARED, TERMS_NOTE, startTabAudioCapture, tabAudioSupport, type TabAudioCapture } from '../lib/audio/tabAudio';
 import { formatTime } from '../lib/music/theory';
@@ -326,6 +329,8 @@ export default function ImportPage() {
   // a failed high-accuracy run: offer the fast model while the high-accuracy one is still selected
   const pianoModelSelected = useImport((s) => s.prefs.pianoModel === true);
   const importFile = useImport((s) => s.importFile);
+  const importGuitar = useImport((s) => s.importGuitar);
+  const guitar = useGuitarChoice();
   const navigate = useNavigate();
   const preset = useSettings((s) => s.detectionPreset) as PresetId;
   const setSettings = useSettings((s) => s.set);
@@ -374,6 +379,12 @@ export default function ImportPage() {
 
   const onFile = (f: File) => {
     if (busy) return;
+    // "Guitar": a recording becomes a guitar part (MIDI and sheet-music files import as usual)
+    if (guitar.on && classifyFile(f) === 'audio') {
+      void importGuitar(f, { title: titleFromFileName(f.name), source: { kind: 'audio', fileName: f.name, mimeType: f.type, fileSize: f.size }, fileName: f.name }).then(() => {});
+      startedHere.current = useImport.getState().job?.id ?? 0;
+      return;
+    }
     void importFile(f, { separate, transcriber: model.transcriber, pianoBlend: blend.offered && blend.checked }).then(() => {});
     startedHere.current = (useImport.getState().job?.id ?? 0);
   };
@@ -452,11 +463,21 @@ export default function ImportPage() {
           <div className="p-5">
             {tab === 'audio' && (
               <div className="flex flex-col gap-5">
+                <InstrumentChoice />
                 <Dropzone onFile={onFile} />
-                <HandsVideoImport busy={busy} pianoModelOn={pianoModel} onVideo={onHandsVideo} />
-                {detection}
-                <SeparationOption pianoModel={pianoModel} />
-                <p className="text-[12px] text-ink-400">Up to 20 minutes / 300 MB (videos of you playing: up to 4 GB). Longer files: trim first. Video files use their audio track.</p>
+                {guitar.on ? (
+                  <>
+                    <GuitarImportOptions />
+                    <p className="text-[12px] text-ink-400">Up to 20 minutes / 300 MB. Longer files: trim first. Video files use their audio track.</p>
+                  </>
+                ) : (
+                  <>
+                    <HandsVideoImport busy={busy} pianoModelOn={pianoModel} onVideo={onHandsVideo} />
+                    {detection}
+                    <SeparationOption pianoModel={pianoModel} />
+                    <p className="text-[12px] text-ink-400">Up to 20 minutes / 300 MB (videos of you playing: up to 4 GB). Longer files: trim first. Video files use their audio track.</p>
+                  </>
+                )}
               </div>
             )}
             {tab === 'computer' && (
