@@ -7,7 +7,8 @@
  *  - Import → "Guitar" → "Guitar only" + "High accuracy" with the synthetic test clip (tests/guitar/clip.ts,
  *    rendered here, never stored): the timeline says "Finding the guitar notes", the Studio opens in the
  *    Guitar view with a guitar part from the model, the Guitar panel tab says where it came from;
- *  - the tab roll draws (fret numbers on the lanes), plays with the plucked-string voice, and tapping a
+ *  - the sound picked on the Import page ("Crunch") is the part's; the Guitar panel changes it while it plays;
+ *  - the tab roll draws (fret numbers on the lanes), plays with the guitar voice, and tapping a
  *    note opens the fix card; picking another string moves it (undo puts it back), and the fix is saved
  *    (still there after a reload);
  *  - a piano song gets a guitar part with "Show as guitar" (Notes tab), and the view switch shows Guitar;
@@ -72,6 +73,11 @@ const lanePixels = (page) =>
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
+  // guitar recordings fetched (the browser's own resource log fills up in dev mode)
+  const guitarRecs = [];
+  page.on('requestfinished', (r) => {
+    if (r.url().includes('/samples/guitar/')) guitarRecs.push(r.url());
+  });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
 
@@ -107,10 +113,11 @@ try {
   await page.getByRole('radio', { name: 'Guitar', exact: true }).click();
   await page.getByRole('radio', { name: 'Guitar only' }).click();
   await page.getByRole('radio', { name: 'High accuracy' }).click();
+  await page.getByRole('radio', { name: 'Crunch' }).click();
   ok(await page.getByTestId('guitar-options').isVisible(), 'Import: the Guitar options show');
   ok((await page.getByText('What kind of recording is it?').count()) === 1, 'Import: piano detection options are hidden for guitar');
   const prefs = await page.evaluate(() => JSON.parse(localStorage.getItem('piano2vision-import-prefs') ?? '{}').guitar);
-  ok(prefs?.on === true && prefs.input === 'guitar' && prefs.model === 'high', 'Import: the Guitar choices are remembered', prefs);
+  ok(prefs?.on === true && prefs.input === 'guitar' && prefs.model === 'high' && prefs.sound === 'crunch', 'Import: the Guitar choices (the sound too) are remembered', prefs);
   await shot(page, 'desktop-1440-import');
   const t0 = Date.now();
   await page.locator('[role="button"] input[type="file"]').first().setInputFiles(wav);
@@ -129,6 +136,7 @@ try {
     return { id: s.id, title: s.title, method: s.transcription.method, pianoNotes: s.arrangements.hard.notes.length, part: s.guitar?.parts[0] };
   });
   ok(!!song.part && song.part.source.kind === 'transcribed' && song.part.source.model === 'high' && song.part.source.input === 'guitar', 'Import: the song has a transcribed guitar part', song.part?.source);
+  ok(song.part.sound === 'crunch', 'Import: the part plays with the sound picked on the Import page', song.part.sound);
   ok(song.part.notes.length >= 25, 'Import: the model found the riff’s notes', { notes: song.part.notes.length, played: clip.CLIP_NOTES.length, ms: importMs });
   ok(song.pianoNotes > 0 && song.method === 'basic-pitch', 'Import: the song also has piano notes and an existing method value (older versions open it)', song);
   ok(await page.evaluate(() => window.__guitarUi.getState().view), 'Import: the Studio opens in the Guitar view');
@@ -162,6 +170,15 @@ try {
   await sleep(1500);
   const play = await page.evaluate(() => ({ playing: window.__pv.getPlayer().isPlaying, t: window.__pv.getPlayer().getTime(), guitarVoice: !!window.__pv.getPlayer().altVoice }));
   ok(play.playing && play.t > 0.5 && play.guitarVoice, 'Guitar view: plays with the guitar voice', play);
+  // the panel's sound choice changes the part and the voice, while it plays
+  await page.getByLabel('Guitar sound').selectOption('distorted');
+  await sleep(500);
+  const snd = await page.evaluate(() => ({ part: window.__studio.getState().song.guitar.parts[0].sound, voice: window.__pv.getPlayer().altVoice?.getSound?.(), playing: window.__pv.getPlayer().isPlaying }));
+  ok(snd.part === 'distorted' && snd.voice === 'distorted' && snd.playing, 'Guitar panel: the sound choice changes the part and the playback sound', snd);
+  // the electric sounds play real recordings (EGFxSet), loaded for the sound in use only
+  for (let i = 0; i < 60 && guitarRecs.filter((u) => u.includes('/distorted/')).length < 48; i++) await sleep(500);
+  const recs = { distorted: guitarRecs.filter((u) => u.includes('/distorted/')).length, crunch: guitarRecs.filter((u) => u.includes('/crunch/')).length, manifest: guitarRecs.filter((u) => u.endsWith('manifest.json')).length };
+  ok(recs.distorted === 48 && recs.crunch === 48, 'Guitar sound: the recordings of each picked sound load (48 notes each)', recs);
   // a hand muted earlier (piano practice) never silences the guitar
   const muted = await page.evaluate(() => {
     const p = window.__pv.getPlayer();

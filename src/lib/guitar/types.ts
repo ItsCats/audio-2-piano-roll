@@ -38,6 +38,14 @@ export type GuitarSource =
   /** the song's piano notes of one level, fingered for guitar */
   | { kind: 'from-piano'; level: Difficulty };
 
+/**
+ * How the guitar part sounds when the Studio plays it (playback only: the tab is the same). Absent, or a
+ * value from a newer version: 'clean'.
+ */
+export type GuitarSound = 'acoustic' | 'clean' | 'crunch' | 'distorted';
+
+export const GUITAR_SOUNDS: readonly GuitarSound[] = ['acoustic', 'clean', 'crunch', 'distorted'];
+
 export interface GuitarPart {
   v: 1;
   id: string;
@@ -52,6 +60,8 @@ export interface GuitarPart {
   notes: GuitarNote[];
   /** the user changed notes by hand */
   edited?: boolean;
+  /** the playback sound (absent: clean electric) */
+  sound?: GuitarSound;
   createdAt: number;
 }
 

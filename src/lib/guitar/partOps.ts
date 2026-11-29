@@ -28,6 +28,6 @@ export const editedLevels = (song: Song): Difficulty[] => (['easy', 'medium', 'h
 /** The part made again from the piano notes of `level`, keeping its id and name. */
 export function partRefreshedFromPiano(song: Song, part: GuitarPart, level: Difficulty): Pick<Song, 'guitar'> {
   const fresh = partFromPiano(song, level);
-  const next: GuitarPart = { ...fresh, id: part.id, name: part.name };
+  const next: GuitarPart = { ...fresh, id: part.id, name: part.name, ...(part.sound ? { sound: part.sound } : {}) };
   return { guitar: withPart(song.guitar!, next) };
 }

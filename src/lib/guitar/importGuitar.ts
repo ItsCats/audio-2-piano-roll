@@ -14,7 +14,7 @@ import { estimateTempo } from '../music/beats';
 import { buildSong } from '../songs';
 import { newId } from '../storage/db';
 import type { Song, SongSource, TranscriptionInfo } from '../music/types';
-import type { GuitarNote, GuitarPart } from './types';
+import type { GuitarNote, GuitarPart, GuitarSound } from './types';
 import { STANDARD_TUNING } from './tuning';
 import { assignFingers } from './fingering';
 import { guitarToPiano } from './convert';
@@ -146,7 +146,7 @@ export async function transcribeGuitar(blob: Blob, opts: GuitarImportOptions): P
 }
 
 /** The Song for a guitar import: piano notes from the guitar notes, the guitar part in Song.guitar. */
-export function songFromGuitar(r: GuitarImportResult, meta: { title: string; artist?: string; source: SongSource; slot: GuitarModelSlot }): Song {
+export function songFromGuitar(r: GuitarImportResult, meta: { title: string; artist?: string; source: SongSource; slot: GuitarModelSlot; sound?: GuitarSound }): Song {
   const piano = guitarToPiano(r.notes, r.duration);
   const part: GuitarPart = {
     v: 1,
@@ -157,6 +157,7 @@ export function songFromGuitar(r: GuitarImportResult, meta: { title: string; art
     source: { kind: 'transcribed', input: r.input === 'mix' ? 'mix-other' : 'guitar', model: meta.slot, modelId: r.modelId },
     estimated: true,
     notes: r.notes,
+    ...(meta.sound ? { sound: meta.sound } : {}),
     createdAt: Date.now(),
   };
   const song = buildSong({

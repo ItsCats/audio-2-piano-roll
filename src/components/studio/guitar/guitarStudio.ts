@@ -1,12 +1,12 @@
 /**
  * Everything the Studio loads for a song with a guitar part, as one lazy chunk: the Guitar view, its
- * panel tab and the plucked-string voice the player uses while the view shows.
+ * panel tab and the guitar voice (the part's sound) the player uses while the view shows.
  */
 import type { PlaybackController, PlayerVoice } from '../../../lib/audio/player';
 import type { Note } from '../../../lib/music/types';
 import type { SongGuitar } from '../../../lib/guitar/types';
 import { GuitarSynth } from '../../../lib/guitar/synth';
-import { activePart } from '../../../lib/guitar/sanitize';
+import { activePart, partSound } from '../../../lib/guitar/sanitize';
 import { guitarPlayNotes } from '../../../lib/guitar/convert';
 
 export { GuitarView } from './GuitarView';
@@ -15,7 +15,7 @@ export { GuitarPanel } from './GuitarPanel';
 export interface GuitarStudioVoice extends PlayerVoice {
   setVolume(v: number): void;
   dispose(): void;
-  /** The notes the player schedules for the active part (and the synth learns their strings). */
+  /** The notes the player schedules for the active part (and the synth learns their strings and the part's sound). */
   playNotes(g: SongGuitar): Note[];
 }
 
@@ -25,6 +25,7 @@ export function createGuitarVoice(player: PlaybackController): GuitarStudioVoice
     playNotes(g: SongGuitar): Note[] {
       const part = activePart(g);
       const notes = part?.notes ?? [];
+      synth.setSound(partSound(part));
       synth.setStrings(notes);
       return guitarPlayNotes(notes);
     },

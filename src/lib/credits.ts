@@ -182,7 +182,7 @@ export const CREDITS: CreditGroup[] = [
   },
   {
     id: 'sounds',
-    title: 'Piano sounds',
+    title: 'Piano and guitar sounds',
     items: [
       {
         name: 'Salamander Grand Piano V3',
@@ -201,6 +201,15 @@ export const CREDITS: CreditGroup[] = [
         licenseUrl: LIC.cc0,
         url: 'https://freepats.zenvoid.org/Piano/',
         note: 'Converted to MP3.',
+      },
+      {
+        name: 'EGFxSet',
+        use: 'The Clean, Crunch and Distorted guitar sounds in the Guitar view: real notes of a Fender Stratocaster, clean and through Blues Driver and RAT pedals.',
+        author: 'Hegel Pedroza, Gerardo Meza, Iran R. Roman',
+        license: 'CC BY 4.0',
+        licenseUrl: LIC.ccby4,
+        url: 'https://zenodo.org/records/7044411',
+        note: 'Changed: every third fret on each string selected, trimmed, faded, loudness-matched, and converted to MP3.',
       },
     ],
   },
