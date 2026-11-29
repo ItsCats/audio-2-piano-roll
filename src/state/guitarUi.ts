@@ -1,0 +1,76 @@
+/**
+ * The Guitar view's choices: whether the Studio shows it (songs with a guitar part only), string order,
+ * the hand coach and the scroll speed, remembered on this device under their own localStorage key
+ * (the settings key 'pianovision-settings' is untouched). The selected note is not remembered.
+ */
+import { create } from 'zustand';
+
+const KEY = 'piano2vision-guitar';
+
+export interface GuitarPrefs {
+  /** the Guitar view is shown (for songs that have a guitar part) */
+  view: boolean;
+  /** low E on top (default: high e on top, as in tab) */
+  lowOnTop: boolean;
+  /** the hand coach under the tab roll */
+  coach: boolean;
+  /** scroll speed factor, 0.6..1.8 */
+  zoom: number;
+  /** guitar playback volume, 0..1 */
+  volume: number;
+}
+
+export const DEFAULT_GUITAR_PREFS: GuitarPrefs = { view: true, lowOnTop: false, coach: true, zoom: 1, volume: 0.8 };
+
+export function parseGuitarPrefs(raw: string | null): GuitarPrefs {
+  try {
+    const p = raw ? (JSON.parse(raw) as Partial<GuitarPrefs>) : {};
+    const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
+    return {
+      view: typeof p.view === 'boolean' ? p.view : DEFAULT_GUITAR_PREFS.view,
+      lowOnTop: p.lowOnTop === true,
+      coach: typeof p.coach === 'boolean' ? p.coach : DEFAULT_GUITAR_PREFS.coach,
+      zoom: num(p.zoom, 0.6, 1.8, 1),
+      volume: num(p.volume, 0, 1, DEFAULT_GUITAR_PREFS.volume),
+    };
+  } catch {
+    return { ...DEFAULT_GUITAR_PREFS };
+  }
+}
+
+function load(): GuitarPrefs {
+  try {
+    return parseGuitarPrefs(localStorage.getItem(KEY));
+  } catch {
+    return { ...DEFAULT_GUITAR_PREFS };
+  }
+}
+
+interface GuitarUi extends GuitarPrefs {
+  /** id of the guitar note picked for fixing (null: none) */
+  selected: number | null;
+  /** a song just imported as guitar: its first open shows the Guitar view (not remembered) */
+  openOnce: string | null;
+  set: (patch: Partial<GuitarPrefs>) => void;
+  select: (id: number | null) => void;
+  markOpenOnce: (songId: string) => void;
+  consumeOpenOnce: () => void;
+}
+
+export const useGuitarUi = create<GuitarUi>((set, get) => ({
+  ...load(),
+  selected: null,
+  openOnce: null,
+  markOpenOnce: (songId) => set({ openOnce: songId }),
+  consumeOpenOnce: () => set({ openOnce: null }),
+  set: (patch) => {
+    set(patch);
+    const { view, lowOnTop, coach, zoom, volume } = get();
+    try {
+      localStorage.setItem(KEY, JSON.stringify({ view, lowOnTop, coach, zoom, volume }));
+    } catch {
+      /* private mode / storage full: not remembered */
+    }
+  },
+  select: (id) => set({ selected: id }),
+}));

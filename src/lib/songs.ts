@@ -307,9 +307,10 @@ export const ANALYSIS_KEYS = ['base', 'basePedal', 'duration', 'tempo', 'key', '
 export const REMOVED_KEYS = ['sheet', 'notesAsPlayed'] as const satisfies readonly (keyof Song)[];
 /**
  * Everything else stays with the song: its id (and with it the title card text, which is stored by
- * song id), title, artist, source, dates, favorite, stored recording and hands video.
+ * song id), title, artist, source, dates, favorite, stored recording, hands video and guitar part (an
+ * analysis replaces the piano notes only).
  */
-export const KEPT_KEYS = ['id', 'title', 'artist', 'createdAt', 'updatedAt', 'lastPlayedAt', 'source', 'hasAudio', 'favorite', 'handVideo'] as const satisfies readonly (keyof Song)[];
+export const KEPT_KEYS = ['id', 'title', 'artist', 'createdAt', 'updatedAt', 'lastPlayedAt', 'source', 'hasAudio', 'favorite', 'handVideo', 'guitar'] as const satisfies readonly (keyof Song)[];
 
 type AnalysisKey = (typeof ANALYSIS_KEYS)[number] | (typeof REMOVED_KEYS)[number];
 

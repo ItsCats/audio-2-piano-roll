@@ -84,7 +84,7 @@ describe('song fields on "Analyze again"', () => {
     const typed: Record<keyof Required<Song>, true> = {
       id: true, title: true, artist: true, createdAt: true, updatedAt: true, lastPlayedAt: true, duration: true, source: true, tempo: true, key: true,
       transcription: true, base: true, basePedal: true, arrangements: true, thumbnail: true, hasAudio: true, hasPosteriors: true, favorite: true,
-      autoPedal: true, noteLength: true, notesAsPlayed: true, handVideo: true, sheet: true,
+      autoPedal: true, noteLength: true, notesAsPlayed: true, handVideo: true, sheet: true, guitar: true,
     };
     expect(Object.keys(typed).filter((k) => !sorted.has(k))).toEqual([]);
   });

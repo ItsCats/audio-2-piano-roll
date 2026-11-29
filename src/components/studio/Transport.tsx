@@ -48,7 +48,8 @@ function Minimap({ duration }: { duration: number }) {
 }
 
 /** `compact`: editing the sheet on a phone (the volume row makes room for the music). */
-export function Transport({ compact = false }: { compact?: boolean } = {}) {
+/** `guitar`: the Guitar view is showing (no hands to mute: the hand button is hidden). */
+export function Transport({ compact = false, guitar = false }: { compact?: boolean; guitar?: boolean } = {}) {
   const song = useStudio((s) => s.song);
   const t = useTransport();
   const audio = useSettings((s) => s.audio);
@@ -269,6 +270,7 @@ export function Transport({ compact = false }: { compact?: boolean } = {}) {
         </div>
 
         <div className="flex items-center gap-1">
+          {!guitar && (
           <IconButton
             label={`Computer plays: ${handMode === 'both' ? 'both hands' : handMode === 'L' ? 'left hand only' : handMode === 'R' ? 'right hand only' : 'nothing (you play)'}`}
             active={handMode !== 'both'}
@@ -279,6 +281,7 @@ export function Transport({ compact = false }: { compact?: boolean } = {}) {
               {handMode === 'both' ? 'LR' : handMode === 'none' ? '–' : handMode}
             </span>
           </IconButton>
+          )}
           <IconButton label="Loop section (shift-drag on the timeline)" active={t.loopEnabled} onClick={() => t.set({ loopEnabled: !t.loopEnabled, loop: t.loop ?? { start: player.getTime(), end: Math.min(duration, player.getTime() + 8) } })}>
             <Repeat size={17} />
           </IconButton>

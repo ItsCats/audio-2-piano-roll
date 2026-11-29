@@ -1,6 +1,6 @@
 import { resolveMeter } from '../../../lib/sheet/grid';
 import { readByBeta, readFromSheet, readerWhat } from '../SheetReaderNotice';
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, History, Loader2, RotateCcw, Wand2 } from 'lucide-react';
 import { useStudio } from '../../../state/studioStore';
@@ -23,6 +23,11 @@ import { arrangementOptions, easyMediumFromHard, hasNoteLength, levelName, makeT
 import { followsWrittenTempo } from '../../../lib/sheet/retime';
 import { NO_TEMPO_READ_WARNING } from '../../../lib/omr/readers';
 import { SongTempoSection, TempoText, focusTempoInput, tempoFrom, tempoGuessed } from './TempoControl';
+
+import { hasGuitarPart } from '../../../lib/guitar/sanitize';
+
+// "Show as guitar": the guitar code loads only when this tab is open on a song without a guitar part
+const MakeGuitarPart = lazy(() => import('../guitar/MakeGuitarPart').then((m) => ({ default: m.MakeGuitarPart })));
 
 function LevelStats() {
   const song = useStudio((s) => s.song)!;
@@ -578,6 +583,12 @@ export function ArrangementPanel() {
             Re-detect notes
           </Button>
         </Section>
+      )}
+
+      {!hasGuitarPart(song) && (
+        <Suspense fallback={null}>
+          <MakeGuitarPart />
+        </Suspense>
       )}
     </div>
   );

@@ -1,0 +1,24 @@
+Guitar-TECHS (used by Piano2Vision: player 3 as a CHECK set since day 6; players 1 and 2 as TRAINING data from day 7)
+
+Data: "Guitar-TECHS: An Electric Guitar Dataset Covering Techniques, Musical Excerpts, Chords and Scales Using a
+Diverse Array of Hardware" by Hegel Emmanuel Pedroza Villalobos, Termeh Taheri, Wallace Abreu, Ryan Corey and
+Iran R. Roman. Zenodo record 14963133, https://zenodo.org/records/14963133 (DOI 10.1109/ICASSP49660.2025.10887996).
+License: Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/
+(license id cc-by-4.0 on the Zenodo record, checked again on 27 Nov 2026).
+
+Paper: H. Pedroza, W. Abreu, R. M. Corey and I. R. Roman, "Guitar-TECHS: An Electric Guitar Dataset Covering
+Techniques, Musical Excerpts, Chords and Scales Using a Diverse Array of Hardware," ICASSP 2025, IEEE, pp. 1-5.
+
+What Piano2Vision used:
+- Player 3 (P3_music.zip, 12 musical excerpts): per-string MIDI, direct-input audio, miked-amp audio, front room mic.
+  CHECK ONLY: used to score checkpoints and to choose one, never for training (the trainer refuses it).
+- Players 1 and 2 (P1_/P2_ singlenotes, scales, techniques and chords zips; day 7): only the per-string MIDI, the
+  direct-input audio and the miked-amp audio, fetched as single files from inside the zips. The natural / pinch
+  harmonics recordings and the head-mounted / room-mic audio were not used. TRAINING data.
+Changes made: the MIDI notes were converted to string/fret labels, notes shorter than 30 ms, notes off the neck and
+quiet same-pitch crosstalk copies were removed, overlapping notes on one string were cut, and the label times were
+shifted to line up with the audio (techs.py, techs7.py). The audio was resampled to 22.05 kHz mono and cut into
+clips; the amp mic was time-shifted to line up with the direct input; clips whose onsets or pitches the audio did not
+confirm were left out; for training, the direct input was also played through amp captures, a home-made amp
+simulator and room / echo / compressor effects. None of this audio is distributed.
+Models trained on day 7 or later were trained partly on Guitar-TECHS players 1 and 2: keep this NOTICE with them.

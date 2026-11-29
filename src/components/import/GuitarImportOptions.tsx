@@ -1,0 +1,97 @@
+/**
+ * The Import page's "Piano / Guitar" choice and, for Guitar, the recording kind (guitar only or a full
+ * song) and the model (normal or high accuracy), with the download size and a time estimate. The
+ * choices are remembered in the import prefs (importStore `guitar`). The guitar code itself loads only
+ * when a guitar import starts.
+ */
+import { useMemo } from 'react';
+import { Segmented } from '../ui';
+import { GUITAR_PREF_DEFAULT, useImport, type GuitarInputChoice, type GuitarSlotChoice } from '../../state/importStore';
+import { guitarModelEstimate } from '../../lib/guitar/transcribe/slots';
+import { separationSupport } from '../../lib/separation';
+import { wasmThreads } from '../../lib/isolation';
+import { isPhoneOrTablet, pageDeviceInfo } from '../../lib/transcription/backendChoice';
+
+/** "about 40 seconds" / "about 1½ minutes" */
+export function guitarTimeText(seconds: number): string {
+  const s = Math.max(5, Math.round(seconds / 5) * 5);
+  if (s < 90) return `about ${s} seconds`;
+  const halves = Math.round(s / 30);
+  return `about ${Math.floor(halves / 2)}${halves % 2 ? '½' : ''} minutes`;
+}
+
+const estimate = (slot: GuitarSlotChoice) => guitarModelEstimate(slot, wasmThreads(4), isPhoneOrTablet(pageDeviceInfo() ?? { ua: '' }));
+
+export function useGuitarChoice() {
+  const pref = useImport((s) => s.prefs.guitar) ?? GUITAR_PREF_DEFAULT;
+  const set = useImport((s) => s.setGuitarPref);
+  return { ...GUITAR_PREF_DEFAULT, ...pref, set };
+}
+
+/** "I want to learn: Piano | Guitar" */
+export function InstrumentChoice() {
+  const { on, set } = useGuitarChoice();
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="text-[12.5px] font-medium text-ink-200">What do you want to learn?</span>
+      <Segmented<'piano' | 'guitar'>
+        ariaLabel="Instrument"
+        value={on ? 'guitar' : 'piano'}
+        onChange={(v) => set({ on: v === 'guitar' })}
+        options={[
+          { value: 'piano', label: 'Piano' },
+          { value: 'guitar', label: 'Guitar' },
+        ]}
+      />
+    </div>
+  );
+}
+
+export function GuitarImportOptions() {
+  const { input, model, set } = useGuitarChoice();
+  const sep = useMemo(() => separationSupport(), []);
+  const normal = estimate('normal');
+  const high = estimate('high');
+  const chosen = model === 'high' ? high : normal;
+  return (
+    <div className="flex flex-col gap-4" data-testid="guitar-options">
+      <div className="flex flex-col gap-2">
+        <span className="text-[12.5px] font-medium text-ink-200">What kind of recording is it?</span>
+        <Segmented<GuitarInputChoice>
+          ariaLabel="Recording kind"
+          value={input}
+          onChange={(v) => set({ input: v })}
+          options={[
+            { value: 'guitar', label: 'Guitar only' },
+            { value: 'mix', label: 'Full song' },
+          ]}
+        />
+        <p className="text-[12px] text-ink-300">
+          {input === 'guitar'
+            ? 'Just a guitar, plugged in or played into a mic. This gives the best tab.'
+            : 'A song with singing, drums and bass. They are removed first, then the guitar is found. Less exact: keyboards and synths can show up as guitar notes.'}
+        </p>
+        {input === 'mix' && !sep.ok && <p className="text-[12px] text-warn">{sep.reason ?? 'This browser can’t remove the singing and drums, so the whole song will be used.'}</p>}
+        {input === 'mix' && sep.ok && !sep.recommended && <p className="text-[12px] text-warn">Removing the singing and drums takes a lot of memory and may be slow on this device.</p>}
+      </div>
+      <div className="flex flex-col gap-2">
+        <span className="text-[12.5px] font-medium text-ink-200">Guitar model</span>
+        <Segmented<GuitarSlotChoice>
+          ariaLabel="Guitar model"
+          value={model}
+          onChange={(v) => set({ model: v })}
+          options={[
+            { value: 'normal', label: 'Normal' },
+            { value: 'high', label: 'High accuracy' },
+          ]}
+        />
+        <p className="text-[12px] text-ink-300">
+          {model === 'high' ? 'Finds the most notes. ' : 'Quicker, and a smaller download. '}
+          {`Downloads ${chosen.downloadMB} MB once. Takes ${guitarTimeText(chosen.secondsPerMinute)} per minute of music here`}
+          {input === 'mix' ? ', plus removing the singing and drums.' : '.'}
+        </p>
+      </div>
+      <p className="text-[11.5px] text-ink-400">The tab is a best guess: tap any note in the Guitar view to fix its string.</p>
+    </div>
+  );
+}

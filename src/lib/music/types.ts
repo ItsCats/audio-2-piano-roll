@@ -1,4 +1,5 @@
 import type { HandVideo } from '../handcam/types';
+import type { SongGuitar } from '../guitar/types';
 export type Hand = 'L' | 'R';
 export type Difficulty = 'easy' | 'medium' | 'hard';
 export const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];
@@ -320,6 +321,11 @@ export interface Song {
   handVideo?: HandVideo;
   /** Sheet edits: the locked beat grid (absent in older songs and until the sheet is first edited). */
   sheet?: SongSheet;
+  /**
+   * The song's guitar part(s) (lib/guitar): from a guitar import, or the piano notes fingered for guitar.
+   * Absent: no guitar part (every older song). Kept by "Analyze again" (it replaces the piano notes only).
+   */
+  guitar?: SongGuitar;
 }
 
 /**

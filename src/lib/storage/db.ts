@@ -9,6 +9,7 @@ import type { StoredPosteriors } from '../transcription/posteriors';
 import { bumpNoteIds } from '../music/cleanup';
 import { sanitizeHandVideo } from '../handcam/calibration';
 import { sanitizeSheetData } from '../sheet/sanitize';
+import { sanitizeGuitar } from '../guitar/sanitize';
 
 export interface MediaItem {
   id: string;
@@ -201,13 +202,15 @@ export async function getSong(id: string): Promise<Song | undefined> {
   return prepared(await (await db()).get('songs', id));
 }
 
-/** A song as read from the store, made ready for use (note ids, damaged sheet and hands video data). */
+/** A song as read from the store, made ready for use (note ids, damaged sheet, guitar and hands video data). */
 function prepared<T extends Song>(song: T | undefined): T | undefined {
   if (song) {
     bumpNoteIds(song.base);
     for (const a of Object.values(song.arrangements)) bumpNoteIds(a.notes);
     // damaged sheet-edit data (grid lock, pins) is dropped: the sheet is then generated as before
     sanitizeSheetData(song);
+    // a damaged guitar part is repaired or dropped (the piano part never depends on it)
+    sanitizeGuitar(song);
     // a damaged hands video entry is repaired or dropped (it never breaks an export)
     if ('handVideo' in song) {
       const hv = sanitizeHandVideo(song.handVideo);

@@ -1,4 +1,5 @@
 import { sanitizeSheetData } from '../sheet/sanitize';
+import { sanitizeGuitar } from '../guitar/sanitize';
 import type { Difficulty, Song } from '../music/types';
 import { exportMidi } from '../music/midi';
 import { tempoQpm } from '../music/beats';
@@ -93,6 +94,7 @@ export async function importProject(file: File): Promise<Song> {
   }
   bumpNoteIds(song.base);
   sanitizeSheetData(song);
+  sanitizeGuitar(song);
   await saveSong(song);
   return song;
 }
