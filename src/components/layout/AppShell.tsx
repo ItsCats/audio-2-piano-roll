@@ -1,6 +1,6 @@
 import { useLayoutEffect } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Home, Upload, Piano, Library, Settings as SettingsIcon, Gauge, Heart, Code } from 'lucide-react';
+import { Home, Upload, Piano, Guitar, Library, Settings as SettingsIcon, Gauge, Heart, Code } from 'lucide-react';
 import { SOURCE_CODE_LABEL, SOURCE_CODE_URL } from '../../lib/credits';
 import { cn } from '../ui';
 import { Toaster } from './Toaster';
@@ -10,6 +10,9 @@ import { InterruptedImportNotice } from '../import/InterruptedImportNotice';
 import { useStageFullscreen } from '../../state/fullscreenStore';
 import { useSettings } from '../../state/settingsStore';
 import { applySiteLook } from '../../lib/siteLook';
+import { useGuitarUi } from '../../state/guitarUi';
+import { useImport } from '../../state/importStore';
+import { hasGuitarPart } from '../../lib/guitar/sanitize';
 
 export function Logo({ compact }: { compact?: boolean }) {
   return (
@@ -36,10 +39,17 @@ export function AppShell() {
   const editing = useStudio((s) => s.editMode);
   const sheetView = useSettings((s) => s.sheet.view === 'sheet');
   const sheetEditing = editing && sheetView && inStudio;
+  // guitar mode: in the Studio, the Guitar view of a song with a guitar part; elsewhere, Guitar picked on
+  // the Import page ("What do you want to learn?")
+  const guitarViewOn = useGuitarUi((s) => s.view);
+  const songHasGuitar = useStudio((s) => hasGuitarPart(s.song));
+  const guitarPicked = useImport((s) => s.prefs.guitar?.on === true);
+  const guitarMode = inStudio ? guitarViewOn && songHasGuitar : guitarPicked;
+  const studioLabel = guitarMode ? 'Guitar Studio' : 'Piano Studio';
   const nav = [
     { to: '/', label: 'Home', icon: Home, end: true },
     { to: '/import', label: 'Import Music', icon: Upload },
-    { to: songId ? `/studio/${songId}` : '/studio', label: 'Piano Studio', icon: Piano },
+    { to: songId ? `/studio/${songId}` : '/studio', label: studioLabel, icon: guitarMode ? Guitar : Piano, studio: true },
     { to: '/library', label: 'My Library', icon: Library },
     { to: '/settings', label: 'Settings', icon: SettingsIcon },
   ];
@@ -56,9 +66,9 @@ export function AppShell() {
           <Logo compact={inStudio} />
         </div>
         <nav className={cn('flex flex-1 flex-col gap-1', inStudio ? 'px-2' : 'px-3')} aria-label="Main">
-          {nav.map(({ to, label, icon: Icon, end }) => (
+          {nav.map(({ to, label, icon: Icon, end, studio }) => (
             <NavLink
-              key={label}
+              key={to}
               to={to}
               end={end}
               title={label}
@@ -66,7 +76,7 @@ export function AppShell() {
                 cn(
                   'focus-ring flex h-10 items-center gap-3 rounded-[10px] text-[13.5px] font-medium transition-colors',
                   inStudio ? 'w-11 justify-center' : 'px-3',
-                  isActive || (label === 'Piano Studio' && inStudio)
+                  isActive || (studio && inStudio)
                     ? 'bg-ink-750 text-ink-50 shadow-[inset_0_0_0_1px_var(--color-ink-700)]'
                     : 'text-ink-300 hover:bg-ink-800 hover:text-ink-100',
                 )
@@ -132,7 +142,7 @@ export function AppShell() {
             }
           >
             <Icon size={19} strokeWidth={1.8} />
-            <span>{label.replace('Import Music', 'Import').replace('Piano Studio', 'Studio').replace('My Library', 'Library')}</span>
+            <span>{label.replace('Import Music', 'Import').replace(studioLabel, 'Studio').replace('My Library', 'Library')}</span>
           </NavLink>
         ))}
       </nav>

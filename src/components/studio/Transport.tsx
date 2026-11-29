@@ -10,6 +10,7 @@ import { arrowSeekDelta } from '../../state/studioKeys';
 import { useCanvasRestored } from './useCanvasRestored';
 import { followsWrittenTempo } from '../../lib/sheet/retime';
 import { openTempoSetting } from '../../state/tempoUi';
+import { useGuitarUi } from '../../state/guitarUi';
 
 const SPEEDS = [0.25, 0.5, 0.6, 0.75, 0.85, 1, 1.15, 1.25, 1.5, 2];
 
@@ -51,6 +52,9 @@ function Minimap({ duration }: { duration: number }) {
 /** `guitar`: the Guitar view is showing (no hands to mute: the hand button is hidden). */
 export function Transport({ compact = false, guitar = false }: { compact?: boolean; guitar?: boolean } = {}) {
   const song = useStudio((s) => s.song);
+  // the Guitar view: the volume is the guitar's
+  const guitarVolume = useGuitarUi((s) => s.volume);
+  const setGuitarUi = useGuitarUi((s) => s.set);
   const t = useTransport();
   const audio = useSettings((s) => s.audio);
   const setAudio = useSettings((s) => s.setAudio);
@@ -300,7 +304,7 @@ export function Transport({ compact = false, guitar = false }: { compact?: boole
         </div>
 
         <div className={cn('items-center gap-3', compact ? 'hidden' : 'flex')}>
-          {audioStatus.loading && audioStatus.ready && (
+          {audioStatus.loading && audioStatus.ready && !guitar && (
             <span className="flex items-center gap-1.5 text-[11.5px] text-ink-300" title="Loading more piano velocity layers in the background">
               <Music4 size={14} className="animate-pulse text-accent-400" /> {Math.round(audioStatus.progress * 100)}%
             </span>
@@ -330,11 +334,11 @@ export function Transport({ compact = false, guitar = false }: { compact?: boole
               min={0}
               max={1}
               step={0.01}
-              value={audio.volume}
-              onChange={(e) => setAudio({ volume: parseFloat(e.target.value) })}
+              value={guitar ? guitarVolume : audio.volume}
+              onChange={(e) => (guitar ? setGuitarUi({ volume: parseFloat(e.target.value) }) : setAudio({ volume: parseFloat(e.target.value) }))}
               className="w-20 md:w-24"
-              style={{ ['--fill' as string]: `${audio.volume * 100}%` }}
-              aria-label="Piano volume"
+              style={{ ['--fill' as string]: `${(guitar ? guitarVolume : audio.volume) * 100}%` }}
+              aria-label={guitar ? 'Guitar volume' : 'Piano volume'}
             />
           </label>
         </div>

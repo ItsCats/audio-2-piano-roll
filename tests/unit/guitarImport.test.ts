@@ -1,14 +1,14 @@
 /**
  * The guitar import's pieces that need no browser: the remembered Import choices (in the existing
  * 'piano2vision-import-prefs' key), resuming an interrupted guitar import after a crash, the model's
- * notes as guitar notes, the song a guitar import makes, the hand coach's sentences and the Guitar
+ * notes as guitar notes, the song a guitar import makes, the Guitar view's words and neck window, and the Guitar
  * view's own preferences.
  */
 import { describe, expect, it } from 'vitest';
 import { guitarPlan, guitarResume, parsePrefs, stageLabel } from '../../src/state/importStore';
 import { notesFromModel, separationPlan, songFromGuitar } from '../../src/lib/guitar/importGuitar';
 import { longReason } from '../../src/lib/separation';
-import { describeNotes } from '../../src/lib/render/guitar/tabRoll';
+import { describeNow, neckWindow } from '../../src/lib/render/guitar/cleanTab';
 import { parseGuitarPrefs, DEFAULT_GUITAR_PREFS } from '../../src/state/guitarUi';
 import { decodeParams, DEFAULT_PARAMS } from '../../src/lib/guitar/transcribe/decode';
 import { GUITAR_MODELS, GUITAR_MODEL_SLOTS, guitarModelEstimate } from '../../src/lib/guitar/transcribe/slots';
@@ -81,13 +81,22 @@ describe('model settings', () => {
   });
 });
 
-describe('hand coach sentences', () => {
+describe('Guitar view words and the guitar beside the tab', () => {
   const n = (string: number, fret: number, extra: Partial<GuitarNote> = {}): GuitarNote => ({ id: 1, midi: 0, start: 0, dur: 0.5, vel: 1, string, fret, ...extra });
-  it('plain words', () => {
-    expect(describeNotes({ notes: [n(3, 5, { finger: 3 })], start: 0 }, null)).toBe('Fret 5 on the G string, 3rd finger.');
-    expect(describeNotes({ notes: [n(1, 0)], start: 0 }, null)).toBe('Open high E string.');
-    expect(describeNotes({ notes: [n(5, 3), n(4, 2), n(3, 0)], start: 0 }, null)).toBe('3 strings together.');
-    expect(describeNotes({ notes: [n(3, 7)], start: 0.5 }, { notes: [n(3, 5)], end: 0.49 })).toBe('Then fret 7 on the same string, no new pick.');
+  it('says the string and the fret', () => {
+    expect(describeNow([n(3, 5, { finger: 3 })])).toBe('G string, fret 5');
+    expect(describeNow([n(1, 0)])).toBe('open high E string');
+    // several strings: low to high, with their frets
+    expect(describeNow([n(3, 0), n(5, 3), n(4, 2)])).toBe('A 3 · D 2 · G 0');
+    expect(describeNow([])).toBe('');
+  });
+  it('the neck shows the frets in play, from the nut when they fit', () => {
+    expect(neckWindow([0, 2, 3, 5], 9)).toEqual({ lo: 0, hi: 9 });
+    expect(neckWindow([12, 14, 15], 9)).toEqual({ lo: 10, hi: 19 });
+    expect(neckWindow([17, 19, 22], 9)).toEqual({ lo: 15, hi: 24 });
+    // kept still while the notes stay inside it; back to the nut when they fit there again
+    expect(neckWindow([13], 9, { lo: 10, hi: 19 })).toEqual({ lo: 10, hi: 19 });
+    expect(neckWindow([3], 9, { lo: 10, hi: 19 })).toEqual({ lo: 0, hi: 9 });
   });
 });
 
@@ -113,9 +122,4 @@ describe('review fixes', () => {
     expect(separationPlan(60, { ok: false, maxSeconds: 600, reason: 'no WebAssembly' }).separate).toBe(false);
   });
 
-  it('coach: an open string straight after a fretted one on the same string', () => {
-    const a = { id: 1, midi: 57, start: 0, dur: 0.49, vel: 1, string: 3, fret: 2 };
-    const b = { id: 2, midi: 55, start: 0.5, dur: 0.5, vel: 1, string: 3, fret: 0 };
-    expect(describeNotes({ notes: [b], start: 0.5 }, { notes: [a], end: 0.49 })).toBe('Then the open string, no new pick.');
-  });
 });

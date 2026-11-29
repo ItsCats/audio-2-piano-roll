@@ -11,6 +11,7 @@ import { guitarPlayNotes } from '../../../lib/guitar/convert';
 
 export { GuitarView } from './GuitarView';
 export { GuitarPanel } from './GuitarPanel';
+export { GuitarSoundPanel, GuitarSongPanel } from './GuitarSidePanels';
 
 export interface GuitarStudioVoice extends PlayerVoice {
   setVolume(v: number): void;

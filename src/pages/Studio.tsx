@@ -59,7 +59,7 @@ import { sheetActionHandler, sheetKeyAction } from '../state/sheetKeys';
 import { buildSheet } from '../lib/sheet';
 import { useSheetDockLayout } from '../state/sheetUi';
 import { useGuitarUi } from '../state/guitarUi';
-import { hasGuitarPart as songHasGuitarPart } from '../lib/guitar/sanitize';
+import { activePart, hasGuitarPart as songHasGuitarPart } from '../lib/guitar/sanitize';
 import type { Note, Song } from '../lib/music/types';
 import type { GuitarStudioVoice } from '../components/studio/guitar/guitarStudio';
 
@@ -69,6 +69,8 @@ type PanelTab = 'look' | 'labels' | 'sound' | 'practice' | 'arrangement' | 'guit
 const loadGuitar = () => import('../components/studio/guitar/guitarStudio');
 const GuitarView = lazy(() => loadGuitar().then((m) => ({ default: m.GuitarView })));
 const GuitarPanel = lazy(() => loadGuitar().then((m) => ({ default: m.GuitarPanel })));
+const GuitarSoundPanel = lazy(() => loadGuitar().then((m) => ({ default: m.GuitarSoundPanel })));
+const GuitarSongPanel = lazy(() => loadGuitar().then((m) => ({ default: m.GuitarSongPanel })));
 
 /** The Guitar view is showing: the song has a guitar part and the view is picked. */
 const guitarShown = (song: Song | null | undefined, view: boolean): boolean => view && songHasGuitarPart(song);
@@ -145,8 +147,11 @@ function ViewSwitch({ className }: { className?: string }) {
   );
 }
 
-/** `pianoNote`: the Guitar view is showing: the menu says these exports use the piano notes. */
-function ExportMenu({ onVideo, onSheetPdf, pianoNote = false }: { onVideo: () => void; onSheetPdf: () => void; pianoNote?: boolean }) {
+/**
+ * `tabNote`: the Guitar view is showing: the menu says these exports don't come from the tab ('heard': a
+ * guitar part found in a recording; 'from-piano': one made from the song's piano notes).
+ */
+function ExportMenu({ onVideo, onSheetPdf, tabNote = false }: { onVideo: () => void; onSheetPdf: () => void; tabNote?: 'heard' | 'from-piano' | false }) {
   const [open, setOpen] = useState(false);
   const [wav, setWav] = useState<{ progress: number; abort: AbortController } | null>(null);
   const song = useStudio((s) => s.song)!;
@@ -194,7 +199,13 @@ function ExportMenu({ onVideo, onSheetPdf, pianoNote = false }: { onVideo: () =>
       </Button>
       {open && (
         <div className="panel absolute top-10 right-0 z-30 w-60 p-1.5" role="menu">
-          {pianoNote && <p className="px-2.5 pt-1 pb-1.5 text-[11.5px] text-ink-400">These use the piano notes, not the tab.</p>}
+          {tabNote && (
+            <p className="px-2.5 pt-1 pb-1.5 text-[11.5px] text-ink-400" data-testid="export-tab-note">
+              {tabNote === 'heard'
+                ? 'These are made from the song’s note list, not the tab. Fixed notes in the tab? Use “Update exports from the tab” in the Guitar tab first.'
+                : 'These use the piano notes, not the tab.'}
+            </p>
+          )}
           {[
             { icon: Film, label: 'Video (MP4 / WebM)…', onClick: () => { setOpen(false); onVideo(); } },
             { icon: Music2, label: `MIDI file (${difficulty})`, onClick: () => { setOpen(false); void downloadMidi(song, difficulty).catch((e) => console.error(e)); showExportNoticeOnce(); } },
@@ -489,10 +500,11 @@ export default function StudioPage() {
       ui.consumeOpenOnce();
     }
   }, [openedId]);
-  // the panel's Guitar tab only exists for songs with a guitar part
+  // the panel's Guitar tab only exists for songs with a guitar part; the Guitar view shows only the
+  // Guitar, Sound and Song tabs (the piano roll's Look, Labels and Practice are about the piano)
   useEffect(() => {
     if (tab === 'guitar' && !hasGuitarPart) setTab('look');
-    else if (tab === 'practice' && guitarOn) setTab('look');
+    else if ((tab === 'practice' || tab === 'look' || tab === 'labels') && guitarOn) setTab('guitar');
   }, [tab, hasGuitarPart, guitarOn]);
 
   useEffect(() => {
@@ -570,7 +582,13 @@ export default function StudioPage() {
   }
 
   const counts = (d: Difficulty) => song.arrangements[d].notes.length;
-  const tabs: { id: PanelTab; label: string; icon: typeof Palette }[] = [
+  const tabs: { id: PanelTab; label: string; icon: typeof Palette }[] = guitarOn
+    ? [
+        { id: 'guitar', label: 'Guitar', icon: Guitar },
+        { id: 'sound', label: 'Sound', icon: SlidersHorizontal },
+        { id: 'arrangement', label: 'Song', icon: ListMusic },
+      ]
+    : [
     { id: 'look', label: 'Look', icon: Palette },
     { id: 'labels', label: 'Labels', icon: Type },
     { id: 'sound', label: 'Sound', icon: SlidersHorizontal },
@@ -578,7 +596,7 @@ export default function StudioPage() {
     ...(guitarOn ? [] : [{ id: 'practice' as const, label: 'Practice', icon: Target }]),
     { id: 'arrangement', label: 'Notes', icon: ListMusic },
     ...(hasGuitarPart ? [{ id: 'guitar' as const, label: 'Guitar', icon: Guitar }] : []),
-  ];
+      ];
 
   return (
     <div className="flex h-full min-h-0">
@@ -653,7 +671,7 @@ export default function StudioPage() {
             <span className="hidden lg:inline">Export Video</span>
           </Button>
           )}
-          <ExportMenu onVideo={() => setExportOpen(true)} onSheetPdf={() => setPdfOpen(true)} pianoNote={guitarOn} />
+          <ExportMenu onVideo={() => setExportOpen(true)} onSheetPdf={() => setPdfOpen(true)} tabNote={guitarOn ? (activePart(song.guitar)?.source.kind === 'transcribed' ? 'heard' : 'from-piano') : false} />
           <IconButton className="max-md:hidden" label={panelOpen ? 'Hide panel' : 'Show panel'} onClick={() => setPanelOpen((o) => !o)}>
             {panelOpen ? <PanelRightClose size={18} /> : <PanelRightOpen size={18} />}
           </IconButton>
@@ -739,9 +757,19 @@ export default function StudioPage() {
           <div className="min-h-0 flex-1 overflow-y-auto">
             {tab === 'look' && <LookPanel />}
             {tab === 'labels' && <LabelsPanel />}
-            {tab === 'sound' && <SoundPanel />}
+            {tab === 'sound' && !guitarOn && <SoundPanel />}
+            {tab === 'sound' && guitarOn && (
+              <Suspense fallback={null}>
+                <GuitarSoundPanel />
+              </Suspense>
+            )}
             {tab === 'practice' && <PracticePanel computerKeys={computerKeys} setComputerKeys={setComputerKeys} />}
-            {tab === 'arrangement' && <ArrangementPanel />}
+            {tab === 'arrangement' && !guitarOn && <ArrangementPanel />}
+            {tab === 'arrangement' && guitarOn && (
+              <Suspense fallback={null}>
+                <GuitarSongPanel />
+              </Suspense>
+            )}
             {tab === 'guitar' && hasGuitarPart && (
               <Suspense fallback={null}>
                 <GuitarPanel />

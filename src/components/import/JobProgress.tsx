@@ -224,7 +224,7 @@ export function JobProgress({
         <div className="mt-4 flex flex-wrap gap-2">
           {done && job.songId && onOpen && (
             <Button variant="primary" onClick={() => onOpen(job.songId!)} icon={<ArrowRight size={16} />}>
-              {re ? 'Open in Studio' : 'Open in Piano Studio'}
+              {re ? 'Open in Studio' : job.guitar ? 'Open in Guitar Studio' : 'Open in Piano Studio'}
             </Button>
           )}
           {err && saveWithoutOld && (

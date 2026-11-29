@@ -87,7 +87,7 @@ export function GuitarImportOptions() {
           options={GUITAR_SOUND_OPTIONS.map((o) => ({ value: o.value, label: o.label, title: o.name }))}
         />
         <p className="text-[12px] text-ink-300" data-testid="guitar-sound-hint">
-          {soundInfo.hint} The tab plays back with this sound. You can change it later in the Guitar panel.
+          {soundInfo.hint} The tab plays back with this sound. You can change it later in the Studio’s Sound tab.
         </p>
       </div>
       <div className="flex flex-col gap-2">

@@ -69,7 +69,7 @@ export const GUITAR_NO_NOTES = 'No guitar notes were found. Is there a guitar in
 
 const abort = () => new DOMException('Canceled', 'AbortError');
 
-/** The model's notes as guitar notes (sorted, ids from 1, fingers for the hand coach). */
+/** The model's notes as guitar notes (sorted, ids from 1, with fingers worked out). */
 export function notesFromModel(raw: readonly RawGuitarNote[]): GuitarNote[] {
   const sorted = [...raw].sort((a, b) => a.onset - b.onset || a.string - b.string);
   const notes = sorted.map((n, i) => ({

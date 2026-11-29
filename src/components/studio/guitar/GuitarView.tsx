@@ -1,11 +1,11 @@
 /**
- * The Studio's Guitar view: the tab roll with the hand coach (lib/render/guitar/tabRoll.ts) on the audio
- * clock, dragging sideways to move through the song, and tapping a note to fix it (another string for the
- * same pitch, or delete it). Loaded with the Guitar code only when a song has a guitar part.
+ * The Studio's Guitar view: big clean tab with an upright guitar beside it (lib/render/guitar/cleanTab.ts)
+ * on the audio clock, dragging sideways to move through the song, and tapping a note to fix it (another
+ * string for the same pitch, or delete it). Loaded with the Guitar code only when a song has a guitar part.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { X, Trash2 } from 'lucide-react';
-import { TabRollRenderer } from '../../../lib/render/guitar/tabRoll';
+import { CleanTabRenderer } from '../../../lib/render/guitar/cleanTab';
 import { activePart } from '../../../lib/guitar/sanitize';
 import { alternatives, withHeard } from '../../../lib/guitar/convert';
 import { editActivePart } from './guitarEdit';
@@ -84,8 +84,9 @@ function FixSheet({ part, note, onClose }: { part: GuitarPart; note: GuitarNote;
 export function GuitarView() {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const rendererRef = useRef<TabRollRenderer | null>(null);
+  const rendererRef = useRef<CleanTabRenderer | null>(null);
   const dirty = useRef(true);
+  const nowRef = useRef<HTMLParagraphElement>(null);
   const song = useStudio((s) => s.song);
   const part = useMemo(() => activePart(song?.guitar), [song?.guitar]);
   const { lowOnTop, coach, zoom, selected, select } = useGuitarUi();
@@ -94,7 +95,7 @@ export function GuitarView() {
   const [size, setSize] = useState({ w: 0, h: 0 });
 
   useEffect(() => {
-    rendererRef.current = new TabRollRenderer(canvasRef.current!);
+    rendererRef.current = new CleanTabRenderer(canvasRef.current!);
     return () => {
       rendererRef.current = null;
     };
@@ -156,12 +157,14 @@ export function GuitarView() {
       dirty.current = false;
       const ui = useGuitarUi.getState();
       const tr = useTransport.getState();
-      r.render({ time: t, selected: ui.selected, lowOnTop: ui.lowOnTop, coach: ui.coach, zoom: ui.zoom, loop: tr.loopEnabled ? tr.loop : null });
-      // where the hit line and the lanes are (CSS px), for the tests and the full-screen stage
+      r.render({ time: t, selected: ui.selected, lowOnTop: ui.lowOnTop, guitar: ui.coach, zoom: ui.zoom, loop: tr.loopEnabled ? tr.loop : null });
+      // where the playhead, the staff and the guitar are (CSS px), for the tests and the full-screen stage
       const L = r.layout;
-      const geo = `${Math.round(L.hitX)},${Math.round(L.pps * 100) / 100},${Math.round(L.lanes.y)},${Math.round(L.laneH * 100) / 100},${L.kind}`;
+      const geo = `${Math.round(L.hitX)},${Math.round(L.pps * 100) / 100},${Math.round(L.staff.y)},${Math.round(L.lineGap * 100) / 100},${L.kind},${L.guitar ? Math.round(L.guitar.x) : -1}`;
       const c = canvasRef.current;
       if (c && c.dataset.layout !== geo) c.dataset.layout = geo;
+      const say = nowRef.current;
+      if (say && say.textContent !== r.caption) say.textContent = r.caption;
     };
     raf = requestAnimationFrame(frame);
     const unsub = player.subscribe(() => (dirty.current = true));
@@ -179,7 +182,7 @@ export function GuitarView() {
   };
   const stateNow = () => {
     const ui = useGuitarUi.getState();
-    return { time: getPlayer().getVisualTime(), selected: ui.selected, lowOnTop: ui.lowOnTop, coach: ui.coach, zoom: ui.zoom, loop: null };
+    return { time: getPlayer().getVisualTime(), selected: ui.selected, lowOnTop: ui.lowOnTop, guitar: ui.coach, zoom: ui.zoom, loop: null };
   };
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.button !== 0) return;
@@ -209,7 +212,7 @@ export function GuitarView() {
 
   const sel = selected !== null ? part?.notes.find((n) => n.id === selected) : undefined;
   return (
-    <div ref={containerRef} className="absolute inset-0 overflow-hidden bg-ink-950" data-testid="guitar-view" data-size={`${size.w}x${size.h}`}>
+    <div ref={containerRef} className="absolute inset-0 overflow-hidden bg-[#f7f5f0]" data-testid="guitar-view" data-size={`${size.w}x${size.h}`}>
       <canvas
         ref={canvasRef}
         data-testid="guitar-canvas"
@@ -218,9 +221,10 @@ export function GuitarView() {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={() => (drag.current = null)}
-        aria-label="Guitar tab. Drag sideways to move through the song, tap a note to fix it."
+        aria-label="Guitar tab with a guitar beside it. Drag sideways to move through the song, tap a note to fix it."
         role="img"
       />
+      <p ref={nowRef} className="sr-only" aria-live="polite" data-testid="guitar-now" />
       {part && sel && <FixSheet key={sel.id} part={part} note={sel} onClose={() => select(null)} />}
     </div>
   );

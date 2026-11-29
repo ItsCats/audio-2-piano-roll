@@ -1,6 +1,6 @@
 /**
  * The Guitar view's choices: whether the Studio shows it (songs with a guitar part only), string order,
- * the hand coach and the scroll speed, remembered on this device under their own localStorage key
+ * the guitar beside the tab and the scroll speed, remembered on this device under their own localStorage key
  * (the settings key 'pianovision-settings' is untouched). The selected note is not remembered.
  */
 import { create } from 'zustand';
@@ -12,7 +12,7 @@ export interface GuitarPrefs {
   view: boolean;
   /** low E on top (default: high e on top, as in tab) */
   lowOnTop: boolean;
-  /** the hand coach under the tab roll */
+  /** the guitar beside the tab (stored as `coach`: its old name, kept so the saved choice carries over) */
   coach: boolean;
   /** scroll speed factor, 0.6..1.8 */
   zoom: number;
