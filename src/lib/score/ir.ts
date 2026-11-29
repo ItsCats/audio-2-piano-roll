@@ -33,6 +33,8 @@ export interface IRNote {
   vel?: number;
   /** Extra velocity from an accent mark (0..1). */
   accent?: number;
+  /** Guitar tab: the string (1 = the highest) and fret the file gives for this note. */
+  tab?: { string: number; fret: number };
 }
 
 export interface IRDynamic {
@@ -136,6 +138,11 @@ export interface IRPart {
   keyboard: boolean;
   /** Notes of this part are not played (percussion). */
   ignored?: boolean;
+  /**
+   * A fretted part (a tab staff, string tunings, or notes with string and fret): the open strings'
+   * sounding MIDI pitches, string 1 (the highest) first, and the capo fret (0: none).
+   */
+  guitar?: { tuning: number[]; capo: number };
 }
 
 export interface ScoreIR {

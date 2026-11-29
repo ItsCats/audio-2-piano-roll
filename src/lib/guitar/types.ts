@@ -36,7 +36,9 @@ export type GuitarSource =
   /** heard in a recording by the guitar model ('guitar': a guitar-only recording; 'mix-other': the "other" stem of a full song) */
   | { kind: 'transcribed'; input: 'guitar' | 'mix-other'; model: 'normal' | 'high'; modelId: string }
   /** the song's piano notes of one level, fingered for guitar */
-  | { kind: 'from-piano'; level: Difficulty };
+  | { kind: 'from-piano'; level: Difficulty }
+  /** the tab of a guitar file (MusicXML or Guitar Pro): the file's own strings and frets */
+  | { kind: 'tab-file'; format: string };
 
 /**
  * How the guitar part sounds when the Studio plays it (playback only: the tab is the same). Absent, or a

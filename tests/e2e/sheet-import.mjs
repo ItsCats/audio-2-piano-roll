@@ -78,7 +78,7 @@ try {
   for (const [dev, opts] of Object.entries(DEVICES)) {
     const { page, errors, ctx } = await newPage(opts);
     await page.goto(base + '/import?tab=midi');
-    await page.getByText('Drop a MIDI or sheet-music file').waitFor();
+    await page.getByText('Drop a MIDI, sheet-music or guitar tab file').waitFor();
     await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(shots, `${dev}-import-tab.png`) });
     check(`${dev}: import tab has no sideways scroll`, (await sideScroll(page)) <= 0);

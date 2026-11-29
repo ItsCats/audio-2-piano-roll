@@ -177,7 +177,7 @@ const shot = (page, name) => page.screenshot({ path: path.join(shots, `${name}.p
 
 async function importScore(page, file) {
   await page.goto(base + '/import?tab=midi');
-  await page.getByText('Drop a MIDI or sheet-music file').waitFor();
+  await page.getByText('Drop a MIDI, sheet-music or guitar tab file').waitFor();
   await page.locator('input[type="file"]').first().setInputFiles(file);
   await page.waitForURL(/\/studio\/.+/, { timeout: 120000 });
   await page.waitForTimeout(1200);

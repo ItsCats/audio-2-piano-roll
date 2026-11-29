@@ -60,6 +60,9 @@ Google LLC) with long (Apache-2.0) and seedrandom (MIT); array-flatten (MIT).
 **Weak copyleft:**
 
 - mediabunny 1.65 (MPL-2.0, by Vanilagy): used unmodified. Source: <https://github.com/Vanilagy/mediabunny>.
+- @coderline/alphatab 1.9.0 (MPL-2.0, by Daniel Kuschny and contributors): its file reader (`@coderline/alphatab/core`)
+  opens Guitar Pro files (.gp, .gpx, .gp5, .gp4, .gp3) when you import one; loaded only then. Used unmodified.
+  Source: <https://github.com/CoderLine/alphaTab>.
 - @mediabunny/aac-encoder 1.65 (MPL-2.0): its WebAssembly contains FFmpeg's AAC encoder (libavcodec and
   libavutil), licensed under the GNU LGPL 2.1 or later, built without GPL, version 3 or nonfree parts, from FFmpeg
   commit [`60a2818f76dcd1fee3155b1791304af104a0fc1b`](https://github.com/FFmpeg/FFmpeg/commit/60a2818f76dcd1fee3155b1791304af104a0fc1b),

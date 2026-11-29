@@ -10,7 +10,8 @@ import { activePart } from '../../../lib/guitar/sanitize';
 import { alternatives, withHeard } from '../../../lib/guitar/convert';
 import { editActivePart } from './guitarEdit';
 import { assignFingers } from '../../../lib/guitar/fingering';
-import { STRING_COLORS, STRING_LONG_NAMES, STRING_NAMES } from '../../../lib/guitar/tuning';
+import { STANDARD_TUNING, STRING_COLORS, STRING_LONG_NAMES, STRING_NAMES } from '../../../lib/guitar/tuning';
+import { stringNames } from '../../../lib/guitar/importTab';
 import type { GuitarNote, GuitarPart } from '../../../lib/guitar/types';
 import { useStudio } from '../../../state/studioStore';
 import { useTransport } from '../../../state/transportStore';
@@ -21,6 +22,11 @@ import { cn } from '../../ui';
 
 function FixSheet({ part, note, onClose }: { part: GuitarPart; note: GuitarNote; onClose: () => void }) {
   const alts = alternatives(part, note, 24);
+  // the strings' names: standard ("high E" … "low E"), or another tuning's open notes
+  const standard = part.tuning.length === 6 && part.tuning.every((m, i) => m === STANDARD_TUNING[i]);
+  const own = stringNames(part.tuning);
+  const longName = (s: number) => (standard ? STRING_LONG_NAMES[s - 1] : own[s - 1]);
+  const shortName = (s: number) => (standard ? STRING_NAMES[s - 1] : own[s - 1]);
   const move = (string: number, fret: number) => {
     editActivePart((p) => ({
       ...p,
@@ -43,7 +49,7 @@ function FixSheet({ part, note, onClose }: { part: GuitarPart; note: GuitarNote;
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <p className="text-[13.5px] font-semibold text-ink-50">
-            {note.fret === 0 ? `Open ${STRING_LONG_NAMES[note.string - 1]} string` : `Fret ${note.fret} on the ${STRING_LONG_NAMES[note.string - 1]} string`}
+            {note.fret === 0 ? `Open ${longName(note.string)} string` : `Fret ${note.fret} on the ${longName(note.string)} string`}
           </p>
           <p className="text-[12px] text-ink-300">Wrong string? Pick where you’d play it.</p>
         </div>
@@ -54,7 +60,7 @@ function FixSheet({ part, note, onClose }: { part: GuitarPart; note: GuitarNote;
       <div className="mt-2.5 flex flex-wrap gap-1.5">
         {alts.map((a) => {
           const on = a.string === note.string;
-          const col = STRING_COLORS[a.string - 1];
+          const col = STRING_COLORS[a.string - 1] ?? STRING_COLORS[STRING_COLORS.length - 1];
           return (
             <button
               key={a.string}
@@ -63,9 +69,9 @@ function FixSheet({ part, note, onClose }: { part: GuitarPart; note: GuitarNote;
               onClick={() => move(a.string, a.fret)}
               className={cn('focus-ring flex h-11 min-w-[58px] items-center justify-center gap-1.5 rounded-lg border px-2.5 text-[14px] font-bold', on ? 'border-white' : 'border-ink-700 hover:border-ink-500')}
               style={{ background: on ? col.fill : 'transparent', color: on ? col.ink : col.fill }}
-              title={`${STRING_LONG_NAMES[a.string - 1]} string, fret ${a.fret}`}
+              title={`${longName(a.string)} string, fret ${a.fret}`}
             >
-              <span className="text-[12px] font-semibold opacity-80">{STRING_NAMES[a.string - 1]}</span>
+              <span className="text-[12px] font-semibold opacity-80">{shortName(a.string)}</span>
               {a.fret}
             </button>
           );
@@ -103,7 +109,8 @@ export function GuitarView() {
 
   useEffect(() => {
     if (!song || !part) return;
-    rendererRef.current?.setPart({ notes: part.notes, tempo: song.tempo, duration: song.duration, strings: part.tuning.length });
+    const standard = part.tuning.length === 6 && part.tuning.every((m, i) => m === STANDARD_TUNING[i]);
+    rendererRef.current?.setPart({ notes: part.notes, tempo: song.tempo, duration: song.duration, strings: part.tuning.length, ...(standard ? {} : { names: stringNames(part.tuning) }) });
     dirty.current = true;
   }, [part, song?.tempo, song?.duration]); // eslint-disable-line react-hooks/exhaustive-deps
 

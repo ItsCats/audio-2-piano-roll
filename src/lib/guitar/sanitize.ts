@@ -19,7 +19,7 @@ import { MAX_FRET, STANDARD_TUNING } from './tuning';
 const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
 const DIFF = ['easy', 'medium', 'hard'];
-const SOURCE_KINDS = ['transcribed', 'from-piano'];
+const SOURCE_KINDS = ['transcribed', 'from-piano', 'tab-file'];
 
 /** A part this version can show and edit (v 1 with a known source and a notes list). */
 export function usablePart(p: unknown): p is GuitarPart {
@@ -30,6 +30,7 @@ function source(s: Record<string, unknown>): Record<string, unknown> {
   if (s.kind === 'transcribed') {
     return { ...s, input: s.input === 'mix-other' ? 'mix-other' : 'guitar', model: s.model === 'high' ? 'high' : 'normal', modelId: typeof s.modelId === 'string' ? s.modelId.slice(0, 64) : '' };
   }
+  if (s.kind === 'tab-file') return { ...s, format: typeof s.format === 'string' ? s.format.slice(0, 16) : '' };
   return { ...s, level: DIFF.includes(s.level as string) ? s.level : 'hard' };
 }
 
