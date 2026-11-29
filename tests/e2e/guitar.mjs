@@ -140,6 +140,34 @@ try {
   ok(song.part.notes.length >= 25, 'Import: the model found the riff’s notes', { notes: song.part.notes.length, played: clip.CLIP_NOTES.length, ms: importMs });
   ok(song.pianoNotes > 0 && song.method === 'basic-pitch', 'Import: the song also has piano notes and an existing method value (older versions open it)', song);
   ok(await page.evaluate(() => window.__guitarUi.getState().view), 'Import: the Studio opens in the Guitar view');
+  // the guitar version never talks about the piano: its panel tabs, the transport, the menu
+  const gtabs = await page.locator('aside [role="tablist"] [role="tab"]').allTextContents();
+  ok(gtabs.join('|') === 'Guitar|Sound|Song', 'Guitar view: the panel has the Guitar, Sound and Song tabs only', gtabs);
+  const pianoWords = [];
+  for (const name of ['Guitar', 'Sound', 'Song']) {
+    await page.locator('aside [role="tab"]', { hasText: name }).click();
+    await sleep(300);
+    pianoWords.push(
+      ...(await page.evaluate(() => {
+        const out = [];
+        const vis = (el) => !!el && el.getBoundingClientRect().width > 0;
+        const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        let n;
+        while ((n = w.nextNode())) if (/piano/i.test(n.textContent) && vis(n.parentElement)) out.push(n.textContent.trim().slice(0, 80));
+        for (const el of document.querySelectorAll('[aria-label],[title]'))
+          for (const a of ['aria-label', 'title']) {
+            const v = el.getAttribute(a);
+            // the view switch's "Piano roll" goes back to the piano view on purpose
+            if (v && /piano/i.test(v) && v !== 'Piano roll' && vis(el)) out.push(`${a}: ${v}`);
+          }
+        return out;
+      })),
+    );
+  }
+  // the view switch's "Piano roll" label, and the site's name, are the only ones left
+  const leftover = [...new Set(pianoWords)].filter((t) => t !== 'Piano roll' && !/^Piano2Vision$/.test(t));
+  ok(leftover.length === 0, 'Guitar view: no piano wording in the panel tabs, transport or menu', leftover);
+  ok((await page.getByRole('link', { name: 'Guitar Studio' }).count()) > 0, 'Guitar view: the menu says Guitar Studio');
   await page.locator('aside [role="tab"]', { hasText: 'Guitar' }).click();
   const src = await page.getByTestId('guitar-part-source').textContent();
   ok(/high-accuracy guitar model in a guitar-only recording/.test(src ?? ''), 'Guitar panel: says where the part came from', src);
@@ -171,6 +199,7 @@ try {
   const play = await page.evaluate(() => ({ playing: window.__pv.getPlayer().isPlaying, t: window.__pv.getPlayer().getTime(), guitarVoice: !!window.__pv.getPlayer().altVoice }));
   ok(play.playing && play.t > 0.5 && play.guitarVoice, 'Guitar view: plays with the guitar voice', play);
   // the panel's sound choice changes the part and the voice, while it plays
+  await page.locator('aside [role="tab"]', { hasText: 'Sound' }).click();
   await page.getByLabel('Guitar sound').selectOption('distorted');
   await sleep(500);
   const snd = await page.evaluate(() => ({ part: window.__studio.getState().song.guitar.parts[0].sound, voice: window.__pv.getPlayer().altVoice?.getSound?.(), playing: window.__pv.getPlayer().isPlaying }));
@@ -179,6 +208,7 @@ try {
   for (let i = 0; i < 60 && guitarRecs.filter((u) => u.includes('/distorted/')).length < 48; i++) await sleep(500);
   const recs = { distorted: guitarRecs.filter((u) => u.includes('/distorted/')).length, crunch: guitarRecs.filter((u) => u.includes('/crunch/')).length, manifest: guitarRecs.filter((u) => u.endsWith('manifest.json')).length };
   ok(recs.distorted === 48 && recs.crunch === 48, 'Guitar sound: the recordings of each picked sound load (48 notes each)', recs);
+  await page.locator('aside [role="tab"]', { hasText: 'Guitar' }).click();
   // a hand muted earlier (piano practice) never silences the guitar
   const muted = await page.evaluate(() => {
     const p = window.__pv.getPlayer();
