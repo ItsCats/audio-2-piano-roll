@@ -71,6 +71,14 @@ interface Chain {
  * (measured on a test phrase in Chromium).
  */
 const SAMPLE_LEVEL: Record<'clean' | 'crunch' | 'distorted', number> = { clean: 0.65, crunch: 0.5, distorted: 0.92 };
+/**
+ * Gain of a clean recording into the simulated amp (Crunch and Distorted with source 'reamp'), so it drives the
+ * amp as hard as our own strings do (RMS of the first 0.4 s: recordings 0.29, our strings 0.15).
+ */
+const REAMP_LEVEL = 0.53;
+
+/** Where Crunch and Distorted come from: the recordings through real pedals, or the clean recordings through our amp. */
+export type ElectricSource = 'pedal' | 'reamp' | 'strings';
 
 function biquad(ctx: BaseAudioContext, type: BiquadFilterType, freq: number, q = 0.707, gain = 0): BiquadFilterNode {
   const f = ctx.createBiquadFilter();
@@ -211,6 +219,8 @@ export class GuitarSynth implements PlayerVoice {
   /** the recordings of the current sound once loaded (null: our own strings play) */
   private samples: { notes: GuitarSampleNote[]; byFile: Map<string, LoadedGuitarSample> } | null = null;
   private disposed = false;
+  private source: ElectricSource = 'pedal';
+  private loadGen = 0;
   /** a promise that settles when the current sound's recordings have loaded or failed (tests, exports) */
   ready: Promise<void> = Promise.resolve();
   /** rendered notes by pitch and string (midi · 8 + string) */
@@ -244,20 +254,36 @@ export class GuitarSynth implements PlayerVoice {
   /** Loads the current sound's recordings; until then (or if they can't load) our own strings play. */
   private loadSamples(): void {
     this.samples = null;
+    // only the latest load counts (an earlier one finishing later must not bring its recordings back)
+    const gen = ++this.loadGen;
     const sound = this.sound;
-    if (!isSampled(sound)) {
+    if (!isSampled(sound) || (this.source === 'strings' && sound !== 'clean')) {
       this.ready = Promise.resolve();
       return;
     }
-    this.ready = loadGuitarSamples(sound).then(
+    const set = this.reamping() ? 'clean' : sound;
+    this.ready = loadGuitarSamples(set).then(
       (byFile) => {
-        if (this.disposed || this.sound !== sound) return;
+        if (this.disposed || gen !== this.loadGen) return;
         this.samples = { notes: [...byFile.values()].map((s) => s.note), byFile };
       },
       () => {
         /* no recordings (offline, blocked): our own strings keep playing */
       },
     );
+  }
+
+  /** Crunch or Distorted made from the clean recordings through the simulated amp. */
+  private reamping(): boolean {
+    return this.source === 'reamp' && (this.sound === 'crunch' || this.sound === 'distorted');
+  }
+
+  /** Where Crunch and Distorted come from (notes already ringing stop). */
+  setElectricSource(source: ElectricSource): void {
+    if (source === this.source) return;
+    this.source = source;
+    this.allNotesOff();
+    this.loadSamples();
   }
 
   private connectChain(): void {
@@ -372,7 +398,10 @@ export class GuitarSynth implements PlayerVoice {
       src.buffer = rec.buffer;
       src.playbackRate.value = pick.rate;
       offset = rec.offset;
-      src.connect(gain).connect(this.chain!.sampleInput);
+      if (this.reamping()) {
+        gain.gain.value *= REAMP_LEVEL;
+        src.connect(gain).connect(this.strings);
+      } else src.connect(gain).connect(this.chain!.sampleInput);
     } else {
       src.buffer = this.buffer(midi, string > 0 ? string : 0);
       src.connect(gain).connect(this.strings);
