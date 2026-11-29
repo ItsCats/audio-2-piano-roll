@@ -62,6 +62,12 @@ const frets = Number.isInteger(meta.frets) ? meta.frets : Number.isInteger(meta.
 const tabClasses = Number.isInteger(meta.tab_classes) ? meta.tab_classes : frets + 1;
 const decoding = {};
 for (const k of ['onset', 'frame', 'min_frames', 'legato', 'orphan', 'fret_frames', 'dedup', 'reattack']) if (k in meta) decoding[k] = meta[k];
+// a model with a pitch-axis branch: its pitch-rescue settings (src/lib/guitar/transcribe/rescue.ts)
+let rescue;
+if (meta.rescue && typeof meta.rescue === 'object') {
+  rescue = {};
+  for (const k of ['thr', 'min_pitch', 'block', 'place', 'near_frames', 'fret_frames', 'frame_thr', 'min_frames', 'max_frames', 'pitch_lo']) if (k in meta.rescue) rescue[k] = meta.rescue[k];
+}
 manifest[id] = {
   file: `${id}.onnx`,
   bytes: data.length,
@@ -71,6 +77,7 @@ manifest[id] = {
   tabClasses,
   window: Number.isInteger(meta.window) ? meta.window : 432,
   decoding,
+  ...(rescue ? { rescue } : {}),
 };
 console.log(id, data.length, 'bytes,', parts.length, 'pieces, frets', frets, 'decoding', JSON.stringify(decoding));
 write();

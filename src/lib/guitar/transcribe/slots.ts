@@ -22,6 +22,8 @@ export interface GuitarModelFile {
   window: number;
   /** the model's own note-extraction settings (on top of Guitab's DEFAULT_PARAMS) */
   decoding: Record<string, number | boolean>;
+  /** a model with a pitch-axis branch: its pitch-rescue settings (rescue.ts), tuned on check sets */
+  rescue?: Record<string, number | string>;
 }
 
 export const GUITAR_MODELS: Record<string, GuitarModelFile> = manifest as Record<string, GuitarModelFile>;

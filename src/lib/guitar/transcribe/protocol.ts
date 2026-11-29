@@ -1,5 +1,6 @@
 /** Messages between src/lib/guitar/transcribe/index.ts and worker.ts. Pure: no DOM, no onnxruntime. */
 import type { DecodeParams, RawGuitarNote } from './decode';
+import type { RescueSettings } from './rescue';
 
 export interface GuitarRunRequest {
   type: 'run';
@@ -15,6 +16,8 @@ export interface GuitarRunRequest {
   /** short model id (cache naming) */
   modelId: string;
   params: DecodeParams;
+  /** the model's pitch-rescue settings (null: none; only a model with pitch outputs uses them) */
+  rescue?: RescueSettings | null;
   /** frames per model call and classes per string the manifest says the model has (checked on its output) */
   window: number;
   tabClasses: number;

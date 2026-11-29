@@ -35,6 +35,8 @@ export interface RawGuitarNote {
   fret: number;
   pitch: number;
   score: number;
+  /** added by the pitch rescue (rescue.ts), not by the normal extraction */
+  rescued?: true;
   /**
    * Mean posterior of the chosen fret over the note (Guitab's fret_conf, which drop_duplicates uses and the
    * Python code then deletes): how sure the model is of the fret, the app's "check this note" cue.
@@ -48,6 +50,20 @@ export interface TabProbs {
   frames: number;
   /** classes per string: silent + frets */
   classes: number;
+  /** a model with a pitch-axis branch: frames × pitchBins (index k = MIDI 40 + k), for the pitch rescue */
+  pitchOnset?: Float32Array;
+  pitchFrame?: Float32Array;
+  pitchBins?: number;
+}
+
+/** One model call's probabilities (the pitch outputs only from a model that has them). */
+export interface WindowOut {
+  tab: Float32Array;
+  onset: Float32Array;
+  classes: number;
+  pitchOnset?: Float32Array;
+  pitchFrame?: Float32Array;
+  pitchBins?: number;
 }
 
 /** Python's round(): halves go to the even neighbour. */
@@ -76,7 +92,7 @@ export async function predict(
   feat: Float32Array,
   frames: number,
   nBins: number,
-  runWindow: (x: Float32Array) => Promise<{ tab: Float32Array; onset: Float32Array; classes: number }>,
+  runWindow: (x: Float32Array) => Promise<WindowOut>,
   progress: (done: number, total: number) => void = () => {},
   win = WINDOW,
   hop = WINDOW_HOP,
@@ -88,6 +104,10 @@ export async function predict(
   let C = 0;
   const onset = new Float32Array(frames * 6);
   const weight = new Float32Array(frames);
+  // the pitch outputs, stitched like the tab and onset ones
+  let pon: Float32Array | null = null;
+  let pfr: Float32Array | null = null;
+  let K = 0;
   const x = new Float32Array(win * nBins);
   for (const [i, s] of starts.entries()) {
     const n = Math.min(win, frames - s);
@@ -97,6 +117,11 @@ export async function predict(
     if (!tab) {
       C = out.classes;
       tab = new Float32Array(frames * 6 * C);
+      if (out.pitchOnset && out.pitchBins) {
+        K = out.pitchBins;
+        pon = new Float32Array(frames * K);
+        if (out.pitchFrame) pfr = new Float32Array(frames * K);
+      }
     }
     const W = 6 * C;
     for (let t = 0; t < n; t++) {
@@ -104,6 +129,8 @@ export async function predict(
       const o = (s + t) * W;
       for (let j = 0; j < W; j++) tab[o + j] += out.tab[t * W + j] * w;
       for (let j = 0; j < 6; j++) onset[(s + t) * 6 + j] += out.onset[t * 6 + j] * w;
+      if (pon && out.pitchOnset) for (let j = 0; j < K; j++) pon[(s + t) * K + j] += out.pitchOnset[t * K + j] * w;
+      if (pfr && out.pitchFrame) for (let j = 0; j < K; j++) pfr[(s + t) * K + j] += out.pitchFrame[t * K + j] * w;
       weight[s + t] += w;
     }
     progress(i + 1, starts.length);
@@ -113,8 +140,10 @@ export async function predict(
   for (let t = 0; t < frames; t++) {
     for (let j = 0; j < W; j++) tab[t * W + j] /= weight[t];
     for (let j = 0; j < 6; j++) onset[t * 6 + j] /= weight[t];
+    if (pon) for (let j = 0; j < K; j++) pon[t * K + j] /= weight[t];
+    if (pfr) for (let j = 0; j < K; j++) pfr[t * K + j] /= weight[t];
   }
-  return { tab, onset, frames, classes: C };
+  return { tab, onset, frames, classes: C, ...(pon ? { pitchOnset: pon, pitchBins: K, ...(pfr ? { pitchFrame: pfr } : {}) } : {}) };
 }
 
 type WorkNote = RawGuitarNote;
@@ -125,6 +154,10 @@ const sortNotes = <T extends { onset: number; string: number }>(notes: T[]): T[]
 export function extractNotes(probs: TabProbs, params: Partial<DecodeParams> = {}, openPitch: Record<number, number> = OPEN_PITCH): RawGuitarNote[] {
   const { tab, onset, frames: T, classes: C } = probs;
   const p = { ...DEFAULT_PARAMS, ...params };
+  // thresholds compared in 32-bit floats, as NumPy compares the float32 probabilities (a value exactly on
+  // the threshold counts the same in both)
+  p.onset = Math.fround(p.onset);
+  p.frame = Math.fround(p.frame);
   const at = (t: number, col: number, cls: number) => tab[(t * 6 + col) * C + cls];
   let notes: WorkNote[] = [];
   for (let col = 0; col < 6; col++) {
@@ -203,7 +236,7 @@ export function extractNotes(probs: TabProbs, params: Partial<DecodeParams> = {}
   notes = sortNotes(notes);
   if (p.dedup) notes = dropDuplicates(notes, p.dedup / FPS);
   // (Python deletes fret_conf here; the app keeps it as fretConf for the "check this note" cue)
-  if (p.reattack) notes = mergeReattacks(notes, onset, p.reattack);
+  if (p.reattack) notes = mergeReattacks(notes, onset, Math.fround(p.reattack));
   return notes;
 }
 
