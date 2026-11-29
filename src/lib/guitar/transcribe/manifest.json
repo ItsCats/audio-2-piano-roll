@@ -20,19 +20,16 @@
   },
   "guitar-normal": {
     "file": "guitar-normal.onnx",
-    "bytes": 5810227,
-    "sha256": "df9b81313c4a2b3a40cf4a03d20d1f5727d94de0abe9c990f029246550ba510c",
+    "bytes": 5816566,
+    "sha256": "ae9c83665ca06bd72a15d6b766940fc63477cb81845d5b338e8271015e05d66b",
     "parts": [
       "models/guitar/guitar-normal.part1.bin"
     ],
-    "frets": 20,
-    "tabClasses": 21,
+    "frets": 24,
+    "tabClasses": 25,
     "window": 432,
     "decoding": {
-      "onset": 0.65,
-      "frame": 0.6,
-      "legato": 8,
-      "reattack": 0.75
+      "onset": 0.55
     }
   }
 }

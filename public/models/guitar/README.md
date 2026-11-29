@@ -21,10 +21,10 @@ ONNX Runtime Web (WebAssembly), only when you import a song with the Guitar opti
 
 | Id | Used for | Size | SHA-256 (joined) | Notes |
 |---|---|---|---|---|
-| `guitar-normal` | "Normal" | 5,810,227 bytes (1 piece) | `df9b81313c4a2b3a40cf4a03d20d1f5727d94de0abe9c990f029246550ba510c` | Guitab "small" size; note threshold `onset` 0.65 (Guitab's default is 0.6); note lengths with Guitab's default `frame` 0.6, `legato` 8, `reattack` 0.75, kept on purpose (the settings tuned for the big model found fewer notes with this one) |
+| `guitar-normal` | "Normal" | 5,816,566 bytes (1 piece) | `ae9c83665ca06bd72a15d6b766940fc63477cb81845d5b338e8271015e05d66b` | Guitab "small" size with a 24-fret head (25 classes), taught by the High accuracy model (day 12); note threshold `onset` 0.55; note lengths with Guitab's default `frame` 0.6, `legato` 8, `reattack` 0.75, kept on purpose (tuned ones found fewer notes with the small model on real songs) |
 | `guitar-high` | "High accuracy" | 23,062,721 bytes (3 pieces) | `060232b29bbf2aa9dbf87debcad26012c2bf3f893039e18088e2c088d7508b4b` | Guitab "mid" size with a 24-fret head (25 classes: silent + frets 0..23), trained further with generated "drone lead" clips (high lead notes over ringing open strings); `onset` 0.6, `frame` 0.4, `legato` 12, `reattack` 0.75 |
 
-Normal: 21 classes per string (silent + frets 0..19); High accuracy: 25 (silent + frets 0..23). Both int8 weights
+Both: 25 classes per string (silent + frets 0..23), int8 weights
 (decoded notes 98% identical to the full-precision version on check clips). The settings were chosen on check sets, never on test songs. `GUITAR_MODEL_SLOTS` in
 `src/lib/guitar/transcribe/slots.ts` says which file each option uses.
 
