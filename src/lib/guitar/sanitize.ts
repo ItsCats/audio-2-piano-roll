@@ -13,7 +13,7 @@
  * A bad guitar part can never break opening the song: the piano part does not depend on it. Runs in
  * getSong (lib/storage/db.ts) and on project import. Pure: no DOM.
  */
-import type { GuitarNote, GuitarPart, SongGuitar } from './types';
+import { GUITAR_SOUNDS, type GuitarNote, type GuitarPart, type GuitarSound, type SongGuitar } from './types';
 import { MAX_FRET, STANDARD_TUNING } from './tuning';
 
 const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
@@ -105,6 +105,12 @@ export function sanitizeGuitar(song: { guitar?: SongGuitar }): void {
   const g = sanitizeGuitarData(song.guitar);
   if (g) song.guitar = g;
   else delete song.guitar;
+}
+
+/** The part's playback sound (absent, or a newer version's value this one doesn't know: clean electric). */
+export function partSound(part: Pick<GuitarPart, 'sound'> | null | undefined): GuitarSound {
+  const s = part?.sound;
+  return s && (GUITAR_SOUNDS as readonly unknown[]).includes(s) ? s : 'clean';
 }
 
 /** The part the Guitar view shows: the active one if this version can show it, else the first it can (null: none). */

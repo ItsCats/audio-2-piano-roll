@@ -94,7 +94,7 @@ export const CREDITS: CreditGroup[] = [
       {
         name: 'Training data of the guitar models',
         use: 'Recordings and tabs our guitar models learned from (not included in the app).',
-        author: 'GuitarSet (Xi, Bittner, Pauwels, Ye, Bello; CC BY 4.0); SynthTab (Zang et al.; CC BY-NC 4.0); Guitar-TECHS (Pedroza Villalobos, Taheri, Abreu, Corey, Roman; CC BY 4.0; players 1 and 2); EGFxSet (Pedroza, Meza, Roman; CC BY 4.0) and EG-IPT (Fiorini, Brochec, Borg, Pasini; CC BY 4.0), whose single notes were cut, re-pitched and mixed into generated practice clips',
+        author: 'GuitarSet (Xi, Bittner, Pauwels, Ye, Bello; CC BY 4.0); SynthTab (Zang et al.; CC BY-NC 4.0); Guitar-TECHS (Pedroza Villalobos, Taheri, Abreu, Corey, Roman; CC BY 4.0; players 1 and 2); EGFxSet (Pedroza, Meza, Roman; CC BY 4.0; its clean notes also set how long the electric guitar playback sound rings) and EG-IPT (Fiorini, Brochec, Borg, Pasini; CC BY 4.0), whose single notes were cut, re-pitched and mixed into generated practice clips',
         license: 'CC BY 4.0; SynthTab: CC BY-NC 4.0 (non-commercial)',
         licenseUrl: LIC.ccby4,
         url: 'https://zenodo.org/records/3371780',

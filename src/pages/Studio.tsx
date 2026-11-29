@@ -336,7 +336,7 @@ function usePlayerSync() {
   const song = useStudio((s) => s.song);
   const arr = useStudio(currentArrangement);
   const transport = useTransport();
-  // the Guitar view plays the guitar part with its plucked-string voice (loaded with the Guitar code)
+  // the Guitar view plays the guitar part with its own voice, in the part's sound (loaded with the Guitar code)
   const guitarView = useGuitarUi((s) => s.view);
   const guitarVolume = useGuitarUi((s) => s.volume);
   const guitar = guitarShown(song, guitarView) ? song!.guitar : undefined;

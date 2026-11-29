@@ -48,6 +48,7 @@ import { isSheetReaderId, NO_TEMPO_READ_WARNING, quickStaysAfterCrash, readerOf,
 import { toast } from './toastStore';
 import { holdReload } from '../lib/newVersion';
 import { useGuitarUi } from './guitarUi';
+import { GUITAR_SOUNDS, type GuitarSound } from '../lib/guitar/types';
 
 export type ImportStage = TranscriptionStage | 'downloading' | 'uploading' | 'done' | 'error';
 
@@ -201,10 +202,10 @@ export interface ImportPrefs {
    * The Import page's Guitar choices (absent: piano, the guitar defaults): `on` the page imports audio as
    * guitar, `input` guitar only or full song, `model` normal or high accuracy. Older app versions drop it.
    */
-  guitar?: { on: boolean; input: GuitarInputChoice; model: GuitarSlotChoice };
+  guitar?: { on: boolean; input: GuitarInputChoice; model: GuitarSlotChoice; sound?: GuitarSound };
 }
 
-export const GUITAR_PREF_DEFAULT: NonNullable<ImportPrefs['guitar']> = { on: false, input: 'guitar', model: 'normal' };
+export const GUITAR_PREF_DEFAULT: NonNullable<ImportPrefs['guitar']> = { on: false, input: 'guitar', model: 'normal', sound: 'clean' };
 
 interface ImportState {
   job: ImportJob | null;
@@ -268,7 +269,7 @@ interface ImportState {
    */
   importGuitar: (
     blob: Blob,
-    meta: { title: string; artist?: string; source: SongSource; fileName?: string; input?: GuitarInputChoice; slot?: GuitarSlotChoice; pendingId?: string },
+    meta: { title: string; artist?: string; source: SongSource; fileName?: string; input?: GuitarInputChoice; slot?: GuitarSlotChoice; sound?: GuitarSound; pendingId?: string },
   ) => Promise<string | null>;
   /**
    * "Analyze again": the stored song's recording analyzed once more with these options, its notes
@@ -317,6 +318,7 @@ export function parsePrefs(raw: string | null): ImportPrefs {
               on: p.guitar.on === true,
               input: p.guitar.input === 'mix' ? ('mix' as const) : ('guitar' as const),
               model: p.guitar.model === 'high' ? ('high' as const) : ('normal' as const),
+              ...(GUITAR_SOUNDS.includes(p.guitar.sound as GuitarSound) ? { sound: p.guitar.sound } : {}),
             },
           }
         : {}),
@@ -1579,6 +1581,7 @@ export const useImport = create<ImportState>((set, get) => {
       const pref = { ...GUITAR_PREF_DEFAULT, ...get().prefs.guitar };
       const input = meta.input ?? pref.input;
       const slot = meta.slot ?? pref.model;
+      const sound = meta.sound ?? pref.sound ?? 'clean';
       const ctx = start(meta.title, meta.source.kind, guitarPlan(input), undefined, input === 'mix' ? 'mix' : 'piano', 'basic-pitch', false);
       ctx.update({ guitar: { input, slot } });
       const fileName = meta.fileName ?? meta.source.fileName ?? recordingName(meta.title, blob.type);
@@ -1595,7 +1598,7 @@ export const useImport = create<ImportState>((set, get) => {
           fileName,
           separate: input === 'mix',
           // the guitar choices, so a killed tab's import runs again as guitar (older versions ignore them)
-          ...({ guitar: { input, slot } } as Record<string, unknown>),
+          ...({ guitar: { input, slot, sound } } as Record<string, unknown>),
         });
         const { transcribeGuitar, songFromGuitar } = await import('../lib/guitar/importGuitar');
         if (ctx.signal.aborted) return null;
@@ -1613,7 +1616,7 @@ export const useImport = create<ImportState>((set, get) => {
         unmark = () => {};
         if (ctx.signal.aborted) return null;
         ctx.update({ stage: 'arranging', progress: null, detail: 'Building the tab and the piano levels' });
-        const song = songFromGuitar(result, { title: meta.title, artist: meta.artist, source: meta.source, slot });
+        const song = songFromGuitar(result, { title: meta.title, artist: meta.artist, source: meta.source, slot, sound });
         song.transcription.warnings = [...ctx.early, ...song.transcription.warnings];
         ctx.update({ warnings: song.transcription.warnings, stage: 'saving', progress: null, detail: 'Saving to your library' });
         try {
@@ -1634,7 +1637,7 @@ export const useImport = create<ImportState>((set, get) => {
       } catch (err) {
         unmark();
         return fail(ctx, err, {
-          retry: () => get().importGuitar(blob, { ...meta, input, slot, pendingId: undefined }),
+          retry: () => get().importGuitar(blob, { ...meta, input, slot, sound, pendingId: undefined }),
           recording: isRecording(meta.source.kind) ? { blob, fileName } : undefined,
         });
       }
@@ -1645,8 +1648,10 @@ export const useImport = create<ImportState>((set, get) => {
       // a guitar import runs again as guitar (more lightly if it took the tab down)
       if ((rec as PendingImport & { guitar?: unknown }).guitar) {
         await crashChecks;
-        const { input, slot } = guitarResume(rec as PendingImport & { guitar?: { input?: unknown; slot?: unknown } });
-        return get().importGuitar(rec.blob, { title: rec.title, artist: rec.artist, source: rec.source, fileName: rec.fileName, input, slot, pendingId: rec.id });
+        const g = rec as PendingImport & { guitar?: { input?: unknown; slot?: unknown; sound?: unknown } };
+        const { input, slot } = guitarResume(g);
+        const sound = GUITAR_SOUNDS.includes(g.guitar?.sound as GuitarSound) ? (g.guitar!.sound as GuitarSound) : undefined;
+        return get().importGuitar(rec.blob, { title: rec.title, artist: rec.artist, source: rec.source, fileName: rec.fileName, input, slot, sound, pendingId: rec.id });
       }
       if (rec.kind === 'score') {
         const sheet = rec.sheet;

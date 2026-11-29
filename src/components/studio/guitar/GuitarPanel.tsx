@@ -8,7 +8,8 @@ import { Piano, RefreshCw, RotateCcw, Trash2, Undo2 } from 'lucide-react';
 import { Button, Section, Select, Slider, Toggle } from '../../ui';
 import { useStudio } from '../../../state/studioStore';
 import { useGuitarUi } from '../../../state/guitarUi';
-import { activePart, withoutPart } from '../../../lib/guitar/sanitize';
+import { activePart, partSound, withoutPart } from '../../../lib/guitar/sanitize';
+import { GUITAR_SOUND_OPTIONS, type GuitarSound } from '../../../lib/guitar/soundNames';
 import { backToHeard, refinger } from '../../../lib/guitar/convert';
 import { editedLevels, partRefreshedFromPiano, pianoFromPart } from '../../../lib/guitar/partOps';
 import type { FingeringStyle } from '../../../lib/guitar/fingering';
@@ -83,8 +84,14 @@ export function GuitarPanel() {
         <Slider label="Note spacing" value={ui.zoom} min={0.6} max={1.8} step={0.1} onChange={(zoom) => ui.set({ zoom })} format={(v) => `${Math.round(v * 100)}%`} />
       </Section>
       <Section title="Sound">
+        <Select<GuitarSound>
+          label="Guitar sound"
+          value={partSound(part)}
+          options={GUITAR_SOUND_OPTIONS.map((o) => ({ value: o.value, label: o.name }))}
+          onChange={(sound) => editActivePart((p) => ({ ...p, sound }))}
+        />
         <Slider label="Guitar volume" value={ui.volume} min={0} max={1} step={0.05} onChange={(volume) => ui.set({ volume })} format={(v) => `${Math.round(v * 100)}%`} />
-        <p className="text-[11.5px] text-ink-400">A simple plucked-string sound. Turn up “Original recording” in Sound to hear the real song.</p>
+        <p className="text-[11.5px] text-ink-400">A sound made by the site, to hear the tab. Turn up “Original recording” in Sound to hear the real song.</p>
       </Section>
       <Section title="This part">
         <p className="text-[12.5px] text-ink-200" data-testid="guitar-part-source">
