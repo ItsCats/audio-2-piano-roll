@@ -1,15 +1,15 @@
 {
   "guitar-high": {
     "file": "guitar-high.onnx",
-    "bytes": 23050238,
-    "sha256": "2b5f9714d7022eb9b322fcb72a2928b2f80ad3a40fe1b33c877f859cb171d964",
+    "bytes": 23062721,
+    "sha256": "060232b29bbf2aa9dbf87debcad26012c2bf3f893039e18088e2c088d7508b4b",
     "parts": [
       "models/guitar/guitar-high.part1.bin",
       "models/guitar/guitar-high.part2.bin",
       "models/guitar/guitar-high.part3.bin"
     ],
-    "frets": 20,
-    "tabClasses": 21,
+    "frets": 24,
+    "tabClasses": 25,
     "window": 432,
     "decoding": {
       "onset": 0.6,

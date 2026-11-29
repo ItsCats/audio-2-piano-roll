@@ -1,0 +1,25 @@
+Generator v2 (day 10, gen10.py, gen/notegen10.py, gen/backing10.py): credits and licenses
+
+No new downloads. Generator v2 uses only what day 7 already put on this computer:
+
+- EGFxSet (Pedroza, Meza, Roman 2022), https://doi.org/10.5281/zenodo.7044411, CC BY 4.0: clean Stratocaster
+  notes, every string and fret 0-22 (data/gen_samples7/egfxset).
+- EG-IPT (Fiorini, Brochec, Borg, Pasini 2025), https://doi.org/10.5281/zenodo.15205644, CC BY 4.0: Gibson SG DI
+  notes, ordinario / muted / staccato, frets 0-22 (data/gen_samples7/egipt).
+  Both licenses were checked on the Zenodo records (26 Nov 2026, again for EG-IPT's file list on 27 Nov 2026); see
+  gen/NOTICE-gen.txt for the full credit. The notes are cut, re-pitched (resampled), bent, glided (slides), joined
+  without a new pick (hammer-ons / pull-offs), faded and mixed into new phrases (changes were made).
+- EG-IPT also has real bend / slide / hammer-on / pull-off / vibrato recordings. Day 10 does NOT download them
+  (DI folders of one pickup: about 440 MB, all three pickups about 1.33 GB, 18-19 min at 1.2 MB/s): their fret
+  numbers and timings are not in the file names, so they would need pitch-tracked labels. Day 10 makes those
+  techniques from the ordinario notes with known pitch curves instead (exact labels by construction).
+
+Drums and bass under some generated clips: synthesized by gen/backing10.py from sine waves and random noise. No
+samples, no recordings: nothing to credit.
+
+Amp sound: Neural Amp Modeler captures and cabinet impulse responses, TRAIN split only (GPL-3.0 /
+GPL-2.0-or-later, NOTICE-captures.txt). Only used to make training audio; not contained in the audio files' labels
+or the trained weights.
+
+Notes and phrases: our own rule-based generator (gen/notegen.py + gen/notegen10.py). Nothing is copied from songs or
+tabs. Code: written for this project, MIT license.

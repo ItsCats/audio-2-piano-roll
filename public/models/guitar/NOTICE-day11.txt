@@ -1,0 +1,36 @@
+Day 11 (day11.py, gen11.py, gen/notegen11.py, bp11.py, rescue11.py, probe11.py, dl11.py): credits and licenses
+
+1. The drone_lead clips (data/gen11) and the synthetic check set (data/drone_check)
+   Made like generator v2 (NOTICE-gen10.txt), from what day 7 already put on this computer:
+   - EGFxSet (Pedroza, Meza, Roman 2022), https://doi.org/10.5281/zenodo.7044411, CC BY 4.0: clean Stratocaster notes.
+   - EG-IPT (Fiorini, Brochec, Borg, Pasini 2025), https://doi.org/10.5281/zenodo.15205644, CC BY 4.0: Gibson SG DI notes.
+   The notes are cut, re-pitched, bent, faded and mixed into new phrases (changes were made). The phrases come from our
+   own rules (gen/notegen11.py); nothing is copied from songs or tabs. Amp sound: Neural Amp Modeler captures and cabinet
+   impulse responses (GPL-3.0 / GPL-2.0-or-later, NOTICE-captures.txt): TRAIN captures for the training clips, VAL
+   captures for the check set. The echo, the drums and the bass are made by our own code.
+
+2. Basic Pitch (bp/nmp.onnx, bp11.py)
+   Basic Pitch by Spotify (Bittner, Bosch, Rubinstein, Meseguer-Brocal, Ewert), Copyright 2022 Spotify AB,
+   Apache License 2.0 (bp/LICENSE, bp/NOTICE). The model file is the unchanged ONNX file of the Python package
+   basic-pitch 0.4.0. bp11.py's windowing and note creation are derived from that package and modified (see the file's
+   header). Used for inference only (the "rescue" and a comparison); it is not part of the tab model's weights.
+
+3. Downloads of day 11 (dl11.py). Licenses read on the Zenodo records on 28 Nov 2026 and read again from Zenodo's
+   API when the download runs (runs/day11/downloads.json keeps what it said). NOTHING of these was used to train on
+   day 11; they are downloaded, checked and listed for later days.
+   - EGFxSet, distortion pedal recordings (BluesDriver.zip, TubeScreamer.zip, RAT.zip), same record and license as
+     above: Hegel Pedroza, Gerardo Meza, Iran R. Roman, "EGFxSet: Electric guitar tones processed through real
+     effects of distortion, modulation, delay and reverb", https://doi.org/10.5281/zenodo.7044411, CC BY 4.0.
+     Used on day 11 only by the string probe (probe11.py: a small classifier and measurements; no model weights
+     that leave this computer). -> data/egfxset_pedals
+   - Five guitar dataset, Eduard Verges Franch (2021), https://doi.org/10.5281/zenodo.4988354, CC BY 4.0:
+     90 recordings (6 songs x 5 guitars x DI / phone microphone / computer microphone). -> data/five_guitar
+     (The recordings are licensed CC BY 4.0 by their author; the six songs played in them are other people's
+     compositions. Whether and how to train on them is decided before any later day uses them.)
+   - Multimodal Electric Guitar Performance Data, Cagri Erdem, Qichao Lan, Alexander Refsum Jensenius
+     (RITMO, University of Oslo), https://doi.org/10.5281/zenodo.24484125 (all versions: 10.5281/zenodo.6470235),
+     CC BY 4.0. Paper to cite with it: Erdem, Lan, Jensenius (2020), "Exploring relationships between effort, motion,
+     and sound in new musical instruments", Human Technology 16(3), 310-347. From part1.zip only the denoised line
+     audio (part1/audio_clean_v1/*.flac) and the description files are fetched. -> data/oslo_guitar
+
+Code of day 11: written for this project, MIT license (the Basic Pitch-derived parts of bp11.py: Apache-2.0).
