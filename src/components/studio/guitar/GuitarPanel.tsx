@@ -79,8 +79,8 @@ export function GuitarPanel() {
         <p className="text-[11.5px] text-ink-400">Other tunings and a capo come later.</p>
       </Section>
       <Section title="Show">
-        <Toggle label="Hand coach" hint="Where to put your fingers, now and next" checked={ui.coach} onChange={(coach) => ui.set({ coach })} />
-        <Toggle label="Low E string on top" hint="Off: high e on top, like tab" checked={ui.lowOnTop} onChange={(lowOnTop) => ui.set({ lowOnTop })} />
+        <Toggle label="Guitar beside the tab" hint="Shows where each note is on the neck, now and next" checked={ui.coach} onChange={(coach) => ui.set({ coach })} />
+        <Toggle label="Low E line on top" hint="Off: high e on top, like printed tab" checked={ui.lowOnTop} onChange={(lowOnTop) => ui.set({ lowOnTop })} />
         <Slider label="Note spacing" value={ui.zoom} min={0.6} max={1.8} step={0.1} onChange={(zoom) => ui.set({ zoom })} format={(v) => `${Math.round(v * 100)}%`} />
       </Section>
       <Section title="This part">
@@ -90,7 +90,7 @@ export function GuitarPanel() {
         {part.estimated && (
           <p className="text-[11.5px] text-ink-400" data-testid="guitar-unsure-text">
             It’s a best guess. Tap a note to fix its string, or delete it.
-            {unsure > 0 ? ` A dotted yellow edge marks the ${unsure} note${unsure === 1 ? '' : 's'} the model was least sure of.` : ''}
+            {unsure > 0 ? ` A dotted orange underline marks the ${unsure} note${unsure === 1 ? '' : 's'} the model was least sure of.` : ''}
           </p>
         )}
         {transcribed ? (

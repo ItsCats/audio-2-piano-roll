@@ -47,28 +47,35 @@ const clip = await server.ssrLoadModule('/tests/guitar/clip.ts');
 const wav = { name: 'Guitar riff.wav', mimeType: 'audio/wav', buffer: Buffer.from(clip.wavFloat32(clip.parityClip(), clip.CLIP_SR)) };
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 
-/** The guitar view's geometry (GuitarView sets it on the canvas): hit line x, px per second, lanes top, lane height. */
+/** The Guitar view's geometry (GuitarView sets it on the canvas): playhead x, px per second, top tab line, gap between
+ *  tab lines, layout kind, where the guitar beside the tab starts (-1: hidden). */
 const layoutOf = async (page) => {
   const s = await page.locator('[data-testid="guitar-canvas"]').getAttribute('data-layout');
-  const [hitX, pps, lanesY, laneH, kind] = s.split(',');
-  return { hitX: +hitX, pps: +pps, lanesY: +lanesY, laneH: +laneH, kind };
+  const [hitX, pps, staffY, lineGap, kind, guitarX] = s.split(',');
+  return { hitX: +hitX, pps: +pps, staffY: +staffY, lineGap: +lineGap, kind, guitarX: +guitarX };
 };
 const guitarNotes = (page) => page.evaluate(() => window.__studio.getState().song?.guitar?.parts[0]?.notes ?? []);
-/** a canvas has many differently colored pixels in its lane area (notes drawn) */
-const lanePixels = (page) =>
-  page.evaluate(() => {
+/** dark (fret numbers) pixels in the tab, and colored pixels on the guitar beside it (wood, the lit dots) */
+const lanePixels = (page, guitarX) =>
+  page.evaluate((gx) => {
     const c = document.querySelector('[data-testid="guitar-canvas"]');
     const ctx = c.getContext('2d');
-    const d = ctx.getImageData(0, 0, c.width, Math.round(c.height * 0.5)).data;
-    const colors = new Set();
-    let lit = 0;
-    for (let i = 0; i < d.length; i += 4 * 7) {
-      const v = d[i] + d[i + 1] + d[i + 2];
-      if (v > 200) lit++;
-      colors.add(`${d[i] >> 4},${d[i + 1] >> 4},${d[i + 2] >> 4}`);
+    const k = c.width / c.getBoundingClientRect().width;
+    const tabW = gx > 0 ? Math.round(gx * k) : c.width;
+    const t = ctx.getImageData(0, 0, tabW, c.height).data;
+    let ink = 0;
+    for (let i = 0; i < t.length; i += 4 * 5) if (t[i] + t[i + 1] + t[i + 2] < 160) ink++;
+    let blue = 0;
+    let wood = 0;
+    if (gx > 0) {
+      const g = ctx.getImageData(tabW, 0, c.width - tabW, c.height).data;
+      for (let i = 0; i < g.length; i += 4 * 3) {
+        if (g[i + 2] > 150 && g[i] < 110) blue++;
+        if (g[i] > g[i + 2] + 15 && g[i] < 110) wood++;
+      }
     }
-    return { lit, colors: colors.size };
-  });
+    return { ink, blue, wood };
+  }, guitarX);
 
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -173,7 +180,7 @@ try {
   ok(/high-accuracy guitar model in a guitar-only recording/.test(src ?? ''), 'Guitar panel: says where the part came from', src);
   const unsureText = (await page.getByTestId('guitar-unsure-text').textContent()) ?? '';
   const unsureNotes = song.part.notes.filter((n) => n.conf !== undefined && n.conf < 0.5).length;
-  ok(unsureNotes > 0 && unsureText.includes(`the ${unsureNotes} note`), 'Guitar panel: the least sure notes are counted (dotted yellow edge)', { unsureNotes, unsureText });
+  ok(unsureNotes > 0 && unsureText.includes(`the ${unsureNotes} note`), 'Guitar panel: the least sure notes are counted (dotted orange underline)', { unsureNotes, unsureText });
   ok((await page.getByTestId('guitar-rebuild-piano').count()) === 1 && (await page.getByTestId('guitar-back-to-heard').isDisabled()), 'Guitar panel (transcribed part): rebuild piano notes; nothing moved yet to put back');
   const header = await page.evaluate(() => ({
     exportVideo: [...document.querySelectorAll('header button')].some((b) => /Export Video/.test(b.textContent ?? '')),
@@ -184,13 +191,15 @@ try {
   }));
   ok(!header.exportVideo && !header.practiceTab && !header.handButton && !header.stageFullscreenButton && header.headerFullscreenButton, 'Guitar view: no Export Video, Practice tab or hand button; Full screen in the header, off the notes', header);
 
-  // ---- the tab roll draws
-  await page.evaluate(() => window.__pv.getPlayer().seek(0.2));
+  // ---- the tab and the guitar beside it draw
+  await page.evaluate(() => window.__pv.getPlayer().seek(0.45));
   await sleep(400);
-  const px = await lanePixels(page);
-  ok(px.colors > 20 && px.lit > 50, 'Guitar view: notes are drawn on the lanes', px);
   const L = await layoutOf(page);
-  ok(L.laneH >= 30 && L.kind === 'wide', 'Guitar view (desktop): lanes tall enough for readable fret numbers', L);
+  const px = await lanePixels(page, L.guitarX);
+  ok(px.ink > 200 && px.wood > 2000 && px.blue > 20, 'Guitar view: the tab draws, and the guitar beside it lights up the note being played', px);
+  ok(L.lineGap >= 30 && L.kind === 'wide' && L.guitarX > L.hitX, 'Guitar view (desktop): tab lines far enough apart for big fret numbers, the guitar on the right', L);
+  const capText = await page.locator('[data-testid="guitar-now"]').textContent();
+  ok(/^Now: .*(fret \d+|open|\d)/.test(capText ?? ''), 'Guitar view: says in words what is played now', capText);
   await shot(page, 'desktop-1440-guitar');
 
   // ---- playback with the plucked-string voice
@@ -227,9 +236,9 @@ try {
   const notes = await guitarNotes(page);
   const target = notes.find((n) => n.start > 1 && n.start < 4 && n.fret > 0 && n.midi >= 50) ?? notes[0];
   const L2 = await layoutOf(page);
-  const lane = target.string - 1; // high e on top
+  const line = target.string - 1; // high e on top
   const box = await page.locator('[data-testid="guitar-canvas"]').boundingBox();
-  await page.mouse.click(box.x + L2.hitX + target.start * L2.pps + 10, box.y + L2.lanesY + (lane + 0.5) * L2.laneH);
+  await page.mouse.click(box.x + L2.hitX + target.start * L2.pps, box.y + L2.staffY + line * L2.lineGap);
   const fix = page.getByTestId('guitar-fix');
   ok(await fix.waitFor({ timeout: 5000 }).then(() => true).catch(() => false), 'Tap a note: the fix card opens', target);
   await shot(page, 'desktop-1440-guitar-fix');
@@ -348,7 +357,7 @@ try {
     await p2.evaluate(() => window.__pv.getPlayer().seek(3.4));
     await sleep(900);
     const lay = await layoutOf(p2);
-    ok(lay.laneH >= 26 && lay.kind === (name.includes('portrait') ? 'portrait' : 'side'), `${name}: lanes tall enough for readable fret numbers, ${name.includes('portrait') ? 'coach under the roll' : 'coach beside it'}`, lay);
+    ok(lay.lineGap >= (name.includes('portrait') ? 30 : 20) && lay.kind === (name.includes('portrait') ? 'portrait' : 'side') && lay.guitarX > lay.hitX, `${name}: tab lines far enough apart for readable fret numbers, the guitar on the right`, lay);
     const scroll = await p2.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
     ok(scroll[0] <= scroll[1], `${name}: no sideways page scroll`, scroll);
     await shot(p2, `${name}-guitar`);

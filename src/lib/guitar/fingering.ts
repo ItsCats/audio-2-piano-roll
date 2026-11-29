@@ -197,7 +197,7 @@ export function assignFingering(
 /**
  * Fretting fingers for notes that already have string and fret: within each onset cluster the hand
  * sits at the lowest fretted fret (index finger there), one finger per fret, capped at the little finger.
- * Open strings have no finger. A rough guide for the hand coach, not a teacher's fingering.
+ * Open strings have no finger. A rough guide, not a teacher's fingering.
  */
 export function assignFingers(notes: GuitarNote[], cluster = 0.035): GuitarNote[] {
   const out = notes.map((n) => ({ ...n }));
