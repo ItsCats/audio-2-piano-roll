@@ -204,7 +204,7 @@ export const CREDITS: CreditGroup[] = [
       },
       {
         name: 'EGFxSet',
-        use: 'The Clean, Crunch and Distorted guitar sounds in the Guitar view: real notes of a Fender Stratocaster, clean and through Blues Driver and RAT pedals.',
+        use: 'The Clean, Crunch and Distorted guitar sounds in the Guitar view: real clean notes of a Fender Stratocaster (Crunch and Distorted play them through the site’s own amp).',
         author: 'Hegel Pedroza, Gerardo Meza, Iran R. Roman',
         license: 'CC BY 4.0',
         licenseUrl: LIC.ccby4,

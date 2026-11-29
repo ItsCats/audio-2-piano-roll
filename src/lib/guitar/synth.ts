@@ -1,9 +1,11 @@
 /**
  * The guitar's playback voice, in one of four sounds (the part's `sound`). Clean, Crunch and Distorted
- * play real electric guitar recordings (samples.ts: EGFxSet notes, clean and through real pedals) through
- * a speaker-cabinet tone and a room; Acoustic plays our own plucked string (pluck.ts). Until the
- * recordings have loaded (the first second or two), the electric sounds use our own electric string
- * through a simulated amp. A new note on a string stops the note still ringing on that string (one string
+ * play real clean electric guitar recordings (samples.ts: EGFxSet notes): Clean through a speaker-cabinet
+ * tone and a room, Crunch and Distorted through a simulated amp (drive, cabinet, room; the strings fade
+ * and the tone softens as they ring, as on a real amp). Recordings through real pedals were tried and
+ * dropped: on many notes they hold a flat, almost square tone that sounds like a keyboard. Acoustic plays
+ * our own plucked string (pluck.ts). Until the recordings have loaded (the first second or two), the
+ * electric sounds use our own electric string through the same tone. A new note on a string stops the note still ringing on that string (one string
  * plays one note), a note's end damps it; the volume comes after the tone, so the drive of the simulated
  * amp doesn't change with the volume. The output is delayed
  * by the piano engine's 12 ms so the player's visual-latency compensation fits it too. Works in an
@@ -60,25 +62,22 @@ function roomImpulse(ctx: BaseAudioContext, seconds: number, seed: number): Audi
 interface Chain {
   /** our own strings (acoustic; electric until the recordings load) */
   input: AudioNode;
-  /** the recordings (electric sounds) */
+  /** the recordings (Clean; Crunch and Distorted play theirs into `input`) */
   sampleInput: AudioNode;
   output: AudioNode;
   nodes: AudioNode[];
 }
 
 /**
- * Gain of the recordings into each sound's tone, so they play about as loud as the other sounds
- * (measured on a test phrase in Chromium).
+ * Gain of the recordings into the Clean tone, so they play about as loud as the other sounds (measured on a
+ * test phrase in Chromium).
  */
-const SAMPLE_LEVEL: Record<'clean' | 'crunch' | 'distorted', number> = { clean: 0.65, crunch: 0.5, distorted: 0.92 };
+const SAMPLE_LEVEL_CLEAN = 0.65;
 /**
- * Gain of a clean recording into the simulated amp (Crunch and Distorted with source 'reamp'), so it drives the
- * amp as hard as our own strings do (RMS of the first 0.4 s: recordings 0.29, our strings 0.15).
+ * Gain of a clean recording into the simulated amp (Crunch and Distorted), so it drives the amp as hard as
+ * our own strings do (RMS of the first 0.4 s: recordings 0.29, our strings 0.15).
  */
 const REAMP_LEVEL = 0.53;
-
-/** Where Crunch and Distorted come from: the recordings through real pedals, or the clean recordings through our amp. */
-export type ElectricSource = 'pedal' | 'reamp' | 'strings';
 
 function biquad(ctx: BaseAudioContext, type: BiquadFilterType, freq: number, q = 0.707, gain = 0): BiquadFilterNode {
   const f = ctx.createBiquadFilter();
@@ -156,7 +155,7 @@ function buildChain(ctx: BaseAudioContext, sound: GuitarSound): Chain {
     sComp.attack.value = 0.008;
     sComp.release.value = 0.25;
     sComp.knee.value = 12;
-    const sLevel = gainNode(ctx, SAMPLE_LEVEL.clean);
+    const sLevel = gainNode(ctx, SAMPLE_LEVEL_CLEAN);
     nodes.push(sWarm, sTop, sComp, sLevel);
     series([sampleInput, sWarm, sTop, sComp, sLevel, level]);
     return { input, sampleInput, output, nodes };
@@ -177,14 +176,9 @@ function buildChain(ctx: BaseAudioContext, sound: GuitarSound): Chain {
   const thump = biquad(ctx, 'peaking', 120, 1, hot ? 3 : 2);
   const fizz = biquad(ctx, 'peaking', 3200, 2, hot ? -4 : -2);
   const cabLow = biquad(ctx, 'highpass', 80, 0.7);
-  const level = gainNode(ctx, hot ? 0.17 : 0.32);
+  const level = gainNode(ctx, hot ? 0.15 : 0.27);
   nodes.push(tight, mid, pre, shaper, cab1, cab2, thump, fizz, cabLow, level);
   series([input, pickup, lowCut, tight, mid, pre, shaper, cab1, cab2, thump, fizz, cabLow, level, output]);
-  // the recordings already went through a real pedal (straight into the recorder): only the cabinet's
-  // tone is added, the same filters as above, so both paths sound alike and share the room and echo
-  const sLevel = gainNode(ctx, hot ? SAMPLE_LEVEL.distorted : SAMPLE_LEVEL.crunch);
-  nodes.push(sLevel);
-  series([sampleInput, sLevel, cab1]);
   const r = room(hot ? 0.12 : 0.13, 1.2);
   series([level, r.conv, r.g, output]);
   if (hot) {
@@ -219,7 +213,6 @@ export class GuitarSynth implements PlayerVoice {
   /** the recordings of the current sound once loaded (null: our own strings play) */
   private samples: { notes: GuitarSampleNote[]; byFile: Map<string, LoadedGuitarSample> } | null = null;
   private disposed = false;
-  private source: ElectricSource = 'pedal';
   private loadGen = 0;
   /** a promise that settles when the current sound's recordings have loaded or failed (tests, exports) */
   ready: Promise<void> = Promise.resolve();
@@ -257,12 +250,12 @@ export class GuitarSynth implements PlayerVoice {
     // only the latest load counts (an earlier one finishing later must not bring its recordings back)
     const gen = ++this.loadGen;
     const sound = this.sound;
-    if (!isSampled(sound) || (this.source === 'strings' && sound !== 'clean')) {
+    if (!isSampled(sound)) {
       this.ready = Promise.resolve();
       return;
     }
-    const set = this.reamping() ? 'clean' : sound;
-    this.ready = loadGuitarSamples(set).then(
+    // every electric sound plays the clean recordings (Crunch and Distorted through the amp)
+    this.ready = loadGuitarSamples('clean').then(
       (byFile) => {
         if (this.disposed || gen !== this.loadGen) return;
         this.samples = { notes: [...byFile.values()].map((s) => s.note), byFile };
@@ -273,17 +266,9 @@ export class GuitarSynth implements PlayerVoice {
     );
   }
 
-  /** Crunch or Distorted made from the clean recordings through the simulated amp. */
+  /** Crunch or Distorted: the clean recordings through the simulated amp. */
   private reamping(): boolean {
-    return this.source === 'reamp' && (this.sound === 'crunch' || this.sound === 'distorted');
-  }
-
-  /** Where Crunch and Distorted come from (notes already ringing stop). */
-  setElectricSource(source: ElectricSource): void {
-    if (source === this.source) return;
-    this.source = source;
-    this.allNotesOff();
-    this.loadSamples();
+    return this.sound === 'crunch' || this.sound === 'distorted';
   }
 
   private connectChain(): void {

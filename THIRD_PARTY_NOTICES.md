@@ -37,7 +37,7 @@ change their license. The in-app Credits page (`src/lib/credits.ts`) lists the s
 | `public/pdfjs/wasm/` (`jbig2.wasm`, `openjpeg.wasm`, `qcms_bg.wasm`) | image decoders shipped with pdfjs-dist 6.4.299 | PDFium authors; OpenJPEG authors; qcms authors; Mozilla | BSD-3-Clause / Apache-2.0, BSD-2-Clause, MIT (license files next to them) | none |
 | `public/samples/grand/` | Salamander Grand Piano V3 | Alexander Holm | CC BY 3.0 ([LICENSE](public/samples/LICENSE), [README](public/samples/README.md)) | 5 of 16 velocity layers, trimmed, faded, MP3 |
 | `public/samples/upright/` | Upright Piano KW (FreePats) | FreePats project | CC0 1.0 ([LICENSE](public/samples/LICENSE), [README](public/samples/README.md)) | one of 2 velocity layers, trimmed, faded, MP3 |
-| `public/samples/guitar/` | EGFxSet (electric guitar notes: Clean, BluesDriver, RAT) | Hegel Pedroza, Gerardo Meza, Iran R. Roman | CC BY 4.0 ([LICENSE](public/samples/LICENSE), [README](public/samples/README.md)) | every third fret per string, trimmed, faded, loudness-matched, MP3 |
+| `public/samples/guitar/` | EGFxSet (electric guitar notes: Clean) | Hegel Pedroza, Gerardo Meza, Iran R. Roman | CC BY 4.0 ([LICENSE](public/samples/LICENSE), [README](public/samples/README.md)) | every third fret per string, trimmed, faded, loudness-matched, MP3 |
 | `public/favicon.svg`, icons, decal patterns, title-page ornaments | original work (`scripts/make-icons.mjs` and the renderer code) | Piano2Vision authors | AGPL-3.0-or-later | – |
 
 ## 2. npm packages bundled into the built site
