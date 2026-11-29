@@ -94,7 +94,7 @@ export const CREDITS: CreditGroup[] = [
       {
         name: 'Training data of the guitar models',
         use: 'Recordings and tabs our guitar models learned from (not included in the app).',
-        author: 'GuitarSet (Xi, Bittner, Pauwels, Ye, Bello; CC BY 4.0); SynthTab (Zang et al.; CC BY-NC 4.0); Guitar-TECHS (Pedroza Villalobos, Taheri, Abreu, Corey, Roman; CC BY 4.0; players 1 and 2); EGFxSet (Pedroza, Meza, Roman; CC BY 4.0; its clean notes also set how long the electric guitar playback sound rings) and EG-IPT (Fiorini, Brochec, Borg, Pasini; CC BY 4.0), whose single notes were cut, re-pitched and mixed into generated practice clips',
+        author: 'GuitarSet (Xi, Bittner, Pauwels, Ye, Bello; CC BY 4.0); SynthTab (Zang et al.; CC BY-NC 4.0); Guitar-TECHS (Pedroza Villalobos, Taheri, Abreu, Corey, Roman; CC BY 4.0; players 1 and 2); EGFxSet (Pedroza, Meza, Roman; CC BY 4.0) and EG-IPT (Fiorini, Brochec, Borg, Pasini; CC BY 4.0), whose single notes were cut, re-pitched and mixed into generated practice clips',
         license: 'CC BY 4.0; SynthTab: CC BY-NC 4.0 (non-commercial)',
         licenseUrl: LIC.ccby4,
         url: 'https://zenodo.org/records/3371780',
@@ -182,7 +182,7 @@ export const CREDITS: CreditGroup[] = [
   },
   {
     id: 'sounds',
-    title: 'Piano sounds',
+    title: 'Piano and guitar sounds',
     items: [
       {
         name: 'Salamander Grand Piano V3',
@@ -201,6 +201,15 @@ export const CREDITS: CreditGroup[] = [
         licenseUrl: LIC.cc0,
         url: 'https://freepats.zenvoid.org/Piano/',
         note: 'Converted to MP3.',
+      },
+      {
+        name: 'EGFxSet',
+        use: 'The Clean, Crunch and Distorted guitar sounds in the Guitar view: real notes of a Fender Stratocaster, clean and through Blues Driver and RAT pedals.',
+        author: 'Hegel Pedroza, Gerardo Meza, Iran R. Roman',
+        license: 'CC BY 4.0',
+        licenseUrl: LIC.ccby4,
+        url: 'https://zenodo.org/records/7044411',
+        note: 'Changed: every third fret on each string selected, trimmed, faded, loudness-matched, and converted to MP3.',
       },
     ],
   },

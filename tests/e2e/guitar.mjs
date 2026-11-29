@@ -73,6 +73,11 @@ const lanePixels = (page) =>
 try {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
+  // guitar recordings fetched (the browser's own resource log fills up in dev mode)
+  const guitarRecs = [];
+  page.on('requestfinished', (r) => {
+    if (r.url().includes('/samples/guitar/')) guitarRecs.push(r.url());
+  });
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
 
@@ -170,6 +175,10 @@ try {
   await sleep(500);
   const snd = await page.evaluate(() => ({ part: window.__studio.getState().song.guitar.parts[0].sound, voice: window.__pv.getPlayer().altVoice?.getSound?.(), playing: window.__pv.getPlayer().isPlaying }));
   ok(snd.part === 'distorted' && snd.voice === 'distorted' && snd.playing, 'Guitar panel: the sound choice changes the part and the playback sound', snd);
+  // the electric sounds play real recordings (EGFxSet), loaded for the sound in use only
+  for (let i = 0; i < 60 && guitarRecs.filter((u) => u.includes('/distorted/')).length < 48; i++) await sleep(500);
+  const recs = { distorted: guitarRecs.filter((u) => u.includes('/distorted/')).length, crunch: guitarRecs.filter((u) => u.includes('/crunch/')).length, manifest: guitarRecs.filter((u) => u.endsWith('manifest.json')).length };
+  ok(recs.distorted === 48 && recs.crunch === 48, 'Guitar sound: the recordings of each picked sound load (48 notes each)', recs);
   // a hand muted earlier (piano practice) never silences the guitar
   const muted = await page.evaluate(() => {
     const p = window.__pv.getPlayer();

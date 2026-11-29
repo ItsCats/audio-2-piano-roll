@@ -1,5 +1,5 @@
-Licences of the piano samples in this folder
-============================================
+Licences of the samples in this folder
+======================================
 
 These sound recordings are NOT covered by Piano2Vision's own licence (GNU AGPL-3.0-or-later).
 Each keeps the licence below. See README.md in this folder for the list of changes.
@@ -30,3 +30,20 @@ Public Domain Dedication: https://creativecommons.org/publicdomain/zero/1.0/
 (full legal code: https://creativecommons.org/publicdomain/zero/1.0/legalcode).
 
 The files in upright/ use one of its two velocity layers, trimmed, faded and converted to MP3.
+
+
+guitar/  -  EGFxSet (electric guitar)
+-------------------------------------
+
+EGFxSet by Hegel Pedroza, Gerardo Meza and Iran R. Roman.
+Source: https://zenodo.org/records/7044411 (doi:10.5281/zenodo.7044411)
+
+Licensed under the Creative Commons Attribution 4.0 International License (CC BY 4.0).
+To view a copy of this licence, visit https://creativecommons.org/licenses/by/4.0/
+(full legal code: https://creativecommons.org/licenses/by/4.0/legalcode).
+
+The files in guitar/ are a modified version (an adaptation) of the original: a selection of
+notes from its Clean, BluesDriver and RAT sets (every third fret on each string), trimmed,
+faded, loudness-matched and converted to MP3. The authors do not endorse Piano2Vision or
+these changes.
+

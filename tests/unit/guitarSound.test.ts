@@ -11,6 +11,7 @@ import { partRefreshedFromPiano } from '../../src/lib/guitar/partOps';
 import { renderElectric } from '../../src/lib/guitar/pluck';
 import { GUITAR_SOUND_OPTIONS } from '../../src/lib/guitar/soundNames';
 import { GUITAR_SOUNDS, type GuitarPart } from '../../src/lib/guitar/types';
+import { pickSample } from '../../src/lib/guitar/samples';
 
 const raw = [
   { pitch: 52, start: 0.1, end: 0.6, velocity: 0.8, string: 5, fret: 7, conf: 0.9 },
@@ -103,5 +104,35 @@ describe('renderElectric', () => {
       const z = renderElectric(midi, 48000, { seconds: 1, vel: 1 });
       expect(z.reduce((m, v) => Math.max(m, Math.abs(v)), 0)).toBeLessThanOrEqual(1.05);
     }
+  });
+});
+
+describe('pickSample (the recording a note plays)', () => {
+  const OPEN = [64, 59, 55, 50, 45, 40];
+  const notes = OPEN.flatMap((open, i) => [0, 3, 6, 9, 12, 15, 18, 21].map((fret) => ({ string: i + 1, fret, midi: open + fret, file: `x/${i + 1}-${fret}.mp3`, seconds: 3 })));
+
+  it('plays the note’s own string, nearest fret, retuned at most 1.5 semitones', () => {
+    for (let s = 1; s <= 6; s++) {
+      for (let fret = 0; fret <= 24; fret++) {
+        const midi = OPEN[s - 1] + fret;
+        const p = pickSample(notes, midi, s)!;
+        expect(p.note.string).toBe(s);
+        const shift = 12 * Math.log2(p.rate);
+        expect(Math.abs(shift - (midi - p.note.midi))).toBeLessThan(1e-9);
+        // frets past the last recording (21) are tuned up from it
+        expect(Math.abs(shift)).toBeLessThanOrEqual((fret > 21 ? fret - 21 : 1.5) + 1e-9);
+      }
+    }
+    // a tie goes to the lower recording (tuned up, as fretting higher does)
+    expect(pickSample(notes, 64 + 1, 1)!.note.fret).toBe(0);
+    expect(pickSample(notes, 64 + 2, 1)!.note.fret).toBe(3);
+  });
+
+  it('no usable string: the nearest recording on any string', () => {
+    expect(pickSample(notes, 52, 0)!.rate).toBeCloseTo(1, 9);
+    // below the string's open note
+    const low = pickSample(notes, 41, 1)!;
+    expect(low.note.string).toBe(6);
+    expect(pickSample([], 60, 1)).toBeNull();
   });
 });
