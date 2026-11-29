@@ -106,7 +106,11 @@ export function GuitarSongPanel() {
         ) : (
           <div className="flex gap-2 rounded-lg border border-ok/25 bg-ok/10 p-3 text-[12.5px] text-ink-100">
             <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-ok" />
-            <p>This tab was made from the song’s notes; the strings and frets were picked for you.</p>
+            <p>
+              {part?.source.kind === 'tab-file'
+                ? 'Exact notes from your tab file, with its own strings and frets, and repeats played in order.'
+                : 'This tab was made from the song’s notes; the strings and frets were picked for you.'}
+            </p>
           </div>
         )}
         <dl className="grid grid-cols-2 gap-y-1 text-[12.5px]">

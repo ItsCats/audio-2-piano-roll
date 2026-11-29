@@ -1015,6 +1015,17 @@ export const useImport = create<ImportState>((set, get) => {
     if (ctx.signal.aborted) return null;
     const song = songFromScore(parsed, source);
     if (title) song.title = title;
+    if (parsed.guitar?.length) {
+      // a guitar file (MusicXML tab, Guitar Pro): its tab becomes the song's guitar part(s), and the
+      // song opens in the Guitar view
+      const { guitarPartsFromScore } = await import('../lib/guitar/importTab');
+      const parts = guitarPartsFromScore(parsed.guitar, parsed.format);
+      if (parts.length) {
+        song.guitar = { v: 1, parts };
+        useGuitarUi.getState().markOpenOnce(song.id);
+        if (parts.length > 1) song.transcription.warnings = [...song.transcription.warnings, `This file has ${parts.length} guitar parts (${parts.map((p) => p.name).join(', ')}). The Guitar view shows “${parts[0].name}”; pick another in its Guitar tab.`];
+      }
+    }
     extra?.(song);
     const warnings = song.transcription.warnings;
     if (warnings.length) ctx.update({ warnings });
@@ -1349,7 +1360,11 @@ export const useImport = create<ImportState>((set, get) => {
           ctx.update({ stage: 'arranging', detail: 'Reading sheet music' });
           const { readScoreFile, MAX_SCORE_BYTES } = await import('../lib/score');
           if (file.size > MAX_SCORE_BYTES) throw new Error('This sheet-music file is too large (max 30 MB).');
-          const parsed = readScoreFile(file.name, new Uint8Array(await file.arrayBuffer()));
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          // Guitar Pro tab (its reader loads only now)
+          const gp = /\.(gp|gpx|gp5|gp4|gp3)$/i.test(file.name);
+          if (gp) ctx.update({ detail: 'Reading Guitar Pro tab' });
+          const parsed = gp ? await (await import('../lib/guitar/guitarPro')).readGuitarPro(file.name, bytes) : readScoreFile(file.name, bytes);
           return await finishScore(ctx, parsed, { kind: 'score', fileName: file.name, fileSize: file.size, ...(file.type ? { mimeType: file.type } : {}) }, opts.title);
         } catch (err) {
           return fail(ctx, err);

@@ -145,6 +145,12 @@ export function musicXmlToIR(text: string): ScoreIR {
     let beats = 4;
     let beatType = 4;
     const percussionStaff = new Set<number>();
+    // guitar: tab staves, the open strings from <staff-tuning> (line 1 = the lowest string), the capo
+    const tabStaff = new Set<number>();
+    let stringTuning: Map<number, number> | null = null;
+    let staffLines = 0;
+    let capo = 0;
+    let hadTab = false;
     const raw: RawNote[] = [];
     let hadPitched = false;
     let hadUnpitched = false;
@@ -227,8 +233,30 @@ export function musicXmlToIR(text: string): ScoreIR {
             }
             for (const clef of childrenNamed(el, 'clef')) {
               const n = parseInt(clef.attrs.number ?? '1', 10) || 1;
-              if (childText(clef, 'sign') === 'percussion') percussionStaff.add(n);
+              const sign = childText(clef, 'sign');
+              if (sign === 'percussion') percussionStaff.add(n);
               else percussionStaff.delete(n);
+              if (sign === 'TAB') tabStaff.add(n);
+              else tabStaff.delete(n);
+            }
+            for (const sd of childrenNamed(el, 'staff-details')) {
+              const lines = childNum(sd, 'staff-lines');
+              const tunings = childrenNamed(sd, 'staff-tuning');
+              if (tunings.length) {
+                const t = new Map<number, number>();
+                for (const st of tunings) {
+                  const line = parseInt(st.attrs.line ?? '', 10);
+                  const pc = STEP_PC[childText(st, 'tuning-step').toUpperCase()];
+                  const oct = childNum(st, 'tuning-octave');
+                  if (line >= 1 && pc !== undefined && Number.isFinite(oct)) t.set(line, (oct + 1) * 12 + pc + Math.round(childNum(st, 'tuning-alter') || 0));
+                }
+                if (t.size >= 4) {
+                  stringTuning = t;
+                  staffLines = lines >= 4 ? Math.round(lines) : Math.max(...t.keys());
+                }
+              }
+              const c = childNum(sd, 'capo');
+              if (Number.isFinite(c) && c >= 0 && c <= 12) capo = Math.round(c);
             }
             break;
           }
@@ -389,6 +417,12 @@ export function musicXmlToIR(text: string): ScoreIR {
             const arts = nots.flatMap((n) => childrenNamed(n, 'articulations').flatMap((a) => a.children.map((c) => c.name)));
             const accent = arts.includes('strong-accent') ? 0.18 : arts.includes('accent') ? 0.12 : 0;
             const dynAttr = parseFloat(el.attrs.dynamics);
+            // guitar tab: <technical><string>/<fret>
+            const tech = nots.flatMap((n) => childrenNamed(n, 'technical'));
+            const tabString = tech.map((t) => childNum(t, 'string')).find((x) => Number.isFinite(x) && x >= 1);
+            const tabFret = tech.map((t) => childNum(t, 'fret')).find((x) => Number.isFinite(x) && x >= 0);
+            const tab = tabString !== undefined && tabFret !== undefined ? { string: Math.round(tabString), fret: Math.round(tabFret) } : undefined;
+            if (tab || tabStaff.has(staff)) hadTab = true;
             const note: RawNote = {
               part: pi,
               staff,
@@ -404,6 +438,8 @@ export function musicXmlToIR(text: string): ScoreIR {
               ...(graceEl ? { grace: graceEl.attrs.slash === 'yes' ? 'acciaccatura' : 'appoggiatura' } : {}),
               ...(Number.isFinite(dynAttr) ? { vel: Math.max(0.05, Math.min(1, (dynAttr * 0.9) / 127)) } : {}),
               ...(accent ? { accent } : {}),
+              ...(tab ? { tab } : {}),
+              ...(tabStaff.has(staff) ? { tabStaff: true } : {}),
             };
             raw.push(note);
             break;
@@ -413,6 +449,23 @@ export function musicXmlToIR(text: string): ScoreIR {
       lengths[mi].push(at(high));
     });
 
+    if (hadTab || stringTuning) {
+      // string 1 = the highest = the top line; a guitar's standard tuning when the file gives none
+      const lines = staffLines || 6;
+      const tuning = stringTuning
+        ? Array.from({ length: lines }, (_, i) => stringTuning!.get(lines - i) ?? NaN)
+        : lines === 6
+          ? [64, 59, 55, 50, 45, 40]
+          : [];
+      if (tuning.length >= 4 && tuning.length <= 8 && tuning.every((x) => Number.isFinite(x) && x >= 20 && x <= 90)) part.guitar = { tuning, capo };
+    }
+    // a part written twice, as notes and as tab (the usual guitar layout): keep the tab staff's notes
+    if (part.guitar && raw.some((n) => (n as RawNote & { tabStaff?: boolean }).tabStaff) && raw.some((n) => !(n as RawNote & { tabStaff?: boolean }).tabStaff)) {
+      const key = (n: RawNote) => `${n.m}|${Math.round(n.pos * 1e4)}|${n.midi}`;
+      const onTab = new Set(raw.filter((n) => (n as RawNote & { tabStaff?: boolean }).tabStaff).map(key));
+      for (let i = raw.length - 1; i >= 0; i--) if (!(raw[i] as RawNote & { tabStaff?: boolean }).tabStaff && onTab.has(key(raw[i]))) raw.splice(i, 1);
+    }
+    for (const n of raw) delete (n as RawNote & { tabStaff?: boolean }).tabStaff;
     if (!hadPitched && hadUnpitched) {
       part.ignored = true;
       warnings.push(`“${name}” is a drum part and was left out.`);

@@ -26,6 +26,8 @@ export interface PerformedNote {
   grace?: boolean;
   /** Index into the performance order of the measure the note starts in. */
   perf: number;
+  /** Guitar tab: string (1 = the highest) and fret, as the file gives them. */
+  tab?: { string: number; fret: number };
 }
 
 export interface TempoMap {
@@ -114,6 +116,7 @@ export function perform(ir: ScoreIR, opts: PerformOptions = {}): Performance {
         grace: !!n.grace,
         accent: n.accent,
         explicitVel: n.vel,
+        ...(n.tab ? { tab: n.tab } : {}),
       });
     }
   });
@@ -321,6 +324,7 @@ export function perform(ir: ScoreIR, opts: PerformOptions = {}): Performance {
     vel: n.vel,
     perf: n.perf,
     ...(n.grace ? { grace: true } : {}),
+    ...(n.tab ? { tab: n.tab } : {}),
   }));
   out.sort((a, b) => a.on - b.on || a.midi - b.midi);
   return { order, measureStart, notes: out, pedal, tempo, firstQpm, firstMark, warnings };

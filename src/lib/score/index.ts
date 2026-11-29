@@ -33,7 +33,7 @@ export const MAX_SCORE_SECONDS = 60 * 60;
 /** Largest score inside a .mxl / .mscz after decompression. */
 const MAX_UNZIPPED_BYTES = 50 * 1024 * 1024;
 
-export type ScoreFormat = 'musicxml' | 'mxl' | 'mscz' | 'mscx';
+export type ScoreFormat = 'musicxml' | 'mxl' | 'mscz' | 'mscx' | 'gp' | 'gpx' | 'gp5' | 'gp4' | 'gp3';
 
 export interface ParsedScore {
   title?: string;
@@ -50,6 +50,20 @@ export interface ParsedScore {
   handsKnown: boolean;
   /** Number of written measures and of measures played (repeats unrolled). */
   measures: { written: number; played: number };
+  /**
+   * Fretted parts of the file (guitar tab), with the file's strings and frets where it gives them
+   * (string 1 = the highest; null: the file gives none and the app picks one). The piano notes above
+   * have them too, combined with the other parts.
+   */
+  guitar?: ScoreGuitarPart[];
+}
+
+export interface ScoreGuitarPart {
+  name: string;
+  /** open strings' sounding MIDI pitches, string 1 (the highest) first */
+  tuning: number[];
+  capo: number;
+  notes: { midi: number; start: number; dur: number; vel: number; string: number | null; fret: number | null }[];
 }
 
 export interface ScoreMeta {
@@ -257,7 +271,8 @@ export function fromIR(ir: ScoreIR, meta: ScoreMeta = {}): ParsedScore {
   // staves counts as a piano when it is named like one or is the only part with notes (recognised
   // sheet music and non-English scores often have no usable part name).
   const usedParts = [...new Set(raw.map((r) => r.pn.part))];
-  const grand = (part: number) => ir.parts[part].staves >= 2 && (ir.parts[part].keyboard || usedParts.length === 1);
+  // (a guitar part's second staff is its tab, not a left hand)
+  const grand = (part: number) => !ir.parts[part].guitar && ir.parts[part].staves >= 2 && (ir.parts[part].keyboard || usedParts.length === 1);
   const fromStaves = raw.every((r) => grand(r.pn.part));
   for (const r of raw) if (grand(r.pn.part)) r.note.hand = r.pn.staff >= 2 ? 'L' : 'R';
   let notes = raw.map((r) => r.note);
@@ -343,6 +358,34 @@ export function fromIR(ir: ScoreIR, meta: ScoreMeta = {}): ParsedScore {
           : { from: 'default' as const }),
   };
 
+  // ---- guitar parts: the file's own strings and frets
+  const guitar: ScoreGuitarPart[] = [];
+  ir.parts.forEach((p, pi) => {
+    if (!p.guitar || p.ignored) return;
+    const { tuning, capo } = p.guitar;
+    const gn: ScoreGuitarPart['notes'] = [];
+    for (const pn of perf.notes) {
+      if (pn.part !== pi || pn.grace) continue;
+      const start = sec(pn.on);
+      if (start >= MAX_SCORE_SECONDS - 0.05) continue;
+      let string: number | null = null;
+      let fret: number | null = null;
+      if (pn.tab && pn.tab.string <= tuning.length) {
+        string = pn.tab.string;
+        const open = tuning[string - 1];
+        // frets count from the capo here; files write them from the nut or from the capo, and some
+        // write guitar an octave off: the pitch says which, else the tab is trusted as written
+        const cands = [pn.tab.fret, pn.tab.fret - capo];
+        fret = cands.find((f) => f >= 0 && [0, 12, -12].some((o) => open + capo + f + o === pn.midi)) ?? Math.max(0, pn.tab.fret - capo);
+      }
+      gn.push({ midi: pn.midi, start, dur: Math.max(0.03, Math.min(sec(pn.off), MAX_SCORE_SECONDS) - start), vel: pn.vel, string, fret });
+    }
+    // a note written on a notation staff and again on the tab staff is one note: the tab's
+    const tabbed = new Set(gn.filter((n) => n.string !== null).map((n) => `${Math.round(n.start * 1e4)}|${n.midi}`));
+    const kept = gn.filter((n) => n.string !== null || !tabbed.has(`${Math.round(n.start * 1e4)}|${n.midi}`));
+    if (kept.length) guitar.push({ name: p.name || 'Guitar', tuning: [...tuning], capo, notes: kept });
+  });
+
   const k0 = ir.measures.find((m) => m.key)?.key;
   const key = k0 ? keyFromSignature(k0.fifths, k0.mode) : undefined;
   if (k0 && ir.measures.some((m) => m.key && (m.key.fifths !== k0.fifths || m.key.mode !== k0.mode))) {
@@ -360,6 +403,7 @@ export function fromIR(ir: ScoreIR, meta: ScoreMeta = {}): ParsedScore {
     warnings: [...new Set(warnings)],
     handsKnown: fromStaves,
     measures: { written: ir.measures.length, played: perf.order.length },
+    ...(guitar.length ? { guitar } : {}),
   };
 }
 

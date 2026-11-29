@@ -23,7 +23,8 @@ export function isVideoFile(f: { name?: string; type: string }): boolean {
 export const AUDIO_EXTENSIONS = ['mp3', 'wav', 'm4a', 'mp4', 'aac', 'ogg', 'oga', 'opus', 'flac', 'webm', 'mov', 'mkv', 'aif', 'aiff', 'wma'];
 export const MIDI_EXTENSIONS = ['mid', 'midi', 'kar'];
 /** Sheet-music files (lib/score): MusicXML, compressed MusicXML, MuseScore. */
-export const SCORE_EXTENSIONS = ['musicxml', 'xml', 'mxl', 'mscz', 'mscx'];
+/** sheet music and tab: MusicXML, MuseScore, Guitar Pro (lib/guitar/guitarPro.ts) */
+export const SCORE_EXTENSIONS = ['musicxml', 'xml', 'mxl', 'mscz', 'mscx', 'gp', 'gpx', 'gp5', 'gp4', 'gp3'];
 
 export function fileExtension(name: string): string {
   const m = /\.([a-z0-9]+)$/i.exec(name);

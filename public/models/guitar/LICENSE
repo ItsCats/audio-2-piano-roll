@@ -57,7 +57,7 @@ Training data (not included in these files)
 - EGFxSet (Pedroza, Meza, Roman; 2022), CC BY 4.0, https://doi.org/10.5281/zenodo.7044411, and
 - EG-IPT (Fiorini, Brochec, Borg, Pasini; 2025), CC BY 4.0, https://doi.org/10.5281/zenodo.15205644:
   single notes from both were cut, re-pitched, bent and mixed into generated training clips
-  (NOTICE-gen.txt)
+  (NOTICE-gen.txt, NOTICE-gen10.txt; the High accuracy model's "drone lead" clips: NOTICE-day11.txt)
 
 Amp captures from the Neural Amp Modeler community (GPL v3) and guitarix cabinet impulse responses
 (GPL-2.0-or-later) were used only to process training audio; no part of them is in these files

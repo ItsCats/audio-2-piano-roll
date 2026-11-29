@@ -16,6 +16,8 @@ export interface CleanTabPart {
   tempo: TempoInfo;
   duration: number;
   strings: number;
+  /** each string's name, string 1 (the highest) first (absent: standard guitar names) */
+  names?: readonly string[];
 }
 
 export interface CleanTabState {
@@ -76,16 +78,16 @@ const C = {
   body: ['#c7782f', '#8f4b17'],
 };
 
-/** "Now: G string, fret 5" for a group of notes played together. */
-export function describeNow(notes: readonly GuitarNote[]): string {
+/** "Now: G string, fret 5" for a group of notes played together (`names`: another tuning's strings). */
+export function describeNow(notes: readonly GuitarNote[], names?: readonly string[]): string {
   if (!notes.length) return '';
   if (notes.length === 1) {
     const n = notes[0];
-    const name = STRING_LONG_NAMES[n.string - 1] ?? `string ${n.string}`;
+    const name = (names ? names[n.string - 1] : STRING_LONG_NAMES[n.string - 1]) ?? `string ${n.string}`;
     return n.fret === 0 ? `open ${name} string` : `${name} string, fret ${n.fret}`;
   }
   const sorted = [...notes].sort((a, b) => b.string - a.string);
-  return sorted.map((n) => `${STRING_NAMES[n.string - 1] ?? n.string} ${n.fret}`).join(' · ');
+  return sorted.map((n) => `${(names ?? STRING_NAMES)[n.string - 1] ?? n.string} ${n.fret}`).join(' · ');
 }
 
 /**
@@ -168,6 +170,10 @@ export class CleanTabRenderer {
     return { kind, tab, staff, lineGap, hitX, pps, guitar: gw ? { x: W - gw, y: 0, w: gw, h: H } : null };
   }
 
+  private nameOf(string: number): string {
+    return (this.part.names ?? STRING_NAMES)[string - 1] ?? String(string);
+  }
+
   private lineY(string: number, L: CleanTabLayout, lowOnTop: boolean): number {
     const k = lowOnTop ? this.part.strings - string : string - 1;
     return L.staff.y + k * L.lineGap;
@@ -237,10 +243,11 @@ export class CleanTabRenderer {
     const ctx = this.ctx;
     const x = L.tab.x + 12;
     const maxW = L.tab.w - 24;
-    const text = now ? `Now: ${describeNow(now.notes)}` : next ? `Next: ${describeNow(next.notes)}` : '';
+    const names = this.part.names;
+    const text = now ? `Now: ${describeNow(now.notes, names)}` : next ? `Next: ${describeNow(next.notes, names)}` : '';
     this.caption = text;
     if (!text) return;
-    const more = now && next && L.kind === 'wide' ? `Next: ${describeNow(next.notes)}` : '';
+    const more = now && next && L.kind === 'wide' ? `Next: ${describeNow(next.notes, names)}` : '';
     ctx.font = `600 13px ${FONT}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
@@ -403,7 +410,7 @@ export class CleanTabRenderer {
     ctx.fillRect(tab.x, top, lw, bot - top);
     ctx.font = `700 ${Math.round(Math.max(10, Math.min(13, lineGap * 0.42)))}px ${FONT}`;
     ctx.fillStyle = C.barText;
-    for (let s = 1; s <= this.part.strings; s++) ctx.fillText(STRING_NAMES[s - 1] ?? String(s), tab.x + lw / 2, this.lineY(s, L, st.lowOnTop));
+    for (let s = 1; s <= this.part.strings; s++) ctx.fillText(this.nameOf(s), tab.x + lw / 2, this.lineY(s, L, st.lowOnTop));
     if (!this.part.notes.length) {
       ctx.fillStyle = C.barText;
       ctx.font = `500 14px ${FONT}`;
@@ -534,7 +541,7 @@ export class CleanTabRenderer {
     ctx.textAlign = 'center';
     ctx.font = `700 12px ${FONT}`;
     ctx.fillStyle = '#fff4e2';
-    for (let s = 1; s <= this.part.strings; s++) ctx.fillText(STRING_NAMES[s - 1] ?? '', g.sx(s), r.y + r.h - g.bodyH * 0.25);
+    for (let s = 1; s <= this.part.strings; s++) ctx.fillText(this.nameOf(s), g.sx(s), r.y + r.h - g.bodyH * 0.25);
     const R = g.R;
     // next: a dashed ring with its fret number, to get ready
     ctx.font = `800 ${Math.round(R * 1.05)}px ${FONT}`;

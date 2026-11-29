@@ -9,7 +9,8 @@ import { RefreshCw, RotateCcw, Trash2, Undo2 } from 'lucide-react';
 import { Button, Section, Select, Slider, Toggle } from '../../ui';
 import { useStudio } from '../../../state/studioStore';
 import { useGuitarUi } from '../../../state/guitarUi';
-import { activePart, withoutPart } from '../../../lib/guitar/sanitize';
+import { activePart, usablePart, withoutPart } from '../../../lib/guitar/sanitize';
+import { tuningName } from '../../../lib/guitar/importTab';
 import { backToHeard, refinger } from '../../../lib/guitar/convert';
 import { editedLevels, partRefreshedFromPiano, pianoFromPart } from '../../../lib/guitar/partOps';
 import type { FingeringStyle } from '../../../lib/guitar/fingering';
@@ -25,13 +26,25 @@ const STYLE_OPTIONS: { value: FingeringStyle; label: string }[] = [
   { value: 'beginner', label: 'Beginner (near the nut)' },
 ];
 
+const FORMAT_NAMES: Record<string, string> = { musicxml: 'MusicXML', mxl: 'MusicXML', gp: 'Guitar Pro', gpx: 'Guitar Pro', gp5: 'Guitar Pro', gp4: 'Guitar Pro', gp3: 'Guitar Pro' };
+
 export function partSourceText(part: GuitarPart): string {
   const s = part.source;
   if (s.kind === 'from-piano') return `Made from the piano notes (${s.level}).`;
+  if (s.kind === 'tab-file') return `The tab from your ${FORMAT_NAMES[s.format] ?? 'tab'} file, with its own strings and frets.`;
   const model = s.model === 'high' ? 'high-accuracy' : 'normal';
   return s.input === 'mix-other'
     ? `Heard by the ${model} guitar model in the song, after removing singing, drums and bass.`
     : `Heard by the ${model} guitar model in a guitar-only recording.`;
+}
+
+/** "Standard tuning (E A D G B E), no capo." / "Drop D tuning (D A D G B E), capo on fret 2." */
+function tuningText(part: GuitarPart): string {
+  const std = part.tuning.length === 6 && part.tuning.every((m, i) => m === [64, 59, 55, 50, 45, 40][i]);
+  const t = part.tuning.join();
+  const kind = std ? 'Standard tuning' : t === '64,59,55,50,45,38' ? 'Drop D tuning' : t === '43,38,33,28' ? 'Standard bass tuning' : `${part.tuning.length}-string tuning`;
+  const name = `${kind} (${tuningName(part.tuning)})`;
+  return `${name}, ${part.capo ? `capo on fret ${part.capo}` : 'no capo'}.`;
 }
 
 const undoAction = { label: 'Undo', onClick: () => useStudio.getState().undo() };
@@ -44,6 +57,10 @@ export function GuitarPanel() {
   const [style, setStyle] = useState<FingeringStyle>('follow');
   if (!song || !part) return null;
   const transcribed = part.source.kind === 'transcribed';
+  const fromFile = part.source.kind === 'tab-file';
+  // the exports come from the song's own notes (a recording or a tab file), not from piano notes
+  const ownNotes = transcribed || fromFile;
+  const parts = (song.guitar?.parts ?? []).filter(usablePart);
   const fixed = part.notes.filter((n) => n.fixed).length;
   const moved = part.notes.filter((n) => n.heard).length;
   const unsure = part.notes.filter((n) => n.conf !== undefined && n.conf < UNSURE_CONF).length;
@@ -75,8 +92,10 @@ export function GuitarPanel() {
   return (
     <div>
       <Section title="Your guitar">
-        <p className="text-[12.5px] text-ink-200">Standard tuning (E A D G B E), no capo.</p>
-        <p className="text-[11.5px] text-ink-400">Other tunings and a capo come later.</p>
+        <p className="text-[12.5px] text-ink-200" data-testid="guitar-tuning">
+          {tuningText(part)}
+        </p>
+        {!fromFile && <p className="text-[11.5px] text-ink-400">Other tunings and a capo come later.</p>}
       </Section>
       <Section title="Show">
         <Toggle label="Guitar beside the tab" hint="Shows where each note is on the neck, now and next" checked={ui.coach} onChange={(coach) => ui.set({ coach })} />
@@ -84,6 +103,14 @@ export function GuitarPanel() {
         <Slider label="Note spacing" value={ui.zoom} min={0.6} max={1.8} step={0.1} onChange={(zoom) => ui.set({ zoom })} format={(v) => `${Math.round(v * 100)}%`} />
       </Section>
       <Section title="This part">
+        {parts.length > 1 && (
+          <Select<string>
+            label="Part"
+            value={part.id}
+            options={parts.map((p) => ({ value: p.id, label: p.name }))}
+            onChange={(id) => useStudio.getState().editSong((s) => (s.guitar ? { guitar: { ...s.guitar, active: id } } : {}))}
+          />
+        )}
         <p className="text-[12.5px] text-ink-200" data-testid="guitar-part-source">
           {partSourceText(part)} {part.notes.length} notes.
         </p>
@@ -100,6 +127,8 @@ export function GuitarPanel() {
             </Button>
             <p className="text-[11.5px] text-ink-400">{moved ? `Puts the ${moved} moved note${moved === 1 ? '' : 's'} back on their first string.` : 'Nothing moved yet.'}</p>
           </>
+        ) : fromFile ? (
+          <p className="text-[11.5px] text-ink-400">Tap a note to move it to another string, or delete it.</p>
         ) : (
           <>
             <Select<FingeringStyle> label="Fingering" value={style} options={STYLE_OPTIONS} onChange={setStyle} />
@@ -110,13 +139,13 @@ export function GuitarPanel() {
           </>
         )}
       </Section>
-      <Section title={transcribed ? 'Exports' : 'Piano notes'}>
+      <Section title={ownNotes ? 'Exports' : 'Piano notes'}>
         <p className="text-[11.5px] text-ink-300">
-          {transcribed
+          {ownNotes
             ? 'Video, MIDI, sheet music and audio exports are made from the song’s note list, not from this tab.'
             : 'Video, MIDI, sheet music and audio exports use the piano notes, not this tab.'}
         </p>
-        {transcribed ? (
+        {ownNotes ? (
           <>
             <Button size="sm" variant="subtle" icon={<RefreshCw size={14} />} onClick={rebuildPiano} data-testid="guitar-rebuild-piano">
               Update exports from the tab

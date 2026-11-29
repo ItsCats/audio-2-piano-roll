@@ -1,0 +1,188 @@
+/**
+ * Guitar Pro files (.gp from Guitar Pro 7/8, .gpx from 6, .gp5/.gp4/.gp3), read with alphaTab
+ * (@coderline/alphatab, MPL-2.0; only its file reader, loaded when such a file is opened) and turned
+ * into the app's score form (lib/score/ir.ts), so they play like any sheet-music file: repeats and
+ * alternate endings in order, tempo changes, every track combined into the piano notes; each fretted
+ * track also becomes a guitar part with the file's own strings and frets (lib/guitar/importTab.ts).
+ *
+ * alphaTab numbers strings from the lowest (1 = low E); the app from the highest (1 = high e). Frets
+ * count from the capo in both. Jumps (D.C., D.S., coda) are not followed yet: the bars play in order.
+ */
+import { fromIR, ScoreImportError, type ParsedScore, type ScoreFormat } from '../score';
+import type { IRMeasure, IRNote, IRPart, ScoreIR } from '../score/ir';
+
+export const GUITAR_PRO_EXTENSIONS = ['gp', 'gpx', 'gp5', 'gp4', 'gp3'];
+const MAX_BYTES = 30 * 1024 * 1024;
+/** alphaTab's MIDI ticks per quarter note */
+const TICKS = 960;
+const DYN_VEL = [0.2, 0.3, 0.4, 0.5, 0.6, 0.72, 0.84, 0.92, 0.15, 0.12, 0.1, 0.96, 0.98, 1];
+
+export const isGuitarProFileName = (name: string): boolean => GUITAR_PRO_EXTENSIONS.includes(/\.([a-z0-9]+)$/i.exec(name)?.[1].toLowerCase() ?? '');
+
+/** The parts of alphaTab's model this reader uses (kept loose: the library's own types are large). */
+interface AtNote {
+  fret: number;
+  string: number;
+  realValue: number;
+  isDead: boolean;
+  isTieDestination: boolean;
+  isTieOrigin: boolean;
+  dynamics: number;
+}
+interface AtBeat {
+  notes: AtNote[];
+  isRest: boolean;
+  isEmpty?: boolean;
+  graceType: number;
+  playbackStart: number;
+  playbackDuration: number;
+}
+interface AtStaff {
+  bars: { voices: { beats: AtBeat[] }[] }[];
+  tuning: number[];
+  capo: number;
+  isStringed: boolean;
+  isPercussion: boolean;
+  showTablature?: boolean;
+}
+interface AtScore {
+  title: string;
+  artist: string;
+  tempo: number;
+  tracks: { name: string; staves: AtStaff[] }[];
+  masterBars: {
+    timeSignatureNumerator: number;
+    timeSignatureDenominator: number;
+    isRepeatStart: boolean;
+    repeatCount: number;
+    alternateEndings: number;
+    isAnacrusis: boolean;
+    keySignature: number;
+    keySignatureType: number;
+    tempoAutomations: { ratioPosition: number; value: number }[];
+    directions: Set<unknown> | null;
+    calculateDuration(): number;
+  }[];
+}
+
+/** Reads a Guitar Pro file into a ParsedScore (with its guitar parts in `guitar`). */
+export async function readGuitarPro(name: string, bytes: Uint8Array): Promise<ParsedScore> {
+  if (bytes.length > MAX_BYTES) throw new ScoreImportError('This Guitar Pro file is too large (max 30 MB).');
+  if (!bytes.length) throw new ScoreImportError('This file is empty.');
+  const at = await import('@coderline/alphatab/core');
+  let score: AtScore;
+  try {
+    score = at.importer.ScoreLoader.loadScoreFromBytes(bytes) as unknown as AtScore;
+  } catch {
+    throw new ScoreImportError('This Guitar Pro file could not be read. It may be damaged, or from a version this site can’t open yet.');
+  }
+  const ext = (/\.([a-z0-9]+)$/i.exec(name)?.[1].toLowerCase() ?? 'gp') as ScoreFormat;
+  return fromIR(guitarProToIR(score), { fileName: name, format: GUITAR_PRO_EXTENSIONS.includes(ext) ? ext : 'gp' });
+}
+
+/** alphaTab's score → the app's score form. Exported for tests. */
+export function guitarProToIR(score: AtScore): ScoreIR {
+  const warnings: string[] = [];
+  const parts: IRPart[] = [];
+  const partOf: number[] = [];
+  /** per track: the staff whose strings and frets are the tab (a staff showing tab, else the first fretted one) */
+  const tabStaffOf: (AtStaff | undefined)[] = [];
+  score.tracks.forEach((t, ti) => {
+    const percussion = t.staves.every((s) => s.isPercussion);
+    const ok = (s: AtStaff) => s.isStringed && !s.isPercussion && s.tuning.length >= 4 && s.tuning.length <= 8;
+    // more than one: the one showing tab; else one with its own tuning or a capo (a notation staff gets a
+    // default tuning); else the last (files put the notation first, the tab under it)
+    const std = (s: AtStaff) => s.tuning.length === 6 && s.tuning.join() === '64,59,55,50,45,40' && !s.capo;
+    const cands = t.staves.filter(ok);
+    const fretted = cands.find((s) => s.showTablature) ?? (cands.length > 1 ? (cands.find((s) => !std(s)) ?? cands[cands.length - 1]) : cands[0]);
+    tabStaffOf[ti] = fretted;
+    const part: IRPart = { name: t.name || `Track ${ti + 1}`, staves: Math.max(1, t.staves.length), keyboard: /piano|keyboard|organ|synth/i.test(t.name) };
+    if (percussion) {
+      part.ignored = true;
+      warnings.push(`“${part.name}” is a drum part and was left out.`);
+    }
+    if (fretted && fretted.tuning.every((m) => m >= 20 && m <= 90)) part.guitar = { tuning: [...fretted.tuning], capo: Math.max(0, Math.min(12, Math.round(fretted.capo || 0))) };
+    partOf[ti] = parts.length;
+    parts.push(part);
+  });
+
+  let seq = 0;
+  let endingId = 0;
+  let prevMask = 0;
+  let jumps = false;
+  const measures: IRMeasure[] = score.masterBars.map((mb, mi) => {
+    const length = Math.max(0.25, mb.calculateDuration() / TICKS);
+    const M: IRMeasure = {
+      label: String(mi + 1),
+      length,
+      beats: mb.timeSignatureNumerator,
+      beatType: mb.timeSignatureDenominator,
+      tempos: [],
+      notes: [],
+      dynamics: [],
+      pedal: [],
+      fermatas: [],
+    };
+    if (mb.isAnacrusis) M.implicit = true;
+    const prev = score.masterBars[mi - 1];
+    if (prev && (prev.timeSignatureNumerator !== mb.timeSignatureNumerator || prev.timeSignatureDenominator !== mb.timeSignatureDenominator)) M.timeChange = true;
+    if (mi === 0 || (prev && (prev.keySignature !== mb.keySignature || prev.keySignatureType !== mb.keySignatureType)))
+      M.key = { fifths: mb.keySignature, mode: mb.keySignatureType === 1 ? 'minor' : 'major' };
+    for (const a of mb.tempoAutomations ?? []) if (a.value > 0) M.tempos.push({ pos: Math.max(0, Math.min(1, a.ratioPosition)) * length, qpm: a.value });
+    if (mi === 0 && !M.tempos.length && score.tempo > 0) M.tempos.push({ pos: 0, qpm: score.tempo });
+    if (mb.isRepeatStart) M.repeatStart = true;
+    if (mb.repeatCount > 0) M.repeatEnd = Math.max(2, mb.repeatCount);
+    if (mb.alternateEndings) {
+      if (mb.alternateEndings !== prevMask) endingId++;
+      const passes: number[] = [];
+      for (let b = 0; b < 16; b++) if (mb.alternateEndings & (1 << b)) passes.push(b + 1);
+      M.ending = { id: endingId, passes };
+    }
+    prevMask = mb.alternateEndings;
+    if (mb.directions && mb.directions.size) jumps = true;
+    return M;
+  });
+  if (jumps) warnings.push('This file has jumps (D.C., D.S. or a coda). They are not followed yet: the bars play in the order written.');
+
+  score.tracks.forEach((t, ti) => {
+    const pi = partOf[ti];
+    if (parts[pi].ignored) return;
+    const guitar = parts[pi].guitar;
+    t.staves.forEach((st, si) => {
+      const strings = st.tuning.length;
+      st.bars.forEach((bar, mi) => {
+        const M = measures[mi];
+        if (!M) return;
+        bar.voices.forEach((voice, vi) => {
+          for (const beat of voice.beats) {
+            if (beat.isRest || beat.isEmpty || !beat.notes.length) continue;
+            const grace = beat.graceType !== 0;
+            const pos = beat.playbackStart / TICKS;
+            const dur = grace ? 0 : Math.max(0.01, beat.playbackDuration / TICKS);
+            beat.notes.forEach((n, k) => {
+              if (n.isDead || !(n.realValue > 0)) return;
+              const note: IRNote = {
+                part: pi,
+                staff: si + 1,
+                voice: `${si + 1}:${vi}`,
+                pos,
+                dur,
+                midi: n.realValue,
+                seq: seq++,
+                ...(k > 0 ? { chord: true } : {}),
+                ...(n.isTieOrigin ? { tieStart: true } : {}),
+                ...(n.isTieDestination ? { tieStop: true } : {}),
+                ...(grace ? { grace: 'acciaccatura' as const } : {}),
+                ...(DYN_VEL[n.dynamics] !== undefined ? { vel: DYN_VEL[n.dynamics] } : {}),
+              };
+              // the app counts strings from the highest
+              if (guitar && st === tabStaffOf[ti] && strings >= 4 && n.string >= 1 && n.string <= strings && n.fret >= 0) note.tab = { string: strings - n.string + 1, fret: n.fret };
+              M.notes.push(note);
+            });
+          }
+        });
+      });
+    });
+  });
+  return { title: score.title || undefined, composer: score.artist || undefined, parts, measures, warnings };
+}

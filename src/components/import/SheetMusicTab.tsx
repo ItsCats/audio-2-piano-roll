@@ -357,8 +357,8 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
       {mode === 'pick' && (
         <>
           <Dropzone onFiles={onFiles} multiple accept="">
-            <p className="text-[15px] font-medium text-ink-50">Drop a MIDI or sheet-music file, a PDF or photos</p>
-            <p className="text-[12.5px] text-ink-300">MIDI · MusicXML · MuseScore · PDF · JPEG / PNG photos</p>
+            <p className="text-[15px] font-medium text-ink-50">Drop a MIDI, sheet-music or guitar tab file, a PDF or photos</p>
+            <p className="text-[12.5px] text-ink-300">MIDI · MusicXML · MuseScore · Guitar Pro (.gp, .gpx, .gp5) · PDF · JPEG / PNG photos</p>
           </Dropzone>
           {touch && (
             <Button size="lg" icon={<Camera size={18} />} disabled={busy || !canRead} onClick={() => takePhoto()} className="w-full sm:w-auto sm:self-start">

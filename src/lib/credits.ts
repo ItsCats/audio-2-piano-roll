@@ -295,6 +295,7 @@ export const CREDITS: CreditGroup[] = [
       { name: 'TensorFlow.js', use: 'Runs the Basic Pitch model (WebGL / WebAssembly).', author: 'Google and contributors', license: 'Apache-2.0', licenseUrl: LIC.apache, url: 'https://www.tensorflow.org/js' },
       { name: 'ONNX Runtime Web', use: 'Runs the SCNet separation model, the high-accuracy piano model and both sheet-music readers (WebAssembly).', author: 'Microsoft and contributors', license: 'MIT', licenseUrl: LIC.mit, url: 'https://onnxruntime.ai' },
       { name: 'Mediabunny', use: 'Video export (MP4 / WebM) and decoding unusual file types.', author: 'Vanilagy', license: 'MPL-2.0', licenseUrl: LIC.mpl, url: 'https://mediabunny.dev' },
+      { name: 'alphaTab', use: 'Opens Guitar Pro tab files (.gp, .gpx, .gp5, .gp4, .gp3) when you import one.', author: 'Daniel Kuschny and contributors', license: 'MPL-2.0', licenseUrl: LIC.mpl, url: 'https://alphatab.net' },
       {
         name: 'Mediabunny AAC encoder (includes FFmpeg)',
         use: 'AAC audio for MP4 videos in browsers that can’t encode it themselves.',

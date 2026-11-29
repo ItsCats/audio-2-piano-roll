@@ -173,6 +173,22 @@ function ExportMenu({ onVideo, onSheetPdf, tabNote = false }: { onVideo: () => v
       toast.error('Couldn’t save the MusicXML', (e as Error).message);
     }
   };
+  // the guitar part as MusicXML tab (lib/guitar/tabMusicXml.ts, loaded on use)
+  const guitarPart = activePart(song.guitar);
+  const exportTab = async () => {
+    setOpen(false);
+    if (!guitarPart) return;
+    try {
+      const { guitarTabMusicXml } = await import('../lib/guitar/tabMusicXml');
+      const { songSheetTempo } = await import('../lib/sheet');
+      const xml = guitarTabMusicXml({ ...song, tempo: songSheetTempo(song) }, guitarPart, { title: song.title, artist: song.artist });
+      downloadBlob(new Blob([xml], { type: 'application/vnd.recordare.musicxml+xml' }), `${safeFileName(song.title)} (guitar tab).musicxml`);
+      showExportNoticeOnce();
+      toast.success('Guitar tab saved', 'Opens in MuseScore, Guitar Pro and other tab programs, with every note on its string and fret.');
+    } catch (e) {
+      toast.error('Couldn’t save the guitar tab', (e as Error).message);
+    }
+  };
   const exportWav = async () => {
     setOpen(false);
     const abort = new AbortController();
@@ -194,7 +210,7 @@ function ExportMenu({ onVideo, onSheetPdf, tabNote = false }: { onVideo: () => v
   };
   return (
     <div className="relative" ref={ref}>
-      <Button size="sm" variant="subtle" icon={<Download size={15} />} onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open}>
+      <Button size="sm" variant="subtle" icon={<Download size={15} />} onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label="Export">
         <span className="hidden sm:inline">Export</span> <ChevronDown size={14} />
       </Button>
       {open && (
@@ -202,8 +218,8 @@ function ExportMenu({ onVideo, onSheetPdf, tabNote = false }: { onVideo: () => v
           {tabNote && (
             <p className="px-2.5 pt-1 pb-1.5 text-[11.5px] text-ink-400" data-testid="export-tab-note">
               {tabNote === 'heard'
-                ? 'These are made from the song’s note list, not the tab. Fixed notes in the tab? Use “Update exports from the tab” in the Guitar tab first.'
-                : 'These use the piano notes, not the tab.'}
+                ? '“Guitar tab” is your tab. The others are made from the song’s note list: fixed notes in the tab? Use “Update exports from the tab” in the Guitar tab first.'
+                : '“Guitar tab” is your tab. The others use the piano notes.'}
             </p>
           )}
           {[
@@ -212,6 +228,7 @@ function ExportMenu({ onVideo, onSheetPdf, tabNote = false }: { onVideo: () => v
             { icon: FileText, label: `Sheet music PDF (${difficulty})…`, onClick: () => { setOpen(false); onSheetPdf(); } },
             { icon: FileMusic, label: `MusicXML (${difficulty})`, onClick: () => void exportMusicXml() },
             { icon: FileAudio, label: `Audio WAV (${difficulty})`, onClick: () => void exportWav() },
+            ...(guitarPart ? [{ icon: Guitar, label: 'Guitar tab (MusicXML)', onClick: () => void exportTab() }] : []),
             { icon: FileJson, label: 'Project file (.json)', onClick: () => { setOpen(false); exportProject(song); } },
           ].map((item) => (
             <button key={item.label} role="menuitem" onClick={item.onClick} className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-ink-100 hover:bg-ink-700">
@@ -671,7 +688,7 @@ export default function StudioPage() {
             <span className="hidden lg:inline">Export Video</span>
           </Button>
           )}
-          <ExportMenu onVideo={() => setExportOpen(true)} onSheetPdf={() => setPdfOpen(true)} tabNote={guitarOn ? (activePart(song.guitar)?.source.kind === 'transcribed' ? 'heard' : 'from-piano') : false} />
+          <ExportMenu onVideo={() => setExportOpen(true)} onSheetPdf={() => setPdfOpen(true)} tabNote={guitarOn ? (activePart(song.guitar)?.source.kind === 'from-piano' ? 'from-piano' : 'heard') : false} />
           <IconButton className="max-md:hidden" label={panelOpen ? 'Hide panel' : 'Show panel'} onClick={() => setPanelOpen((o) => !o)}>
             {panelOpen ? <PanelRightClose size={18} /> : <PanelRightOpen size={18} />}
           </IconButton>
