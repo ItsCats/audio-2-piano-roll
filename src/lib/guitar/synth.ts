@@ -302,10 +302,14 @@ export class GuitarSynth implements PlayerVoice {
     this.out.gain.value = Math.max(0, v);
   }
 
-  /** Which string each note id is on (a new note on a string stops the one ringing there). */
-  setStrings(notes: readonly { id: number; string: number; midi: number }[]): void {
+  /**
+   * Which string each note id is on (a new note on a string stops the one ringing there). `warm`:
+   * render the notes' fallback sounds ahead of time (a song); off for free play, where only the notes
+   * actually played are rendered, when played.
+   */
+  setStrings(notes: readonly { id: number; string: number; midi: number }[], warm = true): void {
     this.stringOf = new Map(notes.map((n) => [n.id, n.string]));
-    this.parts = notes;
+    this.parts = warm ? notes : [];
     this.warm();
   }
 

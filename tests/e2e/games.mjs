@@ -1,5 +1,5 @@
 /**
- * The import mini-games ("Play a game while you wait": Note Hopper, Key Snake) in Playwright Chromium
+ * The import mini-games ("Play a game while you wait": Note Hopper, Key Snake, and the Mini piano and Guitar to just play) in Playwright Chromium
  * on a production build served with the exact netlify.toml headers (tests/e2e/isolation.server.py:
  * CSP, COOP/COEP).
  *
@@ -308,6 +308,34 @@ async function scenario(dev) {
   check(`${dev}: Key Snake runs`, playingSnake);
   await waitFor(async () => (await page.getByText('Game over').count()) > 0, 20000);
   check(`${dev}: Key Snake ends at the edge`, (await page.getByText('Game over').count()) > 0);
+  // the free-play instruments: the mini piano (the light upright recordings, never the grand set) and the guitar
+  await page.getByRole('button', { name: 'All games' }).click();
+  await page.getByRole('button', { name: /Mini piano/ }).click();
+  await page.locator('[data-midi]').first().waitFor();
+  const pianoKey = await page.locator('[data-midi]').nth(2).boundingBox();
+  if (dev === 'desktop') {
+    await page.mouse.click(pianoKey.x + pianoKey.width / 2, pianoKey.y + pianoKey.height * 0.85);
+    await page.keyboard.down('KeyA');
+    await page.waitForTimeout(120);
+    const lit = await page.locator('[data-midi].bg-accent-300').count();
+    await page.keyboard.up('KeyA');
+    check(`${dev}: Mini piano plays from the computer keyboard (the key lights up)`, lit >= 1, { lit });
+  } else await page.touchscreen.tap(pianoKey.x + pianoKey.width / 2, pianoKey.y + pianoKey.height * 0.85);
+  const pianoFiles = await waitFor(async () => (await page.evaluate(() => performance.getEntriesByType('resource').filter((r) => r.name.includes('/samples/upright/')).length)) >= 20, 15000);
+  const grandFiles = await page.evaluate(() => performance.getEntriesByType('resource').filter((r) => r.name.includes('/samples/grand/')).length);
+  check(`${dev}: Mini piano loads the light upright recordings only`, !!pianoFiles && grandFiles === 0, { grandFiles });
+  await shot(page, `mini-piano-${dev}`);
+  await page.getByRole('button', { name: 'All games' }).click();
+  await page.getByRole('button', { name: /^Guitar/ }).click();
+  await page.getByRole('button', { name: 'Strum G', exact: true }).click();
+  const gtrFiles = await waitFor(async () => (await page.evaluate(() => performance.getEntriesByType('resource').filter((r) => r.name.includes('/samples/guitar/clean/')).length)) >= 48, 15000);
+  await page.getByRole('radio', { name: 'Distorted' }).click();
+  await page.getByRole('button', { name: 'Strum E', exact: true }).click();
+  const noScroll = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+  check(`${dev}: Guitar strums (its recordings load), no sideways scroll`, !!gtrFiles && noScroll);
+  await shot(page, `mini-guitar-${dev}`);
+  await page.getByRole('button', { name: 'All games' }).click();
+  await page.getByRole('button', { name: /Key Snake/ }).click();
   // keep playing until the import is done
   const ready = await waitFor(async () => (await page.getByRole('alert').filter({ hasText: 'Your song is ready' }).count()) > 0, 10 * 60_000, 500);
   const doneAt = (Date.now() - t0) / 1000;
