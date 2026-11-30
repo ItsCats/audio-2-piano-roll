@@ -1,0 +1,23 @@
+Day 13 (day13.py, gen13.py, gen/notegen13.py, diag13.py, rep13.py, finetune13.py): credits and licenses
+
+1. The "repeated" clips (data/gen13) and the synthetic check set (data/repeat_check)
+   Made exactly like day 11's drone_lead clips (NOTICE-day11.txt, NOTICE-gen10.txt), from what day 7 already put on
+   this computer. No new download.
+   - EGFxSet (Pedroza, Meza, Roman 2022), https://doi.org/10.5281/zenodo.7044411, CC BY 4.0: clean Stratocaster notes.
+   - EG-IPT (Fiorini, Brochec, Borg, Pasini 2025), https://doi.org/10.5281/zenodo.15205644, CC BY 4.0: Gibson SG DI notes.
+   The notes are cut, re-pitched, faded and mixed into new phrases (changes were made). The phrases come from our own
+   rules (gen/notegen13.py); nothing is copied from songs or tabs. Amp sound: Neural Amp Modeler captures and cabinet
+   impulse responses (GPL-3.0 / GPL-2.0-or-later, NOTICE-captures.txt): TRAIN captures for the training clips, VAL
+   captures for the check set. The echo, the drums and the bass are made by our own code.
+
+2. Checks only (nothing is trained on them, and none of it is in any model file or zip)
+   - Guitar-TECHS player 3 (CC BY 4.0, NOTICE-guitar-techs.txt): choosing and checking, never training.
+   - The Oslo guitar recordings (Erdem, Lan, Jensenius; CC BY 4.0; NOTICE-day12.txt): the report-only weak-label check.
+     While building the kit, one more look at a take of player p01 (not a check player) with the published Guitab
+     weights showed how weak the models' note-start output is on re-picked notes (DAY13.md).
+   - The Five Guitar data set is not used.
+
+Everything else day 13 uses is covered by the notices of days 1-12 (NOTICE-weights.txt, NOTICE-captures.txt,
+NOTICE-guitar-techs.txt, gen/NOTICE-gen.txt, NOTICE-gen10.txt, NOTICE-day11.txt, NOTICE-day12.txt). Models made on
+day 13 are modified Guitab weights: CC BY-NC-SA 4.0 (SynthTab, CC BY-NC 4.0, is in the training data). The day-13
+scripts: MIT.

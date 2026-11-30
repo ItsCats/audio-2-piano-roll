@@ -5,13 +5,14 @@
  * tests/unit/__golden__/guitar-parity-<model id>.json. Not part of
  * `npm test`; run again after a model change:
  *
- *   GUITAR_PY=/path/to/python GUITAB_DIR=/path/to/guitab-repo [GUITAR_LIBS=dir1:dir2] [GUITAR_MODEL=guitar-high]
+ *   GUITAR_PY=/path/to/python GUITAB_DIR=/path/to/guitab-repo [GUITAR_LIBS=dir1:dir2] [GUITAR_MODEL=guitar-high] [GUITAR_PAB=dir]
  *   npx vitest run --config tests/guitar/vitest.ref.config.ts
  *
  * GUITAR_PY needs numpy, torch, librosa 0.11.0 and soundfile (Guitab's pinned requirements; librosa 1.0
  * computes a different CQT, which the models were not trained on); librosa 0.11.0 and onnxruntime may
  * come from GUITAR_LIBS (put first on sys.path). GUITAR_MODEL: one model id from src/lib/guitar/transcribe/manifest.json (default: the
- * models of both import options).
+ * models of both import options). GUITAR_PAB: the folder with the training kit's pab12.py, needed for a model
+ * with a pitch rescue (its manifest entry has `rescue`): the reference then holds the rescued notes too.
  */
 import { it } from 'vitest';
 import { spawnSync } from 'node:child_process';
@@ -34,9 +35,9 @@ it('writes the Python reference', { timeout: 30 * 60 * 1000 }, () => {
     if (!m) throw new Error(`No model ${id} in the manifest.`);
     const onnx = join(dir, `${id}.onnx`);
     writeFileSync(onnx, Buffer.concat(m.parts.map((p) => readFileSync(join('public', p)))));
-    writeFileSync(join(dir, `${id}.json`), JSON.stringify({ ...m.decoding, tab_classes: m.tabClasses }));
+    writeFileSync(join(dir, `${id}.json`), JSON.stringify({ ...m.decoding, tab_classes: m.tabClasses, ...(m.rescue ? { rescue: m.rescue } : {}) }));
     const out = join(dir, `${id}.ref.json`);
-    const r = spawnSync(py, ['-I', 'tests/guitar/parity_ref.py', '--guitab', guitab, '--libs', process.env.GUITAR_LIBS ?? '', '--model', onnx, '--wav', wav, '--out', out], {
+    const r = spawnSync(py, ['-I', 'tests/guitar/parity_ref.py', '--guitab', guitab, '--libs', process.env.GUITAR_LIBS ?? '', '--model', onnx, '--wav', wav, '--out', out, '--pab', process.env.GUITAR_PAB ?? ''], {
       encoding: 'utf8',
     });
     process.stdout.write(r.stdout);

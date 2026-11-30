@@ -1,8 +1,8 @@
 {
   "guitar-high": {
     "file": "guitar-high.onnx",
-    "bytes": 23062721,
-    "sha256": "060232b29bbf2aa9dbf87debcad26012c2bf3f893039e18088e2c088d7508b4b",
+    "bytes": 23392598,
+    "sha256": "1a79160a398054a3cb1379db1fdd34f4b20477c62892290b0822d8232a558c8d",
     "parts": [
       "models/guitar/guitar-high.part1.bin",
       "models/guitar/guitar-high.part2.bin",
@@ -12,10 +12,22 @@
     "tabClasses": 25,
     "window": 432,
     "decoding": {
-      "onset": 0.6,
-      "frame": 0.4,
-      "legato": 12,
+      "onset": 0.55,
+      "frame": 0.6,
+      "legato": 8,
       "reattack": 0.75
+    },
+    "rescue": {
+      "thr": 0.9,
+      "min_pitch": 55,
+      "block": "sounding",
+      "place": "free_first",
+      "near_frames": 3,
+      "fret_frames": 4,
+      "frame_thr": 0.5,
+      "min_frames": 3,
+      "max_frames": 430,
+      "pitch_lo": 40
     }
   },
   "guitar-normal": {

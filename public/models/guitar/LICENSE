@@ -58,6 +58,9 @@ Training data (not included in these files)
 - EG-IPT (Fiorini, Brochec, Borg, Pasini; 2025), CC BY 4.0, https://doi.org/10.5281/zenodo.15205644:
   single notes from both were cut, re-pitched, bent and mixed into generated training clips
   (NOTICE-gen.txt, NOTICE-gen10.txt; the High accuracy model's "drone lead" clips: NOTICE-day11.txt)
+- The Oslo guitar recordings (Erdem, Lan, Jensenius; RITMO, University of Oslo), CC BY 4.0,
+  https://zenodo.org/records/24484125: used only as a report-only check, never for training (NOTICE-day12.txt).
+  NOTICE-day13.txt covers the last training day's scripts and checks.
 
 Amp captures from the Neural Amp Modeler community (GPL v3) and guitarix cabinet impulse responses
 (GPL-2.0-or-later) were used only to process training audio; no part of them is in these files
