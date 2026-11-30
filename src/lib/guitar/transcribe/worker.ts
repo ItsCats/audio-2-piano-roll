@@ -154,7 +154,7 @@ async function run(req: GuitarRunRequest): Promise<void> {
     notes: r.notes,
     frames: r.probs.frames,
     ms: performance.now() - t0,
-    stats: { fromCache, reusedSession: reused, loadMs, createMs, featureMs: r.featureMs, inferMs: r.inferMs, decodeMs: r.decodeMs, windows: r.windows, threads, classes },
+    stats: { fromCache, reusedSession: reused, loadMs, createMs, featureMs: r.featureMs, inferMs: r.inferMs, decodeMs: r.decodeMs, windows: r.windows, threads, classes, tuningCents: r.tuning ? Math.round(r.tuning.cents * 10) / 10 : null, tuningFix: Math.round(r.tuningCorrection * 10) / 10 },
   });
 }
 

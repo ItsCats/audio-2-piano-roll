@@ -5,7 +5,11 @@ exported .onnx tab model through onnxruntime, and writes the notes plus samples 
 the model's probabilities as JSON, for tests/unit/guitarParity.test.ts.
 
     python -I tests/guitar/parity_ref.py --guitab GUITAB_REPO --libs EXTRA_SITE_DIRS \
-        --model model.onnx [--json model.json] --wav clip.wav --out ref.json [--pab DIR]
+        --model model.onnx [--json model.json] --wav clip.wav --out ref.json [--pab DIR] [--loudness global|agc]
+
+--loudness agc: the feature's slow automatic gain (the app's default, src/lib/guitar/transcribe/cqt.ts
+Loudness; training day 14's "agc": cap 40 dB, a sliding maximum over +-216 frames, then a mean over
++-108 frames) instead of compute_cqt's one reference for the whole recording.
 
 A model with a pitch-axis branch (outputs pitch_onset / pitch_frame) whose .json has a "rescue" block also gets
 the pitch rescue: --pab names the folder with the training kit's pab12.py (day 12, MIT), whose predict12 stitches
@@ -55,6 +59,27 @@ class OnnxModel:
         return res
 
 
+def agc_feature(y, cap_db=40.0, half=216, smooth=108):
+    """compute_cqt with the slow automatic gain (training day 14, lib14.feat_agc): [T, 288] float16."""
+    import librosa
+    import numpy as np
+    from scipy.ndimage import maximum_filter1d
+
+    from guitab.audio import BINS_PER_OCTAVE, FMIN_NOTE, HOP, N_BINS, SR
+
+    c = np.abs(librosa.cqt(np.asarray(y, np.float32), sr=SR, hop_length=HOP, fmin=librosa.note_to_hz(FMIN_NOTE), n_bins=N_BINS,
+                           bins_per_octave=BINS_PER_OCTAVE)).astype(np.float32)
+    cT = c.T
+    m = cT.max(1).astype(np.float64)
+    g = maximum_filter1d(m, size=2 * half + 1, mode="nearest")
+    cs = np.concatenate([[0.0], np.cumsum(g)])
+    t = np.arange(len(g))
+    lo, hi = np.maximum(t - smooth, 0), np.minimum(t + smooth + 1, len(g))
+    ref = np.maximum((cs[hi] - cs[lo]) / (hi - lo), float(cT.max()) * 10 ** (-cap_db / 20.0)) + 1e-9
+    db = 20.0 * np.log10(np.maximum(1e-5, cT)) - 20.0 * np.log10(np.maximum(1e-5, ref[:, None]))
+    return np.clip((db + 80.0) / 80.0, 0.0, 1.0).astype(np.float16)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--guitab", required=True)
@@ -64,6 +89,7 @@ def main():
     ap.add_argument("--wav", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--pab", default="")
+    ap.add_argument("--loudness", default="global", choices=["global", "agc"])
     a = ap.parse_args()
     sys.path[:0] = [p for p in a.libs.split(":") if p] + [a.guitab]
     import librosa
@@ -79,7 +105,7 @@ def main():
     params = {**DEFAULT_PARAMS, **{k: v for k, v in meta.items() if k in DEFAULT_PARAMS}}
 
     y = load_audio(a.wav)
-    feat = compute_cqt(y)
+    feat = compute_cqt(y) if a.loudness == "global" else agc_feature(y)
     model = OnnxModel(a.model, classes)
     tab, onset = predict(model, feat, "cpu")
     notes = extract_notes(tab, onset, params)
@@ -101,6 +127,7 @@ def main():
     ti = rng.integers(0, T * 6 * classes, 2000)
     out = {
         "onnxruntime": ort.__version__,
+        "loudness": a.loudness,
         "librosa": librosa.__version__,
         "params": params,
         "frames": int(T),

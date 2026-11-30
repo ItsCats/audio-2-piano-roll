@@ -55,6 +55,9 @@ export interface GuitarRunStats {
   threads: number;
   /** classes per string the model returned */
   classes: number;
+  /** the recording's measured tuning (cents from A = 440; null: not measured) and the correction applied (0: none) */
+  tuningCents?: number | null;
+  tuningFix?: number;
 }
 
 export interface GuitarResultMessage {

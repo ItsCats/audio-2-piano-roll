@@ -155,8 +155,29 @@ export function toHalf(x: number): number {
 }
 
 /**
+ * How loud is "full scale" for the feature. 'global': guitab.audio.compute_cqt's own scale, one
+ * reference for the whole recording (the loudest bin), as the models were trained. 'agc': a slow
+ * automatic gain (day 14 of the training, "X1"): the reference follows the music's level over a few
+ * seconds, so a quiet part after a loud one is not heard 20 dB too quiet; never turned up more than
+ * 40 dB over the whole-recording scale. Measured on the check sets for both models: a part turned down
+ * 20 dB got back +0.03 notes F1 / +0.03 string+fret; normal clips unchanged.
+ */
+export type Loudness = 'global' | 'agc';
+
+/** the slow automatic gain's settings (training day 14, config_day14.json: cap_db, agc_half_frames, agc_smooth_frames) */
+export const AGC = { capDb: 40, half: 216, smooth: 108 } as const;
+
+export interface CqtMagnitudes {
+  /** |CQT|, T × 288 frame-major (before the dB step) */
+  data: Float32Array;
+  frames: number;
+  /** the largest magnitude */
+  max: number;
+}
+
+/**
  * guitab.audio.compute_cqt for mono 22.05 kHz audio: { data: T × 288 frame-major, frames: T }.
- * `progress` gets 0..1 per octave; `aborted` is checked between octaves.
+ * `progress` gets 0..1 per octave; `aborted` is checked between octaves. `loudness`: see Loudness.
  *
  * Memory: each octave is written straight into the one Float32 result (T × 288, 4.6 MB per minute of
  * audio) and the dB scaling is done in place; besides the caller's audio, only the current octave's
@@ -169,7 +190,18 @@ export function cqtFeature(
   progress: (f: number) => void = () => {},
   aborted: () => boolean = () => false,
   dsp: CqtConstants = CQT,
+  loudness: Loudness = 'global',
 ): { data: Float32Array; frames: number } {
+  return cqtScale(cqtMagnitudes(y, progress, aborted, dsp), loudness, dsp.n_bins);
+}
+
+/** The CQT magnitudes (compute_cqt before its dB step). */
+export function cqtMagnitudes(
+  y: Float32Array,
+  progress: (f: number) => void = () => {},
+  aborted: () => boolean = () => false,
+  dsp: CqtConstants = CQT,
+): CqtMagnitudes {
   const { n_fft: nfft, rows, cols, re: bre, im: bim, lengths } = dsp.cqt;
   const bpo = dsp.bins_per_octave;
   const nBins = dsp.n_bins;
@@ -228,9 +260,64 @@ export function cqtFeature(
     }
   }
   sig = new Float64Array(0);
-  // librosa.amplitude_to_db(c, ref=max + 1e-9, top_db=80), then (db + 80) / 80, float16-rounded (in place)
+  return { data: c, frames: T, max };
+}
+
+/** The per-frame reference of the slow automatic gain (Loudness 'agc'), as training day 14 measured it. */
+export function agcReference(m: CqtMagnitudes, nBins: number = CQT.n_bins): Float64Array {
+  const T = m.frames;
+  const c = m.data;
+  const peak = new Float64Array(T);
+  for (let t = 0; t < T; t++) {
+    let v = 0;
+    for (let f = 0, o = t * nBins; f < nBins; f++) if (c[o + f] > v) v = c[o + f];
+    peak[t] = v;
+  }
+  // g[t]: the loudest frame within ±half frames (a sliding maximum, O(T))
+  const g = new Float64Array(T);
+  const dq = new Int32Array(T);
+  let head = 0;
+  let tail = 0;
+  for (let t = 0, j = 0; t < T; t++) {
+    const hi = Math.min(T - 1, t + AGC.half);
+    for (; j <= hi; j++) {
+      while (tail > head && peak[dq[tail - 1]] <= peak[j]) tail--;
+      dq[tail++] = j;
+    }
+    while (dq[head] < t - AGC.half) head++;
+    g[t] = peak[dq[head]];
+  }
+  // r[t]: the mean of g over ±smooth frames (the frames that exist)
+  const cs = new Float64Array(T + 1);
+  for (let t = 0; t < T; t++) cs[t + 1] = cs[t] + g[t];
+  const floor = m.max * Math.pow(10, -AGC.capDb / 20);
+  const ref = new Float64Array(T);
+  for (let t = 0; t < T; t++) {
+    const lo = Math.max(0, t - AGC.smooth);
+    const hi = Math.min(T, t + AGC.smooth + 1);
+    ref[t] = Math.max((cs[hi] - cs[lo]) / (hi - lo), floor) + 1e-9;
+  }
+  return ref;
+}
+
+/** The magnitudes in dB, scaled to [0, 1] and rounded to float16 like the Python feature (in place). */
+export function cqtScale(m: CqtMagnitudes, loudness: Loudness = 'global', nBins: number = CQT.n_bins): { data: Float32Array; frames: number } {
+  const c = m.data;
   const amin = 1e-5;
-  const ref = 20 * Math.log10(Math.max(amin, max + 1e-9));
+  if (loudness === 'agc') {
+    // v = clip((20 log10(max(amin, c)) - 20 log10(max(amin, ref[t])) + 80) / 80, 0, 1)
+    const ref = agcReference(m, nBins);
+    for (let t = 0; t < m.frames; t++) {
+      const r = 20 * Math.log10(Math.max(amin, ref[t]));
+      for (let f = 0, o = t * nBins; f < nBins; f++) {
+        const v = (20 * Math.log10(Math.max(amin, c[o + f])) - r + 80) / 80;
+        c[o + f] = toHalf(v < 0 ? 0 : v > 1 ? 1 : v);
+      }
+    }
+    return { data: c, frames: m.frames };
+  }
+  // librosa.amplitude_to_db(c, ref=max + 1e-9, top_db=80), then (db + 80) / 80, float16-rounded
+  const ref = 20 * Math.log10(Math.max(amin, m.max + 1e-9));
   let top = -Infinity;
   for (let i = 0; i < c.length; i++) {
     const db = 20 * Math.log10(Math.max(amin, c[i])) - ref;
@@ -239,5 +326,5 @@ export function cqtFeature(
   }
   const floor = top - 80;
   for (let i = 0; i < c.length; i++) c[i] = toHalf((Math.max(c[i], floor) + 80) / 80);
-  return { data: c, frames: T };
+  return { data: c, frames: m.frames };
 }
