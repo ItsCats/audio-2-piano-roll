@@ -1,0 +1,16 @@
+Day 12 uses one data set that day 11 downloaded, as a CHECK only (nothing is trained on it, and none of it is in any
+model file or zip):
+
+- Multimodal Electric Guitar Performance Data
+  Cagri Erdem, Qichao Lan, Alexander Refsum Jensenius (University of Oslo, RITMO), 2026
+  https://zenodo.org/records/24484125   DOI 10.5281/zenodo.24484125   License: CC BY 4.0
+  Paper to cite with it: Erdem, Lan, Jensenius (2020), "Exploring relationships between effort, motion, and sound
+  in new musical instruments", Human Technology 16(3), 310-347.
+  Used: the denoised line audio of the task takes (part1/audio_clean_v1/*.flac) of players p25..p32 and the take
+  list part1/manifest.csv (beat times), for the report-only "Oslo weak-label check" (oslo12.py). Changes: resampled
+  to 22.05 kHz and turned into the model's constant-Q input (cached in runs/day12/oslo_cache on your computer).
+  While building the kit, eleven takes of players p01 and p05 were looked at to set up the check's note finder.
+
+Everything else day 12 uses is covered by the notices of days 1-11 (NOTICE-weights.txt, NOTICE-captures.txt,
+NOTICE-guitar-techs.txt, gen/NOTICE-gen.txt, NOTICE-gen10.txt, NOTICE-day11.txt). The Five Guitar data set is not
+used. Models made on day 12 are modified Guitab weights: CC BY-NC-SA 4.0. The day-12 scripts: MIT.

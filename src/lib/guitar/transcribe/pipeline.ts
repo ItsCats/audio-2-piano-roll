@@ -4,10 +4,14 @@
  * (tests/unit/guitarParity.test.ts) runs the same function in Node. No DOM, no onnxruntime here.
  */
 import { CQT_BINS, cqtFeature } from './cqt';
-import { extractNotes, predict, OPEN_PITCH, WINDOW, type DecodeParams, type RawGuitarNote, type TabProbs } from './decode';
+import { extractNotes, predict, OPEN_PITCH, WINDOW, type DecodeParams, type RawGuitarNote, type TabProbs, type WindowOut } from './decode';
+import { rescueNotes, type RescueSettings } from './rescue';
 
-/** One model call: x is [1, window, 288]; returns the tab [1, window, 6, C] and onset [1, window, 6] probabilities. */
-export type RunWindow = (x: Float32Array, window: number) => Promise<{ tab: Float32Array; onset: Float32Array; classes: number }>;
+/**
+ * One model call: x is [1, window, 288]; returns the tab [1, window, 6, C] and onset [1, window, 6]
+ * probabilities (and, from a model with a pitch-axis branch, pitch_onset / pitch_frame [1, window, 48]).
+ */
+export type RunWindow = (x: Float32Array, window: number) => Promise<WindowOut>;
 
 export interface PipelineProgress {
   stage: 'features' | 'analyzing' | 'notes';
@@ -29,7 +33,14 @@ export async function runGuitarPipeline(
   audio: Float32Array,
   run: RunWindow,
   params: DecodeParams,
-  opts: { window?: number; progress?: (p: PipelineProgress) => void; aborted?: () => boolean; openPitch?: Record<number, number> } = {},
+  opts: {
+    window?: number;
+    progress?: (p: PipelineProgress) => void;
+    aborted?: () => boolean;
+    openPitch?: Record<number, number>;
+    /** the model's pitch-rescue settings (rescue.ts); used only when the model gives pitch outputs */
+    rescue?: RescueSettings | null;
+  } = {},
 ): Promise<PipelineResult> {
   const win = opts.window ?? WINDOW;
   const progress = opts.progress ?? (() => {});
@@ -55,7 +66,11 @@ export async function runGuitarPipeline(
   );
   const t2 = performance.now();
   progress({ stage: 'notes', progress: 0 });
-  const notes = extractNotes(probs, params, opts.openPitch ?? OPEN_PITCH);
+  let notes = extractNotes(probs, params, opts.openPitch ?? OPEN_PITCH);
+  if (opts.rescue && probs.pitchOnset && probs.pitchBins) {
+    const added = rescueNotes(notes, { tab: probs.tab, pitchOnset: probs.pitchOnset, pitchFrame: probs.pitchFrame ?? null, frames: probs.frames, classes: probs.classes, bins: probs.pitchBins }, opts.rescue);
+    if (added.length) notes = [...notes, ...added].sort((a, b) => a.onset - b.onset || a.string - b.string);
+  }
   const t3 = performance.now();
   return { notes, probs, featureMs: t1 - t0, inferMs: t2 - t1, decodeMs: t3 - t2, windows };
 }

@@ -133,11 +133,14 @@ async function run(req: GuitarRunRequest): Promise<void> {
         throw new Error(`The guitar model file doesn't match its settings (window ${tab.dims[1]}, ${tab.dims[3]} classes; expected ${win}, ${req.tabClasses}).`);
       }
       classes = tab.dims[3];
-      const out = { tab: tab.data as Float32Array, onset: onset.data as Float32Array, classes };
-      return out;
+      // a model with a pitch-axis branch also gives pitch_onset / pitch_frame [1, window, bins]
+      const pon = res.pitch_onset;
+      const pfr = res.pitch_frame;
+      const pitch = pon && pon.dims.length === 3 && pon.dims[1] === win ? { pitchOnset: pon.data as Float32Array, pitchBins: pon.dims[2], ...(pfr && pfr.dims.length === 3 && pfr.dims[2] === pon.dims[2] ? { pitchFrame: pfr.data as Float32Array } : {}) } : {};
+      return { tab: tab.data as Float32Array, onset: onset.data as Float32Array, classes, ...pitch };
     },
     req.params,
-    { progress: (p) => progress(p), window: req.window },
+    { progress: (p) => progress(p), window: req.window, rescue: req.rescue ?? null },
   );
   const threads = sessionThreads;
   if (req.release) {

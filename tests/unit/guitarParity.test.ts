@@ -29,6 +29,7 @@ import { CLIP_NOTES, parityClip } from '../guitar/clip';
 import { cqtFeature, CQT_BINS, CQT_FPS } from '../../src/lib/guitar/transcribe/cqt';
 import { runGuitarPipeline } from '../../src/lib/guitar/transcribe/pipeline';
 import { decodeParams, FPS } from '../../src/lib/guitar/transcribe/decode';
+import { rescueSettings } from '../../src/lib/guitar/transcribe/rescue';
 import { GUITAR_MODELS, GUITAR_MODEL_SLOTS } from '../../src/lib/guitar/transcribe/models';
 import { existsSync } from 'node:fs';
 import type { RawGuitarNote } from '../../src/lib/guitar/transcribe/decode';
@@ -43,6 +44,9 @@ interface Ref {
   feature: [number, number][];
   onset: [number, number][];
   tab: [number, number][];
+  /** a model with a pitch rescue: its settings and the notes it adds (Python, pab12.rescue_notes) */
+  rescue?: Record<string, number | string>;
+  rescued?: RawGuitarNote[];
 }
 
 const modelIds = [...new Set(Object.values(GUITAR_MODEL_SLOTS))];
@@ -113,9 +117,12 @@ describe.each(modelIds)('guitar transcription: TypeScript port vs Python, model 
       audio,
       async (x, win) => {
         const res = await session.run({ x: new ort.Tensor('float32', x, [1, win, CQT_BINS]) });
-        return { tab: res.tab.data as Float32Array, onset: res.onset.data as Float32Array, classes: res.tab.dims[3] };
+        const pon = res.pitch_onset;
+        const pitch = pon ? { pitchOnset: pon.data as Float32Array, pitchFrame: res.pitch_frame?.data as Float32Array | undefined, pitchBins: pon.dims[2] } : {};
+        return { tab: res.tab.data as Float32Array, onset: res.onset.data as Float32Array, classes: res.tab.dims[3], ...pitch };
       },
       decodeParams(model.decoding),
+      { rescue: rescueSettings(model.rescue) },
     );
     await session.release();
     // the model's outputs, stitched
@@ -127,12 +134,25 @@ describe.each(modelIds)('guitar transcription: TypeScript port vs Python, model 
     expect(worstTab).toBeLessThan(0.02);
 
     expect(decodeParams(model.decoding)).toEqual(ref.params);
-    // the notes
-    const { pairs, unmatched, missing } = matchNotes(r.notes, ref.notes);
+    // a model with a pitch rescue: the reference has it too, with the same settings
+    expect(!!model.rescue).toBe(!!ref.rescued);
+    if (model.rescue) expect(ref.rescue).toEqual(model.rescue);
+    const jsRescued = r.notes.filter((n) => n.rescued);
+    if (ref.rescued) {
+      const rm = matchNotes(jsRescued, ref.rescued);
+      console.log(`  pitch rescue: ${jsRescued.length} TS notes added, ${ref.rescued.length} Python, ${rm.pairs.length} matched; unpaired TS ${JSON.stringify(rm.unmatched)}, Python ${JSON.stringify(rm.missing)}`);
+      expect(rm.unmatched.length).toBeLessThanOrEqual(1);
+      expect(rm.missing.length).toBeLessThanOrEqual(1);
+    }
+    // the notes (the normal extraction)
+    const { pairs, unmatched, missing } = matchNotes(
+      r.notes.filter((n) => !n.rescued),
+      ref.notes,
+    );
     const onsetErr = Math.max(0, ...pairs.map(({ a, b }) => Math.abs(a.onset - b.onset) * CQT_FPS));
     const offsetErr = Math.max(0, ...pairs.map(({ a, b }) => Math.abs(a.offset - b.offset) * CQT_FPS));
     console.log(
-      `guitar parity (${id}, ${JSON.stringify(ref.params)}): ${r.notes.length} TS notes, ${ref.notes.length} Python notes, ${pairs.length} matched, ` +
+      `guitar parity (${id}, ${JSON.stringify(ref.params)}): ${r.notes.length - jsRescued.length} TS notes, ${ref.notes.length} Python notes, ${pairs.length} matched, ` +
         `max onset diff ${onsetErr.toFixed(2)} frames, max offset diff ${offsetErr.toFixed(2)} frames, ` +
         `max |onset prob diff| ${worstOnset.toExponential(1)}, max |tab prob diff| ${worstTab.toExponential(1)} ` +
         `(clip: ${CLIP_NOTES.length} notes played)`,
@@ -141,7 +161,7 @@ describe.each(modelIds)('guitar transcription: TypeScript port vs Python, model 
     console.log(`  unpaired: TS ${JSON.stringify(unmatched)}, Python ${JSON.stringify(missing)}; ends more than 1 frame apart: ${offFar}`);
     expect(unmatched.length).toBeLessThanOrEqual(1);
     expect(missing.length).toBeLessThanOrEqual(1);
-    expect(pairs.length).toBeGreaterThanOrEqual(0.95 * Math.max(r.notes.length, ref.notes.length));
+    expect(pairs.length).toBeGreaterThanOrEqual(0.95 * Math.max(r.notes.length - jsRescued.length, ref.notes.length));
     expect(offFar).toBeLessThanOrEqual(0.05 * pairs.length);
     expect(offsetErr).toBeLessThanOrEqual(4);
   });

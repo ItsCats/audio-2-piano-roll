@@ -209,14 +209,17 @@ try {
   ok(play.playing && play.t > 0.5 && play.guitarVoice, 'Guitar view: plays with the guitar voice', play);
   // the panel's sound choice changes the part and the voice, while it plays
   await page.locator('aside [role="tab"]', { hasText: 'Sound' }).click();
+  // (Crunch, picked on the Import page, has loaded the clean recordings by now)
+  for (let i = 0; i < 60 && guitarRecs.filter((u) => u.includes('/clean/')).length % 48 !== 0; i++) await sleep(500);
+  const recsBefore = guitarRecs.length;
   await page.getByLabel('Guitar sound').selectOption('distorted');
   await sleep(500);
   const snd = await page.evaluate(() => ({ part: window.__studio.getState().song.guitar.parts[0].sound, voice: window.__pv.getPlayer().altVoice?.getSound?.(), playing: window.__pv.getPlayer().isPlaying }));
   ok(snd.part === 'distorted' && snd.voice === 'distorted' && snd.playing, 'Guitar panel: the sound choice changes the part and the playback sound', snd);
-  // the electric sounds play real recordings (EGFxSet), loaded for the sound in use only
-  for (let i = 0; i < 60 && guitarRecs.filter((u) => u.includes('/distorted/')).length < 48; i++) await sleep(500);
-  const recs = { distorted: guitarRecs.filter((u) => u.includes('/distorted/')).length, crunch: guitarRecs.filter((u) => u.includes('/crunch/')).length, manifest: guitarRecs.filter((u) => u.endsWith('manifest.json')).length };
-  ok(recs.distorted === 48 && recs.crunch === 48, 'Guitar sound: the recordings of each picked sound load (48 notes each)', recs);
+  // the electric sounds play the clean recordings (EGFxSet; Crunch and Distorted through the amp), loaded once
+  await sleep(1500);
+  const recs = { clean: guitarRecs.filter((u) => u.includes('/clean/')).length, other: guitarRecs.filter((u) => /\/(crunch|distorted)\//.test(u)).length, afterSwitch: guitarRecs.length - recsBefore };
+  ok(recs.clean > 0 && recs.clean % 48 === 0 && recs.other === 0 && recs.afterSwitch === 0, 'Guitar sound: Crunch and Distorted play the clean recordings (48 notes; switching sounds loads nothing new)', recs);
   await page.locator('aside [role="tab"]', { hasText: 'Guitar' }).click();
   // a hand muted earlier (piano practice) never silences the guitar
   const muted = await page.evaluate(() => {

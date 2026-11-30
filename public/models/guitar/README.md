@@ -13,7 +13,7 @@ ONNX Runtime Web (WebAssembly), only when you import a song with the Guitar opti
 | Architecture | [Guitab](https://github.com/DanieleMorotti/guitab) (Daniele Morotti; MIT code): CQT front end, convolution + transformer, a tab head (per string: silent or a fret: 0..19, or 0..23 in models with C = 25) and an onset head |
 | Weights | fine-tuned by the Piano2Vision contributors from Guitab's published weights ([huggingface.co/danmor/guitab](https://huggingface.co/danmor/guitab), CC BY-NC-SA 4.0) |
 | Input | `x` [1, 432, 288] float32: 5 s of Guitab's log-CQT feature (22.05 kHz, hop 256, 36 bins per octave from E1, 0..1) |
-| Outputs | `tab` [1, 432, 6, C] probabilities (C = 21: silent + frets 0..19; later models may have C = 25), `onset` [1, 432, 6] probabilities; string order low E … high e |
+| Outputs | `tab` [1, 432, 6, C] probabilities (C = 21: silent + frets 0..19; later models may have C = 25), `onset` [1, 432, 6] probabilities; string order low E … high e. Models with the pitch-axis branch also give `pitch_onset` and `pitch_frame` [1, 432, 48] (index k = MIDI 40 + k), used only by the pitch rescue (`rescue.ts`) |
 | Note extraction | Guitab's `extract_notes` with its DEFAULT_PARAMS; each model's own settings (e.g. `onset`) are in `src/lib/guitar/transcribe/manifest.json` |
 | Files | `<id>.part1.bin`, `<id>.part2.bin`, …: one ONNX file split into pieces of at most 9.5 MB (Netlify recommends at most 10 MB per file). `cat <id>.part*.bin > <id>.onnx` restores it; the worker joins the pieces, checks the sha256 and keeps the file in the browser's Cache API |
 
@@ -22,7 +22,7 @@ ONNX Runtime Web (WebAssembly), only when you import a song with the Guitar opti
 | Id | Used for | Size | SHA-256 (joined) | Notes |
 |---|---|---|---|---|
 | `guitar-normal` | "Normal" | 5,816,566 bytes (1 piece) | `ae9c83665ca06bd72a15d6b766940fc63477cb81845d5b338e8271015e05d66b` | Guitab "small" size with a 24-fret head (25 classes), taught by the High accuracy model (day 12); note threshold `onset` 0.55; note lengths with Guitab's default `frame` 0.6, `legato` 8, `reattack` 0.75, kept on purpose (tuned ones found fewer notes with the small model on real songs) |
-| `guitar-high` | "High accuracy" | 23,062,721 bytes (3 pieces) | `060232b29bbf2aa9dbf87debcad26012c2bf3f893039e18088e2c088d7508b4b` | Guitab "mid" size with a 24-fret head (25 classes: silent + frets 0..23), trained further with generated "drone lead" clips (high lead notes over ringing open strings); `onset` 0.6, `frame` 0.4, `legato` 12, `reattack` 0.75 |
+| `guitar-high` | "High accuracy" | 23,392,598 bytes (3 pieces) | `1a79160a398054a3cb1379db1fdd34f4b20477c62892290b0822d8232a558c8d` | Guitab "mid" size with a 24-fret head (25 classes: silent + frets 0..23), trained further with generated "drone lead" clips (high lead notes over ringing open strings), then with a pitch-axis branch (a part that listens one semitone at a time) and higher harmonics added (day 12, arm 2); `onset` 0.55, Guitab's default note lengths (`frame` 0.6, `legato` 8, `reattack` 0.75), and the pitch rescue on with the settings measured for it (`rescue` in the manifest) |
 
 Both: 25 classes per string (silent + frets 0..23), int8 weights
 (decoded notes 98% identical to the full-precision version on check clips). The settings were chosen on check sets, never on test songs. `GUITAR_MODEL_SLOTS` in
@@ -30,8 +30,9 @@ Both: 25 classes per string (silent + frets 0..23), int8 weights
 
 The training notices that must stay with the weights are next to them: `NOTICE-gen.txt`, `NOTICE-gen10.txt` and
 `NOTICE-day11.txt` (generated clips made from EGFxSet and EG-IPT notes; the High accuracy model's "drone lead" clips
-are described in `NOTICE-day11.txt`), `NOTICE-guitar-techs.txt` (Guitar-TECHS) and `NOTICE-captures.txt` (the amp
-captures and cabinet impulse responses used to process training audio; none of them is contained in the weights).
+are described in `NOTICE-day11.txt`), `NOTICE-guitar-techs.txt` (Guitar-TECHS), `NOTICE-captures.txt` (the amp
+captures and cabinet impulse responses used to process training audio; none of them is contained in the weights),
+and `NOTICE-day12.txt` / `NOTICE-day13.txt` (the Oslo recordings, used only as a check, and the last training days).
 
 ## Adding or replacing a model
 

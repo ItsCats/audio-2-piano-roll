@@ -95,7 +95,7 @@ export function runGuitarModel(
 ): Promise<GuitarModelResult> {
   if (signal?.aborted) return Promise.reject(abortError());
   const t0 = performance.now();
-  const { id, model, params } = modelFor(slot);
+  const { id, model, params, rescue } = modelFor(slot);
   const threads = Math.max(1, opts.threads ?? wasmThreads(4));
   const release = opts.release ?? isMemoryConstrained(pageDeviceInfo() ?? { ua: '' });
   const base = typeof location === 'undefined' ? 'http://localhost/' : location.href;
@@ -152,6 +152,7 @@ export function runGuitarModel(
       modelSha256: model.sha256,
       modelId: id,
       params,
+      rescue,
       window: model.window,
       tabClasses: model.tabClasses,
       threads,

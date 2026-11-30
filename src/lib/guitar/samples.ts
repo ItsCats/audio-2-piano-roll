@@ -1,9 +1,10 @@
 /**
  * Real electric guitar recordings for the Clean, Crunch and Distorted sounds: single notes from EGFxSet
- * (a Fender Stratocaster, clean and through real pedals; CC BY 4.0), trimmed and stored as small MP3s in
+ * (a Fender Stratocaster, clean; CC BY 4.0), trimmed and stored as small MP3s in
  * public/samples/guitar/ (see its README). Every third fret is recorded on each string; a note plays the
  * recording on its own string with the nearest fret, retuned by at most a semitone and a half, so it keeps
- * that string's sound. Only the sound in use is loaded and kept in memory.
+ * that string's sound. The site plays only the clean set now (Crunch and Distorted through its simulated amp);
+the loader still takes a set name, and only one set is kept in memory.
  */
 import type { GuitarSound } from './types';
 

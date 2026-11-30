@@ -2,15 +2,16 @@
 
     python3 scripts/build-guitar-samples.py EGFXSET_DIR public/samples/guitar
 
-EGFXSET_DIR holds the unzipped sets as published: <Set>/<Pickup>/<string>-<fret>.wav (Clean.zip, BluesDriver.zip,
-RAT.zip; only frets 0, 3 ... 21 of the pickups below are read). Needs numpy and ffmpeg (libmp3lame).
+EGFXSET_DIR holds the unzipped Clean set as published: Clean/<Pickup>/<string>-<fret>.wav (Clean.zip; only frets
+0, 3 ... 21 of the pickup below are read). The site's Crunch and Distorted play these clean notes through its simulated
+amp (src/lib/guitar/synth.ts): the BluesDriver and RAT recordings were tried and dropped, as they sound like a keyboard. Needs numpy and ffmpeg (libmp3lame).
 Per note: from 3 ms before the pick; ends where the sound has fallen 48 dB below its start (at most 4.5 s), with a
 250 ms fade; loudness matched (RMS of the first 0.4 s) within each sound, peak at most 0.95; 44.1 kHz VBR MP3."""
 # SPDX-License-Identifier: AGPL-3.0-or-later
 import json, os, subprocess, sys, wave
 import numpy as np
 dl, out = sys.argv[1:3]
-SOUNDS = {"clean": ("Clean", "Middle-Neck"), "crunch": ("BluesDriver", "Bridge-Middle"), "distorted": ("RAT", "Bridge")}
+SOUNDS = {"clean": ("Clean", "Middle-Neck")}
 OPEN = {1: 64, 2: 59, 3: 55, 4: 50, 5: 45, 6: 40}
 SR = 48000
 
