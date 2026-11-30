@@ -145,7 +145,10 @@ export class PianoEngine {
     if (s.reverbType === 'off' || s.reverbMix <= 0) {
       this.reverbSend.gain.setValueAtTime(0, t);
     } else {
-      this.reverb.buffer = impulseResponse(this.ctx, s.reverbType);
+      // only when the room changes: setting a convolver's buffer resets it (its tail cuts off) and makes the
+      // audio thread rebuild it, which glitched the sound every time ANY sound slider moved while playing
+      const ir = impulseResponse(this.ctx, s.reverbType);
+      if (this.reverb.buffer !== ir) this.reverb.buffer = ir;
       this.reverbSend.gain.setValueAtTime(s.reverbMix * 0.9, t);
     }
     this.noiseBus.gain.setValueAtTime(s.mechanicalNoise ? 1 : 0, t);
