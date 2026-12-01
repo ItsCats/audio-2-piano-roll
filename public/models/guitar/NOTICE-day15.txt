@@ -1,0 +1,58 @@
+Day 15 (day15.py, exp15.py, lib15.py, clips15.py, send15.py): credits and licenses
+
+1. The SCNet source-separation model: NEW USE today (day 14 used it for a check only)
+   Today SCNet also makes TRAINING INPUTS: the "X12" clips of arm 1 are recordings from our training data, mixed with
+   a synthesized band and passed through SCNet; its "other" stem is what the model hears. SCNet's own weights are not
+   trained, not changed and not contained in any model file or zip of ours.
+   File: scnet.int8.onnx, 12,900,277 bytes, SHA-256 98228931494151762a1c4ab1ec7899a894b1f81fd4a509921a9d2f9bacc50845
+   (downloaded on day 14 from https://piano2vision.netlify.app/models/scnet/scnet.int8.onnx, the file the website
+   itself serves; sep14.py fetches it again only if it is missing).
+   - SCNet: "SCNet: Sparse Compression Network for Music Source Separation", Tong, Zhu, Chen, Kang, Jiang, Li, Wu,
+     Meng, ICASSP 2024 (arXiv 2401.13276). https://github.com/starrytong/SCNet
+     MIT License, Copyright (c) 2024 starrytong.
+   - Checkpoint scnet_checkpoint_musdb18.ckpt as distributed by ZFTurbo/Music-Source-Separation-Training v1.0.6
+     (MIT); trained on MUSDB18-HQ (Rafii et al., 2019).
+   - ONNX export and int8 compaction: audiojs (https://huggingface.co/audiojs/scnet, https://github.com/audiojs/neural).
+   - The weights' author confirmed (https://github.com/starrytong/SCNet/issues/35, 2026-07-17) that the released
+     SCNet weights are MIT-licensed and that converted versions, including ONNX exports, may be redistributed with
+     attribution.
+   The MIT License text is in NOTICE-day14.txt (section 1) and applies unchanged. MIT allows this use; the audio that
+   comes out of SCNet is a processed copy of our own training recordings (their licenses are in section 2).
+
+2. The data behind the X12 clips (arm 1) - nothing new is downloaded
+   Every X12 clip is cut from a recording the control arm ALREADY trains on:
+   - SynthTab electric subsets (Zang, Zhong, Duan et al.; CC BY-NC 4.0), also in their real-amp renders made on
+     earlier days through Neural Amp Modeler captures and cabinet impulse responses (NOTICE-captures.txt);
+   - GuitarSet players 00-03 (Xi, Bittner, Pauwels, Ye, Bello 2018; CC BY 4.0);
+   - our generated riff clips of days 7 and 11 (made from EGFxSet and EG-IPT single notes, CC BY 4.0; NOTICE-gen.txt,
+     NOTICE-day11.txt).
+   Added to them: an amp (a real-amp render, or our home-made amp simulator ampsim.py), a band made by our own code
+   (gen/backing10.py, day 10: sine waves and random noise; no samples, no recordings, nothing to license), SCNet.
+   The clips are training inputs on the laptop only: they are not distributed and are in no zip.
+   NEVER used for these clips or for any training (the code refuses them): Guitar-TECHS player 3, the Oslo
+   recordings, the Five Guitar data set, the two private test songs, GuitarSet players 04 and 05.
+
+3. Arm 2's teacher
+   A frozen copy of our own High model a2_swa (a modified Guitab E19 model, CC BY-NC-SA 4.0) instead of Guitab E25
+   (Daniel Mor; weights CC BY-NC-SA 4.0, https://huggingface.co/danmor/guitab). Nothing new to license.
+
+4. The app's input path, mirrored in lib15.py
+   The automatic tuning correction follows the website's own src/lib/guitar/transcribe/tuning.ts and the slow
+   automatic gain follows day 14's lib14.py / the website's cqt.ts: our own code (the website is AGPL-3.0; these
+   training scripts are MIT, written for this project).
+
+5. Checks only (nothing is trained on them; none of their audio or labels is in any model file or zip)
+   - Guitar-TECHS player 3 (Pedroza, Abreu, Corey, Roman; CC BY 4.0; NOTICE-guitar-techs.txt): the real amp / DI
+     check clips, scored on day 14's bend-merged answer key, and the "tsep" check (the same clips + our band through
+     SCNet). Player 3 is never trained on.
+   - GuitarSet validation player 04, SynthTab-derived check clips through Neural Amp Modeler captures: as on every
+     day since day 6.
+   - The two private test songs: scores only, once, at the end. Never trained on, never used to choose, never copied.
+   - The Oslo recordings and the Five Guitar data set are not used today.
+
+6. What comes out
+   A model trained today is a modified Guitab model trained partly on SynthTab: CC BY-NC-SA 4.0, like every model
+   since day 1 (fine for the website while it is free with no ads). Each exported browser file gets a NOTICE.txt
+   and the notices it names. The day-15 scripts: MIT.
+
+Everything else day 15 uses is covered by the notices of days 1-14.

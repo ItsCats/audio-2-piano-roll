@@ -1,0 +1,51 @@
+Day 14 (day14.py, exp14.py, lib14.py, sep14.py, send14.py, finetune14.py): credits and licenses
+
+1. New today: the SCNet source-separation model (used for the "tsep" check only; nothing is trained with it)
+   File: scnet.int8.onnx, 12,900,277 bytes, SHA-256 98228931494151762a1c4ab1ec7899a894b1f81fd4a509921a9d2f9bacc50845
+   Downloaded by sep14.py from https://piano2vision.netlify.app/models/scnet/scnet.int8.onnx (the file the website
+   itself serves) or, if that fails, from
+   https://huggingface.co/audiojs/scnet/resolve/e71bcdb42bce1d62b7fae25ba90fcbcf90f73f46/scnet.int8.onnx
+   - SCNet: "SCNet: Sparse Compression Network for Music Source Separation", Tong, Zhu, Chen, Kang, Jiang, Li, Wu,
+     Meng, ICASSP 2024 (arXiv 2401.13276). https://github.com/starrytong/SCNet
+     MIT License, Copyright (c) 2024 starrytong.
+   - Checkpoint scnet_checkpoint_musdb18.ckpt as distributed by ZFTurbo/Music-Source-Separation-Training v1.0.6
+     (MIT); trained on MUSDB18-HQ (Rafii et al., 2019).
+   - ONNX export and int8 compaction: audiojs (https://huggingface.co/audiojs/scnet, https://github.com/audiojs/neural).
+   - The weights' author confirmed (https://github.com/starrytong/SCNet/issues/35, 2026-07-17) that the released
+     SCNet weights are MIT-licensed and that converted versions, including ONNX exports, may be redistributed with
+     attribution.
+   MIT License text (applies to the SCNet file):
+     Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+     documentation files (the "Software"), to deal in the Software without restriction, including without limitation
+     the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and
+     to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above
+     copyright notice and this permission notice shall be included in all copies or substantial portions of the
+     Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
+     LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+     SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+     OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+     DEALINGS IN THE SOFTWARE.
+   sep14.py's signal processing (STFT, 11-second segments, cross-fades) follows the website's own
+   src/lib/separation/dsp.ts, which follows the demix() procedure of ZFTurbo/Music-Source-Separation-Training (MIT).
+
+2. The band in the "tsep" check
+   Drums and bass are made by our own code (gen/backing10.py, day 10: sine waves and random noise; no samples, no
+   recordings, nothing to license).
+
+3. Checks only (nothing is trained on them; none of their audio or labels is in any model file or zip)
+   - Guitar-TECHS player 3 (Pedroza, Abreu, Corey, Roman; CC BY 4.0; NOTICE-guitar-techs.txt): the real amp / DI
+     check clips. Today's "bend-merged" answer key is a changed copy of its labels (chains of short one-fret notes
+     merged into their first note; the rule is in lib14.py). It is computed on the laptop when needed and is not
+     written to a file or a zip. Player 3 is never trained on.
+   - GuitarSet (Xi, Bittner, Pauwels, Ye, Bello 2018; CC BY 4.0) validation player 04, SynthTab-derived check
+     clips (CC BY-NC 4.0) through Neural Amp Modeler captures (NOTICE-captures.txt), and the two synthetic check
+     sets of days 11 and 13 (NOTICE-day11.txt, NOTICE-day13.txt): as on every day since day 6.
+   - The two private test songs: scores only, once, at the end. Never trained on, never used to choose, never copied.
+   - The Oslo recordings and the Five Guitar data set are not used today.
+
+4. The optional training arm (only with --arm)
+   Same data and teacher as day 13's control arm (NOTICE-day13.txt and the notices it names). A model made by it is
+   a modified Guitab model: CC BY-NC-SA 4.0 (SynthTab, CC BY-NC 4.0, is in the training data). Day 14 exports no
+   model.
+
+Everything else day 14 uses is covered by the notices of days 1-13. The day-14 scripts: MIT.

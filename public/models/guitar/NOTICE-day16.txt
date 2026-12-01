@@ -1,0 +1,58 @@
+Day 16 (day16.py, exp16.py, clips16.py, band16.py, seq16.py): credits and licenses
+
+1. Nothing new is downloaded today, and no new data set is used.
+
+2. The X12 v2 training clips (arms 1 and 2) and the band behind them
+   Every clip is cut from a recording the control arm ALREADY trains on, exactly as on day 15 (NOTICE-day15.txt,
+   section 2): SynthTab electric subsets (CC BY-NC 4.0) and their real-amp renders (NOTICE-captures.txt), GuitarSet
+   players 00-03 (CC BY 4.0), our generated riff clips of days 7 and 11 (EGFxSet / EG-IPT single notes, CC BY 4.0).
+   New today is only the band that is mixed in before the separation (band16.py). All of it is our own code, written
+   for this project (MIT), and contains no samples and no recordings:
+   - drums, bass and keyboards: sine waves, saw / square / triangle waves, a two-operator FM tone, filtered random
+     noise (numpy / scipy);
+   - the second (rhythm) guitar: phrases from our own riff generator (gen/notegen.py, day 6), played by our own
+     string model (gen/synth_wg.py, an extended Karplus-Strong waveguide, day 6) through our own amp simulator
+     (ampsim.py). The string model's constants were calibrated on day 6 against single notes of EGFxSet (CC BY 4.0;
+     gen/NOTICE-gen.txt); no EGFxSet audio is used or contained;
+   - the room reverb: exponentially decaying filtered noise.
+   The mix goes through the SCNet separation model, as on day 15: MIT, Copyright (c) 2024 starrytong; credits and
+   the license text are in NOTICE-day14.txt (section 1) and NOTICE-day15.txt (section 1). SCNet's weights are not
+   trained, not changed and not contained in any file of ours.
+   The clips are training inputs on the laptop only: they are not distributed and are in no zip.
+   NEVER used for these clips or for any training (the code refuses them): Guitar-TECHS player 3, the Oslo
+   recordings, the Five Guitar data set, the two private test songs, GuitarSet players 04 and 05, anything from
+   YouTube.
+
+3. The bigger full-song check "tsep36" (a check: nothing is trained on it)
+   The 12 excerpts of Guitar-TECHS player 3 (Pedroza, Abreu, Corey, Roman; CC BY 4.0; NOTICE-guitar-techs.txt) in
+   three tones (the real amp, our Neural Amp Modeler render with effects, the direct signal), each behind two
+   synthesized bands of band16.py's held-out "check" family, through SCNet. Player 3 is never trained on. None of
+   this audio is in any model file or zip.
+
+4. The "which string next" model (seq16.py)
+   Trained on TAB LABELS ONLY (string, fret, start and end of each note; no audio):
+   - SynthTab, electric_distortion tracks (Zang, Zhong, Cwitkowitz, Duan et al., "SynthTab: Leveraging Synthesized
+     Data for Guitar Tablature Transcription", ICASSP 2024; https://github.com/AirLabUR/SynthTab): CC BY-NC 4.0.
+     SynthTab's tabs derive from DadaGP (Sarmento et al., 2021); we follow the license SynthTab's authors publish
+     their labels under, as on every day since day 1 (DATA.md).
+   - GuitarSet, players 00-03 (Xi, Bittner, Pauwels, Ye, Bello, ISMIR 2018): CC BY 4.0.
+   The idea (a tab language model combined with the audio model in the decoder) follows Guitab's tablm.py (Daniel
+   Mor, MIT code); our model, its features and its code are our own, and none of Guitab's LM weights are used.
+   What comes out (a table of counts or a small network's weights, exported only if it passes its written rule)
+   contains no label file and no audio. Because it is learned from SynthTab's labels it is non-commercial:
+   CC BY-NC-SA 4.0, like our tab models' weights (fine for the website while it is free with no ads). Attribution:
+   SynthTab and GuitarSet as above.
+   Checked with, never trained on: the check sets and (report only, once) the two private test songs.
+
+5. Weight interpolation (the "soup")
+   The method is from Wortsman, Ilharco, Kim, Li, Kornblith, Roelofs, Gontijo-Lopes, Hajishirzi, Farhadi, Namkoong,
+   Schmidt, "Robust fine-tuning of zero-shot models" (WiSE-FT), CVPR 2022, arXiv 2109.01903. Only the idea is used
+   (a linear mix of two of OUR OWN checkpoints: a2_swa and day 15's arm 1); no code and no weights of theirs.
+   Both parents are modified Guitab models (CC BY-NC-SA 4.0), and so is the mix.
+
+6. What comes out of part A
+   A model trained today is a modified Guitab model (Daniel Mor; weights CC BY-NC-SA 4.0,
+   https://huggingface.co/danmor/guitab) trained partly on SynthTab: CC BY-NC-SA 4.0, like every model since day 1.
+   Each exported browser file gets a NOTICE.txt and the notices it names. The day-16 scripts: MIT.
+
+Everything else day 16 uses is covered by the notices of days 1-15.

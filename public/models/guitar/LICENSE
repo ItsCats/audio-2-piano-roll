@@ -60,7 +60,13 @@ Training data (not included in these files)
   (NOTICE-gen.txt, NOTICE-gen10.txt; the High accuracy model's "drone lead" clips: NOTICE-day11.txt)
 - The Oslo guitar recordings (Erdem, Lan, Jensenius; RITMO, University of Oslo), CC BY 4.0,
   https://zenodo.org/records/24484125: used only as a report-only check, never for training (NOTICE-day12.txt).
-  NOTICE-day13.txt covers the last training day's scripts and checks.
+  NOTICE-day13.txt covers day 13's scripts and checks.
+- Days 15 and 16 (the High accuracy model since 2026-12-01): some training inputs were made from the recordings
+  above mixed with a band synthesized by our own code (drums, bass, keys, a second guitar from our riff generator
+  and string model, room reverb; no samples or recordings) and passed through the SCNet separation model
+  ("SCNet: Sparse Compression Network for Music Source Separation", Tong et al., ICASSP 2024; MIT License,
+  Copyright (c) 2024 starrytong). SCNet's weights are not contained in these files. NOTICE-day14.txt (the SCNet
+  license text), NOTICE-day15.txt and NOTICE-day16.txt.
 
 Amp captures from the Neural Amp Modeler community (GPL v3) and guitarix cabinet impulse responses
 (GPL-2.0-or-later) were used only to process training audio; no part of them is in these files
