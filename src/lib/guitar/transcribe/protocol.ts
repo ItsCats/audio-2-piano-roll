@@ -18,6 +18,8 @@ export interface GuitarRunRequest {
   params: DecodeParams;
   /** the model's pitch-rescue settings (null: none; only a model with pitch outputs uses them) */
   rescue?: RescueSettings | null;
+  /** semitones to raise the recording before the model, for another tuning or a capo (retune.ts) */
+  shift?: number;
   /** frames per model call and classes per string the manifest says the model has (checked on its output) */
   window: number;
   tabClasses: number;
@@ -58,6 +60,10 @@ export interface GuitarRunStats {
   /** the recording's measured tuning (cents from A = 440; null: not measured) and the correction applied (0: none) */
   tuningCents?: number | null;
   tuningFix?: number;
+  /** the recording's notes under the standard low E (share of frames, the most common pitch) */
+  lowNotes?: { share: number; midi: number | null };
+  /** bass / kick drum energy (dB, pipeline `band`) and whether it sounds like a full band */
+  band?: { low: number; likely: boolean };
 }
 
 export interface GuitarResultMessage {

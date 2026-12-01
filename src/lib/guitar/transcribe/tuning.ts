@@ -86,20 +86,27 @@ export function tuningCorrection(e: TuningEstimate): number {
 /**
  * The audio played `rate` times longer (rate > 1: lower pitch), i.e. every frequency divided by `rate`:
  * windowed-sinc interpolation (Lanczos, 8 lobes). A time t in the result is t / rate in the original.
+ * Raising the pitch by more than about a semitone (rate < 0.95: a tuning or capo move, retune.ts) also
+ * filters out what would land above Nyquist (the kernel stretched by 1 / rate); the small moves of the
+ * tuning correction keep the plain kernel (the training kits copy it exactly).
  */
 export function resampleBy(y: Float32Array, rate: number): Float32Array {
   const A = 8;
   const n = Math.max(1, Math.round(y.length * rate));
   const out = new Float32Array(n);
-  // lowering a frequency needs no filter; raising it (rate < 1) by at most 3 % keeps the content far below Nyquist in practice
+  const aa = rate < 0.95;
+  // cutoff: the lower of the two Nyquists (in input samples, a kernel `1 / rate` times wider)
+  const scale = aa ? rate : 1;
+  const half = aa ? Math.ceil(A / rate) : A;
   for (let i = 0; i < n; i++) {
     const x = i / rate;
     const x0 = Math.floor(x);
     let acc = 0;
     let wsum = 0;
-    for (let j = x0 - A + 1; j <= x0 + A; j++) {
+    for (let j = x0 - half + 1; j <= x0 + half; j++) {
       if (j < 0 || j >= y.length) continue;
-      const d = x - j;
+      const d = (x - j) * scale;
+      if (Math.abs(d) >= A) continue;
       let w: number;
       if (d === 0) w = 1;
       else {
@@ -112,4 +119,99 @@ export function resampleBy(y: Float32Array, rate: number): Float32Array {
     out[i] = wsum ? acc / wsum : 0;
   }
   return out;
+}
+
+/**
+ * Evidence that the guitar is tuned below standard: the share of frames whose lowest strong note (a peak
+ * with its octave above it, so not a hum or a rumble) is under the standard low E (MIDI 36..39), and the
+ * most common such pitch. A standard-tuned guitar alone gives ~0; a half-step-down or drop tuning gives
+ * a clear share on songs that use the low string. Measured on the recording before any move.
+ */
+export function lowNoteEvidence(m: CqtMagnitudes, nBins: number = CQT_BINS): { share: number; midi: number | null } {
+  const c = m.data;
+  // bin 0 is E1 (MIDI 28), 3 bins per semitone
+  const binOf = (midi: number) => (midi - 28) * 3;
+  const floor = m.max * Math.pow(10, -45 / 20);
+  let frames = 0;
+  let below = 0;
+  const count = new Map<number, number>();
+  for (let t = 0; t < m.frames; t += 2) {
+    const o = t * nBins;
+    let top = 0;
+    for (let b = binOf(34); b < binOf(60); b++) if (c[o + b] > top) top = c[o + b];
+    if (top <= floor) continue;
+    // the lowest semitone (MIDI 34..55) with a peak within 25 dB of the frame's loudest low bin and its octave present
+    for (let midi = 34; midi <= 55; midi++) {
+      const b = binOf(midi);
+      const v = Math.max(c[o + b - 1], c[o + b], c[o + b + 1]);
+      if (v < top * Math.pow(10, -25 / 20) || v < floor) continue;
+      // a real peak: 6 dB over the semitones either side (a note's attack is flat across the bins)
+      if (v < c[o + b - 2] || v < c[o + b + 2] || v < 2 * Math.max(c[o + b - 3], c[o + b + 3])) continue;
+      const oct = Math.max(c[o + b + 35], c[o + b + 36], c[o + b + 37]);
+      if (oct < v * Math.pow(10, -30 / 20)) continue;
+      frames++;
+      if (midi >= 36 && midi <= 39) {
+        below++;
+        count.set(midi, (count.get(midi) ?? 0) + 1);
+      }
+      break;
+    }
+  }
+  let midi: number | null = null;
+  let most = 0;
+  for (const [k, v] of count) if (v > most) [midi, most] = [k, v];
+  return { share: frames ? below / frames : 0, midi };
+}
+
+/** a recording whose low energy (bandEvidence `low`) reaches this sounds like a full band */
+export const BAND_LOW_DB = -15;
+
+/**
+ * Evidence of a bass guitar or a kick drum, i.e. of a full song imported as "Guitar only": energy below
+ * the lowest note any guitar tuning here plays (under B1, MIDI 35), after taking away each low bin's
+ * steady level (mains hum, rumble). `low`: the 75th percentile, over the loud frames, of that energy
+ * against the rest (dB). Measured 2026-12-01: 126 guitar-only clips (acoustic and electric, clean and
+ * 56 of them through heavy distortion, whose power chords add tones an octave under the root) reach at
+ * most -18.1 dB; two band mixes and their accompaniment stems -11.1..-12.0 dB. Only two songs: so the
+ * result is a tip, never a change to the import.
+ */
+export function bandEvidence(m: CqtMagnitudes, nBins: number = CQT_BINS): { low: number; likely: boolean } {
+  const c = m.data;
+  const split = (35 - 28) * 3;
+  const energy = new Float32Array(Math.ceil(m.frames / 2));
+  let emax = 0;
+  for (let t = 0, k = 0; t < m.frames; t += 2, k++) {
+    const o = t * nBins;
+    let e = 0;
+    for (let b = 0; b < nBins; b++) e += c[o + b] * c[o + b];
+    energy[k] = e;
+    if (e > emax) emax = e;
+  }
+  const loud: number[] = [];
+  for (let t = 0, k = 0; t < m.frames; t += 2, k++) if (emax && energy[k] >= emax * 1e-3) loud.push(t);
+  if (loud.length < 20) return { low: -Infinity, likely: false };
+  // the steady part of each low bin (mains hum, rumble): its median over the loud frames, taken away
+  const steady = new Float32Array(split);
+  const col = new Float32Array(loud.length);
+  for (let b = 0; b < split; b++) {
+    loud.forEach((t, i) => (col[i] = c[t * nBins + b]));
+    col.sort();
+    steady[b] = col[col.length >> 1];
+  }
+  const lows: number[] = [];
+  for (const t of loud) {
+    const o = t * nBins;
+    let lo = 0;
+    let hi = 0;
+    for (let b = 0; b < nBins; b++) {
+      if (b < split) {
+        const v = Math.max(0, c[o + b] - steady[b]);
+        lo += v * v;
+      } else hi += c[o + b] * c[o + b];
+    }
+    lows.push(10 * Math.log10((lo + 1e-20) / (hi + 1e-20)));
+  }
+  lows.sort((a, b) => a - b);
+  const low = lows[Math.floor(lows.length * 0.75)];
+  return { low, likely: low >= BAND_LOW_DB };
 }

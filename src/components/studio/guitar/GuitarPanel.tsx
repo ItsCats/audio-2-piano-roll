@@ -16,7 +16,7 @@ import { editedLevels, partRefreshedFromPiano, pianoFromPart } from '../../../li
 import type { FingeringStyle } from '../../../lib/guitar/fingering';
 import type { GuitarPart } from '../../../lib/guitar/types';
 import { levelName, joinAnd } from '../../../lib/songs';
-import { UNSURE_CONF } from '../../../lib/guitar/tuning';
+import { tuningPreset, UNSURE_CONF } from '../../../lib/guitar/tuning';
 import { editActivePart } from './guitarEdit';
 import { toast } from '../../../state/toastStore';
 
@@ -40,9 +40,15 @@ export function partSourceText(part: GuitarPart): string {
 
 /** "Standard tuning (E A D G B E), no capo." / "Drop D tuning (D A D G B E), capo on fret 2." */
 function tuningText(part: GuitarPart): string {
-  const std = part.tuning.length === 6 && part.tuning.every((m, i) => m === [64, 59, 55, 50, 45, 40][i]);
+  const preset = tuningPreset(part.tuning);
   const t = part.tuning.join();
-  const kind = std ? 'Standard tuning' : t === '64,59,55,50,45,38' ? 'Drop D tuning' : t === '43,38,33,28' ? 'Standard bass tuning' : `${part.tuning.length}-string tuning`;
+  const kind = preset
+    ? preset.id === 'standard'
+      ? 'Standard tuning'
+      : `${preset.name.replace(/ \(.*\)$/, '')}${preset.id === 'half-down' || preset.id === 'whole-down' ? '' : ' tuning'}`
+    : t === '43,38,33,28'
+      ? 'Standard bass tuning'
+      : `${part.tuning.length}-string tuning`;
   const name = `${kind} (${tuningName(part.tuning)})`;
   return `${name}, ${part.capo ? `capo on fret ${part.capo}` : 'no capo'}.`;
 }
@@ -95,7 +101,7 @@ export function GuitarPanel() {
         <p className="text-[12.5px] text-ink-200" data-testid="guitar-tuning">
           {tuningText(part)}
         </p>
-        {!fromFile && <p className="text-[11.5px] text-ink-400">Other tunings and a capo come later.</p>}
+        {transcribed && <p className="text-[11.5px] text-ink-400">Set on the Import page before the recording is transcribed.</p>}
       </Section>
       <Section title="Show">
         <Toggle label="Guitar beside the tab" hint="Shows where each note is on the neck, now and next" checked={ui.coach} onChange={(coach) => ui.set({ coach })} />

@@ -18,7 +18,7 @@ import type { GuitarNote, GuitarPart, GuitarSound } from './types';
 import { STANDARD_TUNING } from './tuning';
 import { assignFingers } from './fingering';
 import { guitarToPiano } from './convert';
-import { GUITAR_SAMPLE_RATE, runGuitarModel, type GuitarModelSlot, type RawGuitarNote } from './transcribe';
+import { GUITAR_SAMPLE_RATE, retuneNotes, retunePlan, runGuitarModel, type GuitarModelSlot, type RawGuitarNote } from './transcribe';
 
 export type GuitarInput = 'guitar' | 'mix';
 
@@ -29,6 +29,9 @@ export interface GuitarImportOptions {
   onProgress: (e: ProgressEvent) => void;
   /** the run moves to a phase that can take the tab down (crash markers) */
   onPhase?: (phase: 'separating' | 'model') => void;
+  /** the guitar's tuning (string 1 first; absent: standard) and capo (absent: none) */
+  tuning?: readonly number[];
+  capo?: number;
 }
 
 export interface GuitarImportResult {
@@ -41,6 +44,33 @@ export interface GuitarImportResult {
   ms: number;
   /** wall time of the model stage (download, spectrogram, windows) */
   modelMs: number;
+  /** the tuning and capo the tab is in */
+  tuning: number[];
+  capo: number;
+  /** the most common note under a standard low E the recording has, when there are clearly some (null: none) */
+  lowNote: number | null;
+  /** a "Guitar only" recording that sounds like a full band (bass or drums): the tab suggests "Full song" */
+  band: boolean;
+}
+
+export const BAND_WARNING =
+  'This sounds like a full song (there is bass or drums). For a song, import it again with "Full song" picked: the bass, drums and singing are taken out first, so fewer of their notes end up in the tab.';
+
+/** share of the recording's low notes under the standard low E from which the tab suggests another tuning */
+export const LOW_NOTE_SHARE = 0.04;
+const NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+/**
+ * The warning for notes under a standard guitar's range, when the tab was made in standard tuning. Only
+ * an Eb or a D names a tuning: measured on ten recordings played a half step down, a lower reading
+ * (C, C#) came from leakage under higher notes, not from the guitar's lowest string.
+ */
+export function lowNoteWarning(midi: number): string {
+  const name = NAMES[((midi % 12) + 12) % 12];
+  const which = midi === 39 ? 'Half step down (Eb)' : midi === 38 ? 'Drop D or Whole step down (D)' : null;
+  return which
+    ? `Some notes sound lower than a standard guitar's low E (${name === 'Eb' ? 'an' : 'a'} ${name}). If the guitar was tuned down, import it again with the tuning set to ${which}: the frets will match and the lowest notes will be there.`
+    : "Some notes sound lower than a standard guitar's low E. If the guitar was tuned down, import it again with its tuning (for example Half step down or Drop D): the frets will match and the lowest notes will be there.";
 }
 
 /**
@@ -126,6 +156,8 @@ export async function transcribeGuitar(blob: Blob, opts: GuitarImportOptions): P
   if (signal?.aborted) throw abort();
   opts.onPhase?.('model');
   const tm = performance.now();
+  // another tuning or a capo: the recording is moved into standard tuning for the model, the notes moved back
+  const plan = retunePlan(opts.tuning ?? STANDARD_TUNING, opts.capo ?? 0);
   const res = await runGuitarModel(
     audio,
     opts.slot,
@@ -138,11 +170,31 @@ export async function transcribeGuitar(blob: Blob, opts: GuitarImportOptions): P
       else onProgress({ stage: 'analyzing', progress: 1, detail: 'Finding guitar notes' });
     },
     signal,
-    { transfer: true },
+    { transfer: true, shift: plan.shift },
   );
-  const notes = notesFromModel(res.notes);
+  const notes = notesFromModel(retuneNotes(res.notes, plan));
   if (!notes.length) throw new Error(GUITAR_NO_NOTES);
-  return { notes, duration, modelId: res.modelId, input: opts.input, warnings, ...(separation ? { separation } : {}), ms: performance.now() - t0, modelMs: performance.now() - tm };
+  // a standard-tuned tab of a recording with notes under the low E: the guitar was probably tuned down
+  // a bass guitar also plays under the low E: with a band, only the band tip
+  const band = opts.input === 'guitar' && !!res.stats.band?.likely;
+  if (band) warnings.push(BAND_WARNING);
+  const low = res.stats.lowNotes;
+  const lowNote = !band && plan.shift === 0 && !plan.capo && low && low.share >= LOW_NOTE_SHARE && low.midi !== null && opts.input === 'guitar' ? low.midi : null;
+  if (lowNote !== null) warnings.push(lowNoteWarning(lowNote));
+  return {
+    notes,
+    duration,
+    modelId: res.modelId,
+    input: opts.input,
+    warnings,
+    ...(separation ? { separation } : {}),
+    ms: performance.now() - t0,
+    modelMs: performance.now() - tm,
+    tuning: [...plan.tuning],
+    capo: plan.capo,
+    lowNote,
+    band,
+  };
 }
 
 /** The Song for a guitar import: piano notes from the guitar notes, the guitar part in Song.guitar. */
@@ -152,8 +204,8 @@ export function songFromGuitar(r: GuitarImportResult, meta: { title: string; art
     v: 1,
     id: newId(),
     name: 'Guitar',
-    tuning: [...STANDARD_TUNING],
-    capo: 0,
+    tuning: [...(r.tuning ?? STANDARD_TUNING)],
+    capo: r.capo ?? 0,
     source: { kind: 'transcribed', input: r.input === 'mix' ? 'mix-other' : 'guitar', model: meta.slot, modelId: r.modelId },
     estimated: true,
     notes: r.notes,

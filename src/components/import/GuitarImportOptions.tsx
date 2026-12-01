@@ -1,18 +1,21 @@
 /**
  * The Import page's "Piano / Guitar" choice and, for Guitar, the recording kind (guitar only or a full
- * song), the guitar's sound (how the tab plays back) and the model (normal or high accuracy), with the
+ * song), the guitar's tuning and capo, its sound (how the tab plays back) and the model (normal or high accuracy), with the
  * download size and a time estimate. The
  * choices are remembered in the import prefs (importStore `guitar`). The guitar code itself loads only
  * when a guitar import starts.
  */
 import { useMemo } from 'react';
-import { Segmented } from '../ui';
+import { Segmented, Select } from '../ui';
 import { GUITAR_PREF_DEFAULT, useImport, type GuitarInputChoice, type GuitarSlotChoice } from '../../state/importStore';
 import { GUITAR_SOUND_OPTIONS, type GuitarSound } from '../../lib/guitar/soundNames';
 import { guitarModelEstimate } from '../../lib/guitar/transcribe/slots';
 import { separationSupport } from '../../lib/separation';
 import { wasmThreads } from '../../lib/isolation';
 import { isPhoneOrTablet, pageDeviceInfo } from '../../lib/transcription/backendChoice';
+import { MAX_CAPO, TUNING_PRESETS } from '../../lib/guitar/tuning';
+
+const CAPO_OPTIONS = Array.from({ length: MAX_CAPO + 1 }, (_, i) => ({ value: i, label: i ? `Fret ${i}` : 'No capo' }));
 
 /** "about 40 seconds" / "about 1½ minutes" */
 export function guitarTimeText(seconds: number): string {
@@ -50,7 +53,9 @@ export function InstrumentChoice() {
 }
 
 export function GuitarImportOptions() {
-  const { input, model, sound, set } = useGuitarChoice();
+  const { input, model, sound, tuning, capo, set } = useGuitarChoice();
+  const tuningId = TUNING_PRESETS.some((p) => p.id === tuning) ? tuning! : 'standard';
+  const capoFret = capo && capo > 0 && capo <= MAX_CAPO ? capo : 0;
   const soundInfo = GUITAR_SOUND_OPTIONS.find((o) => o.value === sound) ?? GUITAR_SOUND_OPTIONS[1];
   const sep = useMemo(() => separationSupport(), []);
   const normal = estimate('normal');
@@ -76,6 +81,18 @@ export function GuitarImportOptions() {
         </p>
         {input === 'mix' && !sep.ok && <p className="text-[12px] text-warn">{sep.reason ?? 'This browser can’t remove the singing and drums, so the whole song will be used.'}</p>}
         {input === 'mix' && sep.ok && !sep.recommended && <p className="text-[12px] text-warn">Removing the singing and drums takes a lot of memory and may be slow on this device.</p>}
+      </div>
+      <div className="flex flex-col gap-2" data-testid="guitar-tuning-choice">
+        <span className="text-[12.5px] font-medium text-ink-200">How is the guitar tuned?</span>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+          <Select<string> label="Tuning" value={tuningId} onChange={(v) => set({ tuning: v })} options={TUNING_PRESETS.map((p) => ({ value: p.id, label: p.name }))} />
+          <Select<number> label="Capo" value={capoFret} onChange={(v) => set({ capo: v })} options={CAPO_OPTIONS} />
+        </div>
+        <p className="text-[12px] text-ink-300">
+          {tuningId === 'standard' && !capoFret
+            ? 'Most songs use standard tuning. Not sure? Leave it: if the guitar sounds tuned down, you’ll get a tip after the import.'
+            : 'The tab’s fret numbers will match your guitar' + (capoFret ? ', counted from the capo.' : '.')}
+        </p>
       </div>
       <div className="flex flex-col gap-2">
         <span className="text-[12.5px] font-medium text-ink-200">What does the guitar sound like?</span>
