@@ -112,6 +112,7 @@ export function notesFromModel(raw: readonly RawGuitarNote[]): GuitarNote[] {
     fret: n.fret,
     // how sure the model is of the fret (the "check this note" cue)
     conf: Math.round(Math.max(0, Math.min(1, n.fretConf ?? n.score)) * 100) / 100,
+    ...(n.bend ? { bend: { amount: n.bend.amount, at: Math.round(n.bend.at * 1e3) / 1e3, ...(n.bend.release !== undefined ? { release: Math.round(n.bend.release * 1e3) / 1e3 } : {}) } } : {}),
   }));
   return assignFingers(notes);
 }

@@ -203,6 +203,9 @@ interface Voice {
   tag: number;
 }
 
+/** how long a bend's glide takes when it plays (s) */
+const BEND_GLIDE = 0.12;
+
 export class GuitarSynth implements PlayerVoice {
   /** where the strings play into (the amp chain's input) */
   private readonly strings: GainNode;
@@ -225,6 +228,8 @@ export class GuitarSynth implements PlayerVoice {
   private live = new Set<Voice>();
   private byTag = new Map<number, Voice>();
   private stringOf = new Map<number, number>();
+  /** bends by note id (the tab's notes): the pitch glides up and back during the note */
+  private bendOf = new Map<number, { amount: number; at: number; release?: number }>();
   private warmTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
@@ -307,8 +312,9 @@ export class GuitarSynth implements PlayerVoice {
    * render the notes' fallback sounds ahead of time (a song); off for free play, where only the notes
    * actually played are rendered, when played.
    */
-  setStrings(notes: readonly { id: number; string: number; midi: number }[], warm = true): void {
+  setStrings(notes: readonly { id: number; string: number; midi: number; bend?: { amount: number; at: number; release?: number } }[], warm = true): void {
     this.stringOf = new Map(notes.map((n) => [n.id, n.string]));
+    this.bendOf = new Map(notes.filter((n) => n.bend).map((n) => [n.id, n.bend!]));
     this.parts = warm ? notes : [];
     this.warm();
   }
@@ -402,7 +408,24 @@ export class GuitarSynth implements PlayerVoice {
       if (this.byTag.get(tag) === v) this.byTag.delete(tag);
       gain.disconnect();
     };
-    src.start(Math.max(time, this.ctx.currentTime), offset);
+    const start = Math.max(time, this.ctx.currentTime);
+    const bend = this.bendOf.get(tag);
+    if (bend) {
+      // the playback rate glides up by the bend (about 0.12 s, like a hand) and back down at the release
+      const base = src.playbackRate.value;
+      const up = base * Math.pow(2, bend.amount / 12);
+      const t0 = time + bend.at;
+      const p = src.playbackRate;
+      if (t0 >= start) {
+        p.setValueAtTime(base, t0);
+        p.linearRampToValueAtTime(up, t0 + BEND_GLIDE);
+      } else p.setValueAtTime(up, start);
+      if (bend.release !== undefined && time + bend.release > start) {
+        p.setValueAtTime(up, Math.max(start, time + bend.release));
+        p.linearRampToValueAtTime(base, Math.max(start, time + bend.release) + BEND_GLIDE);
+      }
+    }
+    src.start(start, offset);
     this.voices.add(v);
     this.live.add(v);
     if (tag >= 0) this.byTag.set(tag, v);

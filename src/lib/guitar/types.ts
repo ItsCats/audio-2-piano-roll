@@ -29,6 +29,31 @@ export interface GuitarNote {
   conf?: number;
   /** a transcribed note moved to another string: where the model heard it (set once, on the first move) */
   heard?: { string: number; fret: number };
+  /**
+   * A bend: the note rises `amount` semitones (1 = half, 2 = full) `at` seconds after its start and,
+   * when `release` is set, comes back down that many seconds after its start. `midi` and `fret` stay
+   * the note before the bend, as in tab ("7b9").
+   */
+  bend?: GuitarBend;
+}
+
+export interface GuitarBend {
+  amount: number;
+  at: number;
+  release?: number;
+}
+
+/** "7b9", "7b9r7", "7b8½" */
+export function bendLabel(fret: number, bend: GuitarBend): string {
+  const to = fret + bend.amount;
+  const top = Number.isInteger(to) ? String(to) : `${Math.floor(to)}½`;
+  return `${fret}b${top}${bend.release !== undefined ? `r${fret}` : ''}`;
+}
+
+/** "half step" / "full step" / "1½ steps" */
+export function bendWords(amount: number): string {
+  const steps = amount / 2;
+  return steps === 0.5 ? 'half step' : steps === 1 ? 'full step' : steps === 0.25 ? 'quarter step' : `${Number.isInteger(steps) ? steps : `${Math.floor(steps) || ''}½`} steps`;
 }
 
 /** Where a guitar part came from. */

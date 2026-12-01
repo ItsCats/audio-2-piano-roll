@@ -4,6 +4,7 @@
  * (tests/unit/guitarParity.test.ts) runs the same function in Node. No DOM, no onnxruntime here.
  */
 import { CQT_BINS, cqtMagnitudes, cqtScale, type Loudness } from './cqt';
+import { markBends } from './bends';
 import { bandEvidence, estimateTuning, lowNoteEvidence, resampleBy, tuningCorrection, type TuningEstimate } from './tuning';
 import { extractNotes, predict, OPEN_PITCH, WINDOW, type DecodeParams, type RawGuitarNote, type TabProbs, type WindowOut } from './decode';
 import { rescueNotes, type RescueSettings } from './rescue';
@@ -60,6 +61,8 @@ export async function runGuitarPipeline(
      * recording's own times
      */
     shift?: number;
+    /** mark bends (bends.ts; default on) */
+    bends?: boolean;
   } = {},
 ): Promise<PipelineResult> {
   const win = opts.window ?? WINDOW;
@@ -103,8 +106,15 @@ export async function runGuitarPipeline(
     const added = rescueNotes(notes, { tab: probs.tab, pitchOnset: probs.pitchOnset, pitchFrame: probs.pitchFrame ?? null, frames: probs.frames, classes: probs.classes, bins: probs.pitchBins }, opts.rescue);
     if (added.length) notes = [...notes, ...added].sort((a, b) => a.onset - b.onset || a.string - b.string);
   }
+  if (opts.bends ?? true) notes = markBends(notes, mag);
   // back to the recording's own time (the probabilities stay on the corrected recording's frames)
-  if (rate !== 1) notes = notes.map((n) => ({ ...n, onset: n.onset / rate, offset: n.offset / rate }));
+  if (rate !== 1)
+    notes = notes.map((n) => ({
+      ...n,
+      onset: n.onset / rate,
+      offset: n.offset / rate,
+      ...(n.bend ? { bend: { ...n.bend, at: n.bend.at / rate, ...(n.bend.release !== undefined ? { release: n.bend.release / rate } : {}) } } : {}),
+    }));
   const t3 = performance.now();
   return { notes, probs, featureMs: t1 - t0, inferMs: t2 - t1, decodeMs: t3 - t2, windows, tuning, tuningCorrection: fix, shift, lowNotes, band };
 }

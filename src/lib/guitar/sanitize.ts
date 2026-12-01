@@ -13,7 +13,7 @@
  * A bad guitar part can never break opening the song: the piano part does not depend on it. Runs in
  * getSong (lib/storage/db.ts) and on project import. Pure: no DOM.
  */
-import { GUITAR_SOUNDS, type GuitarNote, type GuitarPart, type GuitarSound, type SongGuitar } from './types';
+import { GUITAR_SOUNDS, type GuitarBend, type GuitarNote, type GuitarPart, type GuitarSound, type SongGuitar } from './types';
 import { MAX_FRET, STANDARD_TUNING } from './tuning';
 
 const finite = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
@@ -53,6 +53,14 @@ function note(n: unknown, tuning: number[], capo: number): GuitarNote | null {
   if ('conf' in out) {
     if (finite(out.conf)) out.conf = Math.max(0, Math.min(1, out.conf));
     else delete out.conf;
+  }
+  if ('bend' in out) {
+    const b = out.bend as unknown;
+    if (isObj(b) && finite(b.amount) && b.amount > 0 && b.amount <= 4 && finite(b.at) && b.at >= 0 && b.at < dur) {
+      const bend: GuitarBend = { amount: Math.round(b.amount * 2) / 2 || 0.5, at: b.at };
+      if (finite(b.release) && b.release > b.at && b.release < dur) bend.release = b.release;
+      out.bend = bend;
+    } else delete out.bend;
   }
   return out;
 }
