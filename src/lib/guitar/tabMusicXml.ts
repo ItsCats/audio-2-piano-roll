@@ -197,7 +197,9 @@ export function guitarTabMusicXml(song: Pick<Song, 'tempo' | 'key' | 'duration'>
           ev.notes.forEach((n, j) => {
             const ties = `${tieStop ? '<tie type="stop"/>' : ''}${tieStart ? '<tie type="start"/>' : ''}`;
             const tied = `${tieStop ? '<tied type="stop"/>' : ''}${tieStart ? '<tied type="start"/>' : ''}`;
-            const tech = staff === 2 ? `<technical><string>${n.string}</string><fret>${n.fret}</fret></technical>` : '';
+            // a bend on the note's first piece: up, and back down when released
+            const bend = n.bend && k === 0 ? `<bend><bend-alter>${n.bend.amount}</bend-alter></bend>${n.bend.release !== undefined ? `<bend><bend-alter>${-n.bend.amount}</bend-alter><release/></bend>` : ''}` : '';
+            const tech = staff === 2 ? `<technical><string>${n.string}</string><fret>${n.fret}</fret>${bend}</technical>` : '';
             x.push(`<note>${j > 0 ? '<chord/>' : ''}${pitchXml(n.midi)}${look}${ties}<voice>${voice}</voice>${shape}${tied || tech ? `<notations>${tied}${tech}</notations>` : ''}</note>`);
           });
         });

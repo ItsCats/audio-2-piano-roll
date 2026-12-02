@@ -37,7 +37,7 @@ it('writes the Python reference', { timeout: 30 * 60 * 1000 }, () => {
     writeFileSync(onnx, Buffer.concat(m.parts.map((p) => readFileSync(join('public', p)))));
     writeFileSync(join(dir, `${id}.json`), JSON.stringify({ ...m.decoding, tab_classes: m.tabClasses, ...(m.rescue ? { rescue: m.rescue } : {}) }));
     const out = join(dir, `${id}.ref.json`);
-    const r = spawnSync(py, ['-I', 'tests/guitar/parity_ref.py', '--guitab', guitab, '--libs', process.env.GUITAR_LIBS ?? '', '--model', onnx, '--wav', wav, '--out', out, '--pab', process.env.GUITAR_PAB ?? ''], {
+    const r = spawnSync(py, ['-I', 'tests/guitar/parity_ref.py', '--guitab', guitab, '--libs', process.env.GUITAR_LIBS ?? '', '--model', onnx, '--wav', wav, '--out', out, '--pab', process.env.GUITAR_PAB ?? '', '--loudness', 'agc'], {
       encoding: 'utf8',
     });
     process.stdout.write(r.stdout);

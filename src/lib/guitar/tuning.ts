@@ -2,6 +2,37 @@
 
 /** Standard tuning, string 1 first: E4 B3 G3 D3 A2 E2. */
 export const STANDARD_TUNING: readonly number[] = [64, 59, 55, 50, 45, 40];
+
+/**
+ * Tunings a recording can be transcribed in (the Import page's "Tuning"). The model hears standard
+ * tuning; the recording is moved so its lowest string sounds as a standard low E, and the notes are
+ * placed back on the real tuning (transcribe/retune.ts). All are standard-shaped from the A string up,
+ * so the model's fingering carries over; the drop tunings lower the low string a whole step more.
+ */
+export interface TuningPreset {
+  id: string;
+  /** "Half step down (Eb)" */
+  name: string;
+  /** MIDI of each open string, string 1 first */
+  tuning: readonly number[];
+}
+
+export const TUNING_PRESETS: readonly TuningPreset[] = [
+  { id: 'standard', name: 'Standard (E A D G B E)', tuning: [64, 59, 55, 50, 45, 40] },
+  { id: 'half-down', name: 'Half step down (Eb)', tuning: [63, 58, 54, 49, 44, 39] },
+  { id: 'whole-down', name: 'Whole step down (D)', tuning: [62, 57, 53, 48, 43, 38] },
+  { id: 'drop-d', name: 'Drop D', tuning: [64, 59, 55, 50, 45, 38] },
+  { id: 'drop-cs', name: 'Drop C#', tuning: [63, 58, 54, 49, 44, 37] },
+  { id: 'drop-c', name: 'Drop C', tuning: [62, 57, 53, 48, 43, 36] },
+];
+
+/** The preset with this tuning (null: another tuning). */
+export function tuningPreset(tuning: readonly number[]): TuningPreset | null {
+  return TUNING_PRESETS.find((p) => p.tuning.length === tuning.length && p.tuning.every((m, i) => m === tuning[i])) ?? null;
+}
+
+/** the highest capo the Import page offers */
+export const MAX_CAPO = 9;
 export const STRING_COUNT = 6;
 /** Highest fret the app places notes on (the models output frets 0..19, or 0..23 for some). */
 export const MAX_FRET = 24;

@@ -49,6 +49,7 @@ import { toast } from './toastStore';
 import { holdReload } from '../lib/newVersion';
 import { useGuitarUi } from './guitarUi';
 import { GUITAR_SOUNDS, type GuitarSound } from '../lib/guitar/types';
+import { MAX_CAPO, TUNING_PRESETS } from '../lib/guitar/tuning';
 
 export type ImportStage = TranscriptionStage | 'downloading' | 'uploading' | 'done' | 'error';
 
@@ -200,9 +201,10 @@ export interface ImportPrefs {
   sheetReader?: SheetReaderId;
   /**
    * The Import page's Guitar choices (absent: piano, the guitar defaults): `on` the page imports audio as
-   * guitar, `input` guitar only or full song, `model` normal or high accuracy. Older app versions drop it.
+   * guitar, `input` guitar only or full song, `model` normal or high accuracy, `tuning` the guitar's tuning
+   * (a TUNING_PRESETS id; absent: standard) and `capo` (absent: none). Older app versions drop it.
    */
-  guitar?: { on: boolean; input: GuitarInputChoice; model: GuitarSlotChoice; sound?: GuitarSound };
+  guitar?: { on: boolean; input: GuitarInputChoice; model: GuitarSlotChoice; sound?: GuitarSound; tuning?: string; capo?: number };
 }
 
 export const GUITAR_PREF_DEFAULT: NonNullable<ImportPrefs['guitar']> = { on: false, input: 'guitar', model: 'normal', sound: 'clean' };
@@ -269,7 +271,19 @@ interface ImportState {
    */
   importGuitar: (
     blob: Blob,
-    meta: { title: string; artist?: string; source: SongSource; fileName?: string; input?: GuitarInputChoice; slot?: GuitarSlotChoice; sound?: GuitarSound; pendingId?: string },
+    meta: {
+      title: string;
+      artist?: string;
+      source: SongSource;
+      fileName?: string;
+      input?: GuitarInputChoice;
+      slot?: GuitarSlotChoice;
+      sound?: GuitarSound;
+      /** a TUNING_PRESETS id (absent: the prefs') and the capo */
+      tuning?: string;
+      capo?: number;
+      pendingId?: string;
+    },
   ) => Promise<string | null>;
   /**
    * "Analyze again": the stored song's recording analyzed once more with these options, its notes
@@ -293,6 +307,11 @@ function loadPrefs(): ImportPrefs {
     return { separate: {} };
   }
 }
+
+/** A known tuning preset id (the guitar import's tuning). */
+export const guitarTuningId = (x: unknown): x is string => typeof x === 'string' && TUNING_PRESETS.some((p) => p.id === x);
+/** A capo the import offers (1..MAX_CAPO; 0 / absent: none). */
+export const guitarCapo = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 1 && x <= MAX_CAPO;
 
 /** The stored prefs (older records lack `engine`, `pianoModel`, `pianoBlend`, `sheetReader` and `guitar`; anything unexpected is dropped). */
 export function parsePrefs(raw: string | null): ImportPrefs {
@@ -319,6 +338,8 @@ export function parsePrefs(raw: string | null): ImportPrefs {
               input: p.guitar.input === 'mix' ? ('mix' as const) : ('guitar' as const),
               model: p.guitar.model === 'high' ? ('high' as const) : ('normal' as const),
               ...(GUITAR_SOUNDS.includes(p.guitar.sound as GuitarSound) ? { sound: p.guitar.sound } : {}),
+              ...(guitarTuningId(p.guitar.tuning) ? { tuning: p.guitar.tuning } : {}),
+              ...(guitarCapo(p.guitar.capo) ? { capo: p.guitar.capo } : {}),
             },
           }
         : {}),
@@ -1597,6 +1618,9 @@ export const useImport = create<ImportState>((set, get) => {
       const input = meta.input ?? pref.input;
       const slot = meta.slot ?? pref.model;
       const sound = meta.sound ?? pref.sound ?? 'clean';
+      const tuningId = guitarTuningId(meta.tuning) ? meta.tuning : guitarTuningId(pref.tuning) ? pref.tuning : 'standard';
+      const capo = guitarCapo(meta.capo) ? meta.capo : meta.capo === 0 ? 0 : guitarCapo(pref.capo) ? pref.capo : 0;
+      const preset = TUNING_PRESETS.find((p) => p.id === tuningId) ?? TUNING_PRESETS[0];
       const ctx = start(meta.title, meta.source.kind, guitarPlan(input), undefined, input === 'mix' ? 'mix' : 'piano', 'basic-pitch', false);
       ctx.update({ guitar: { input, slot } });
       const fileName = meta.fileName ?? meta.source.fileName ?? recordingName(meta.title, blob.type);
@@ -1613,13 +1637,15 @@ export const useImport = create<ImportState>((set, get) => {
           fileName,
           separate: input === 'mix',
           // the guitar choices, so a killed tab's import runs again as guitar (older versions ignore them)
-          ...({ guitar: { input, slot, sound } } as Record<string, unknown>),
+          ...({ guitar: { input, slot, sound, tuning: tuningId, capo } } as Record<string, unknown>),
         });
         const { transcribeGuitar, songFromGuitar } = await import('../lib/guitar/importGuitar');
         if (ctx.signal.aborted) return null;
         const result = await transcribeGuitar(blob, {
           input,
           slot,
+          tuning: preset.tuning,
+          capo,
           signal: ctx.signal,
           onProgress: ctx.onProgress,
           onPhase: (phase) => {
@@ -1652,7 +1678,7 @@ export const useImport = create<ImportState>((set, get) => {
       } catch (err) {
         unmark();
         return fail(ctx, err, {
-          retry: () => get().importGuitar(blob, { ...meta, input, slot, sound, pendingId: undefined }),
+          retry: () => get().importGuitar(blob, { ...meta, input, slot, sound, tuning: tuningId, capo, pendingId: undefined }),
           recording: isRecording(meta.source.kind) ? { blob, fileName } : undefined,
         });
       }
@@ -1663,10 +1689,12 @@ export const useImport = create<ImportState>((set, get) => {
       // a guitar import runs again as guitar (more lightly if it took the tab down)
       if ((rec as PendingImport & { guitar?: unknown }).guitar) {
         await crashChecks;
-        const g = rec as PendingImport & { guitar?: { input?: unknown; slot?: unknown; sound?: unknown } };
+        const g = rec as PendingImport & { guitar?: { input?: unknown; slot?: unknown; sound?: unknown; tuning?: unknown; capo?: unknown } };
         const { input, slot } = guitarResume(g);
         const sound = GUITAR_SOUNDS.includes(g.guitar?.sound as GuitarSound) ? (g.guitar!.sound as GuitarSound) : undefined;
-        return get().importGuitar(rec.blob, { title: rec.title, artist: rec.artist, source: rec.source, fileName: rec.fileName, input, slot, sound, pendingId: rec.id });
+        const tuning = guitarTuningId(g.guitar?.tuning) ? g.guitar!.tuning : 'standard';
+        const capo = guitarCapo(g.guitar?.capo) ? g.guitar!.capo : 0;
+        return get().importGuitar(rec.blob, { title: rec.title, artist: rec.artist, source: rec.source, fileName: rec.fileName, input, slot, sound, tuning, capo, pendingId: rec.id });
       }
       if (rec.kind === 'score') {
         const sheet = rec.sheet;

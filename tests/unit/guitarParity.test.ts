@@ -47,6 +47,7 @@ interface Ref {
   /** a model with a pitch rescue: its settings and the notes it adds (Python, pab12.rescue_notes) */
   rescue?: Record<string, number | string>;
   rescued?: RawGuitarNote[];
+  loudness?: string;
 }
 
 const modelIds = [...new Set(Object.values(GUITAR_MODEL_SLOTS))];
@@ -93,7 +94,9 @@ describe.each(modelIds)('guitar transcription: TypeScript port vs Python, model 
   });
 
   it('the CQT feature matches librosa (float16 rounding)', () => {
-    const feat = cqtFeature(audio);
+    // the app's loudness scale (the reference was made with the same one)
+    expect(ref.loudness).toBe('agc');
+    const feat = cqtFeature(audio, undefined, undefined, undefined, 'agc');
     expect(feat.frames).toBe(ref.frames);
     let worst = 0;
     let sum = 0;
@@ -125,6 +128,8 @@ describe.each(modelIds)('guitar transcription: TypeScript port vs Python, model 
       { rescue: rescueSettings(model.rescue) },
     );
     await session.release();
+    // the synthetic clip is in tune: the app's tuning correction leaves it alone (so Python's notes compare)
+    expect(r.tuningCorrection).toBe(0);
     // the model's outputs, stitched
     let worstOnset = 0;
     for (const [i, v] of ref.onset) worstOnset = Math.max(worstOnset, Math.abs(r.probs.onset[i] - v));

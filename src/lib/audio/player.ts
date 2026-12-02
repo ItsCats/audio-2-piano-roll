@@ -12,6 +12,7 @@ import { buildEvents, firstEventIndexAtOrAfter, pedalDownAt, type PlayEvent } fr
 import { scheduleClick } from './metronome';
 import type { AudioSettings } from './types';
 import { audioSessionForPlayback } from './audioSession';
+import { newSyncState, syncStep, type SyncState } from './originalSync';
 
 const LOOKAHEAD = 0.2;
 const BOTH_HANDS: Record<Hand, boolean> = { L: true, R: true };
@@ -53,6 +54,8 @@ export class PlaybackController {
   private originalGain: GainNode;
   private originalEl: HTMLAudioElement | null = null;
   private originalSrc: MediaElementAudioSourceNode | null = null;
+  /** keeping the original recording in step (originalSync.ts) */
+  private originalSync: SyncState = newSyncState(0);
   private notes: Note[] = [];
   private pedal: PedalRange[] = [];
   private tempo: TempoInfo | null = null;
@@ -178,7 +181,7 @@ export class PlaybackController {
       this.voice.allNotesOff(this.ctx.currentTime, false);
       this.startFrom(now, false);
     }
-    if (this.originalEl) this.originalEl.playbackRate = this.opts.rate;
+    if (this.originalEl) this.originalEl.playbackRate = this.opts.rate * this.originalSync.nudge;
     this.emit();
   }
 
@@ -335,6 +338,8 @@ export class PlaybackController {
     el.playbackRate = this.opts.rate;
     const delayMs = Math.max(0, (ctxStart - this.ctx.currentTime) * 1000);
     el.pause();
+    // the element takes a moment to start: no correction before it has settled
+    this.originalSync = newSyncState(ctxStart);
     window.setTimeout(() => {
       if (!this.playing) return;
       el.currentTime = Math.max(0, this.getTime());
@@ -362,7 +367,10 @@ export class PlaybackController {
       this.eventIdx = firstEventIndexAtOrAfter(this.events, loop.start);
       this.beatIdx = this.tempo ? this.tempo.beats.findIndex((b) => b >= loop.start) : -1;
       if (pedalDownAt(this.pedal, loop.start)) this.voice.setPedal(true, loopCtx);
-      if (this.originalEl) window.setTimeout(() => this.originalEl && (this.originalEl.currentTime = loop.start), Math.max(0, (loopCtx - now) * 1000));
+      if (this.originalEl) {
+        window.setTimeout(() => this.originalEl && (this.originalEl.currentTime = loop.start), Math.max(0, (loopCtx - now) * 1000));
+        this.originalSync = newSyncState(loopCtx);
+      }
       horizon = loop.start + (horizonCtx - loopCtx) * a.rate;
     }
     if (horizon > this.scheduledUntil) {
@@ -380,11 +388,14 @@ export class PlaybackController {
       this.emit();
       return;
     }
-    // keep the original recording in sync (media elements drift)
+    // keep the original recording in step (media elements drift): a gentle speed nudge, a seek only when far off
     const el = this.originalEl;
     if (el && !el.paused && this.countInUntilCtx <= now) {
-      const drift = el.currentTime - t;
-      if (Math.abs(drift) > 0.08) el.currentTime = t;
+      const act = syncStep(this.originalSync, now, t, el.currentTime, el.seeking || el.readyState < 3);
+      if (act.kind === 'seek') {
+        el.playbackRate = this.opts.rate;
+        el.currentTime = act.to;
+      } else if (act.kind === 'rate') el.playbackRate = this.opts.rate * act.factor;
     }
   }
 

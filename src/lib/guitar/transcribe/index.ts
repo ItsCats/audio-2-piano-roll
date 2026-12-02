@@ -18,6 +18,7 @@ export const GUITAR_SAMPLE_RATE = 22050;
 export type { RawGuitarNote } from './decode';
 export type { GuitarStage, GuitarRunStats } from './protocol';
 export { GUITAR_MODEL_SLOTS, modelFor, type GuitarModelSlot } from './models';
+export { retunePlan, retuneNotes, isIdentityPlan, type RetunePlan } from './retune';
 
 export interface GuitarProgress {
   stage: GuitarStage;
@@ -91,7 +92,7 @@ export function runGuitarModel(
   slot: GuitarModelSlot,
   onProgress?: (e: GuitarProgress) => void,
   signal?: AbortSignal,
-  opts: { threads?: number; release?: boolean; transfer?: boolean } = {},
+  opts: { threads?: number; release?: boolean; transfer?: boolean; shift?: number } = {},
 ): Promise<GuitarModelResult> {
   if (signal?.aborted) return Promise.reject(abortError());
   const t0 = performance.now();
@@ -157,6 +158,7 @@ export function runGuitarModel(
       tabClasses: model.tabClasses,
       threads,
       release,
+      ...(opts.shift ? { shift: opts.shift } : {}),
     };
     worker.postMessage(req, [data.buffer]);
   });

@@ -13,6 +13,7 @@
  * Probabilities are frame-major: tab[(t * 6 + col) * C + cls], onset[t * 6 + col]. Column 0 is the low E
  * string (Guitab's STRINGS = [6, 5, 4, 3, 2, 1]); string numbers in the result are 1 = high e.
  */
+import type { NoteBend } from './bends';
 /** frames per second of the feature and the model's outputs (22.05 kHz, hop 256; equal to cqt.ts CQT_FPS, kept apart so this file needs no CQT constants) */
 export const FPS = 22050 / 256;
 
@@ -42,6 +43,8 @@ export interface RawGuitarNote {
    * Python code then deletes): how sure the model is of the fret, the app's "check this note" cue.
    */
   fretConf?: number;
+  /** a bend heard on the note (bends.ts) */
+  bend?: NoteBend;
 }
 
 export interface TabProbs {

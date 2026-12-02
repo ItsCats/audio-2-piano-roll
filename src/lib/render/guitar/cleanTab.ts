@@ -8,7 +8,7 @@
  * ('wide'); the guitar can be hidden (the Guitar tab's "Guitar beside the tab").
  */
 import type { TempoInfo } from '../../music/types';
-import type { GuitarNote } from '../../guitar/types';
+import { bendLabel, bendWords, type GuitarNote } from '../../guitar/types';
 import { STRING_LONG_NAMES, STRING_NAMES, UNSURE_CONF } from '../../guitar/tuning';
 
 export interface CleanTabPart {
@@ -78,16 +78,20 @@ const C = {
   body: ['#c7782f', '#8f4b17'],
 };
 
+/** What the tab writes for a note: its fret, or a bend as in printed tab ("7b9", "7b9r7"). */
+export const fretLabel = (n: Pick<GuitarNote, 'fret' | 'bend'>): string => (n.bend ? bendLabel(n.fret, n.bend) : String(n.fret));
+
 /** "Now: G string, fret 5" for a group of notes played together (`names`: another tuning's strings). */
 export function describeNow(notes: readonly GuitarNote[], names?: readonly string[]): string {
   if (!notes.length) return '';
   if (notes.length === 1) {
     const n = notes[0];
     const name = (names ? names[n.string - 1] : STRING_LONG_NAMES[n.string - 1]) ?? `string ${n.string}`;
-    return n.fret === 0 ? `open ${name} string` : `${name} string, fret ${n.fret}`;
+    const bend = n.bend ? `, bend a ${bendWords(n.bend.amount)}${n.bend.release !== undefined ? ' and release' : ''}` : '';
+    return (n.fret === 0 ? `open ${name} string` : `${name} string, fret ${n.fret}`) + bend;
   }
   const sorted = [...notes].sort((a, b) => b.string - a.string);
-  return sorted.map((n) => `${(names ?? STRING_NAMES)[n.string - 1] ?? n.string} ${n.fret}`).join(' · ');
+  return sorted.map((n) => `${(names ?? STRING_NAMES)[n.string - 1] ?? n.string} ${fretLabel(n)}`).join(' · ');
 }
 
 /**
@@ -218,7 +222,7 @@ export class CleanTabRenderer {
     for (const n of this.part.notes) {
       const nx = L.hitX + (n.start - st.time) * L.pps;
       const ny = this.lineY(n.string, L, st.lowOnTop);
-      const half = (fs * 0.62 * String(n.fret).length) / 2 + 8;
+      const half = (fs * 0.62 * fretLabel(n).length) / 2 + 8;
       if (Math.abs(y - ny) > L.lineGap / 2 || Math.abs(x - nx) > half) continue;
       const d = Math.abs(x - nx);
       if (!best || d < best.d) best = { id: n.id, d };
@@ -358,7 +362,7 @@ export class CleanTabRenderer {
     for (const n of visible) {
       const x = X(n.start);
       const y = this.lineY(n.string, L, st.lowOnTop);
-      const label = String(n.fret);
+      const label = fretLabel(n);
       const tw = ctx.measureText(label).width;
       const isNow = nowIds.has(n.id);
       const past = !isNow && n.start + Math.max(n.dur, 0.25) <= st.time;

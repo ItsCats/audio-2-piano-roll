@@ -140,7 +140,7 @@ async function run(req: GuitarRunRequest): Promise<void> {
       return { tab: tab.data as Float32Array, onset: onset.data as Float32Array, classes, ...pitch };
     },
     req.params,
-    { progress: (p) => progress(p), window: req.window, rescue: req.rescue ?? null },
+    { progress: (p) => progress(p), window: req.window, rescue: req.rescue ?? null, shift: req.shift ?? 0 },
   );
   const threads = sessionThreads;
   if (req.release) {
@@ -154,7 +154,7 @@ async function run(req: GuitarRunRequest): Promise<void> {
     notes: r.notes,
     frames: r.probs.frames,
     ms: performance.now() - t0,
-    stats: { fromCache, reusedSession: reused, loadMs, createMs, featureMs: r.featureMs, inferMs: r.inferMs, decodeMs: r.decodeMs, windows: r.windows, threads, classes },
+    stats: { fromCache, reusedSession: reused, loadMs, createMs, featureMs: r.featureMs, inferMs: r.inferMs, decodeMs: r.decodeMs, windows: r.windows, threads, classes, tuningCents: r.tuning ? Math.round(r.tuning.cents * 10) / 10 : null, tuningFix: Math.round(r.tuningCorrection * 10) / 10, lowNotes: { share: Math.round(r.lowNotes.share * 1000) / 1000, midi: r.lowNotes.midi }, band: { low: Number.isFinite(r.band.low) ? Math.round(r.band.low * 10) / 10 : -99, likely: r.band.likely } },
   });
 }
 

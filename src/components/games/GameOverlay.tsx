@@ -1,6 +1,7 @@
 /**
  * "Play a game while you wait": a full-screen layer over the import page with two small piano games
- * (Note Hopper, Key Snake) and the import's progress along the top. Loaded only when opened (its own
+ * (Note Hopper, Key Snake), two instruments to just play (a mini piano, a guitar: MiniPiano.tsx,
+ * MiniGuitar.tsx) and the import's progress along the top. Loaded only when opened (its own
  * chunk). When the import ends it says so over the game ("Your song is ready" / failed / canceled)
  * and pauses the game; the import page does not jump to the Studio while this is open.
  */
@@ -18,9 +19,27 @@ import { Toaster } from '../layout/Toaster';
 import { GameStage, type StageHandle, type StageState } from './GameStage';
 import { createNoteHopper } from './noteHopperEngine';
 import { createKeySnake } from './keySnakeEngine';
+import { MiniPiano } from './MiniPiano';
+import { MiniGuitar } from './MiniGuitar';
+import type { InstrumentId } from '../../lib/games/instruments';
 import type { GameEngine, GameInput } from './engine';
 
 type ImportStatus = 'running' | 'done' | 'failed' | 'canceled';
+
+const INSTRUMENTS: Record<InstrumentId, { name: string; blurb: string; touchHint: string; keyHint: string }> = {
+  piano: {
+    name: 'Mini piano',
+    blurb: 'Just play: a little piano with real piano sound. Slide across the keys, or use several fingers.',
+    touchHint: 'Tap or slide on the keys',
+    keyHint: 'Click, or play with the A–L keys',
+  },
+  guitar: {
+    name: 'Guitar',
+    blurb: 'Just play: tap the frets, strum across the strings, or tap a chord. Clean, crunchy or distorted.',
+    touchHint: 'Tap a fret or a chord',
+    keyHint: 'Click the frets, keys 1–8 for chords',
+  },
+};
 
 const GAMES: Record<GameId, { name: string; blurb: string; touchHint: string; keyHint: string }> = {
   'note-hopper': {
@@ -81,6 +100,7 @@ export default function GameOverlay({ jobId, onClose, onOpenSong }: { jobId: num
   const [touch] = useState(isTouchDevice);
   const [reducedMotion] = useState(prefersReducedMotion);
   const [game, setGame] = useState<GameId | null>(null);
+  const [instrument, setInstrument] = useState<InstrumentId | null>(null);
   const [paused, setPaused] = useState(false);
   const [soundOn, setSoundOn] = useState(loadSoundOn);
   const [stage, setStage] = useState<StageState>({ phase: 'ready', score: 0 });
@@ -116,10 +136,17 @@ export default function GameOverlay({ jobId, onClose, onOpenSong }: { jobId: num
   }, [game, reducedMotion]);
 
   const phaseRef = useRef<StageState['phase']>('ready');
+  const pickInstrument = (i: InstrumentId) => {
+    synth.current?.unlock();
+    setGame(null);
+    setPaused(false);
+    setInstrument(i);
+  };
   const pick = (g: GameId | null) => {
     // picking a game is a tap / click: make the sound ready now, so the first hop doesn't wait for it
     if (g) synth.current?.unlock();
     phaseRef.current = 'ready';
+    setInstrument(null);
     setGame(g);
     setStage({ phase: 'ready', score: 0 });
     setPaused(false);
@@ -176,11 +203,11 @@ export default function GameOverlay({ jobId, onClose, onOpenSong }: { jobId: num
   // a new screen inside the layer: focus its first control
   useEffect(() => {
     const t = setTimeout(() => {
-      const el = root.current?.querySelector<HTMLElement>(notice ? '[data-notice-focus]' : game ? '[role="application"]' : '[data-autofocus]');
+      const el = root.current?.querySelector<HTMLElement>(notice ? '[data-notice-focus]' : game ? '[role="application"]' : instrument ? '[data-instrument] button' : '[data-autofocus]');
       el?.focus({ preventScroll: true });
     }, 0);
     return () => clearTimeout(t);
-  }, [game, notice]);
+  }, [game, instrument, notice]);
 
   const toggleSound = () => {
     const on = !soundOn;
@@ -200,6 +227,7 @@ export default function GameOverlay({ jobId, onClose, onOpenSong }: { jobId: num
       if (e.key === 'Escape') {
         e.preventDefault();
         if (notice) setNotice(null);
+        else if (instrument) setInstrument(null);
         else if (game && playing && !paused) setPaused(true);
         else onClose();
       } else if ((e.key === 'p' || e.key === 'P') && game && playing) {
@@ -221,18 +249,19 @@ export default function GameOverlay({ jobId, onClose, onOpenSong }: { jobId: num
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
-  }, [notice, game, playing, paused, onClose, togglePause]);
+  }, [notice, game, instrument, playing, paused, onClose, togglePause]);
 
   const keepPlaying = () => setNotice(null);
   const songId = status === 'done' ? job?.songId : undefined;
   const info = game ? GAMES[game] : null;
+  const inst = instrument ? INSTRUMENTS[instrument] : null;
 
   return createPortal(
     <div
       ref={root}
       role="dialog"
       aria-modal="true"
-      aria-label={info ? info.name : 'Games'}
+      aria-label={info ? info.name : inst ? inst.name : 'Games'}
       className="animate-fade-in fixed inset-0 z-[58] flex flex-col bg-ink-950"
       style={{
         paddingTop: 'env(safe-area-inset-top)',
@@ -246,7 +275,7 @@ export default function GameOverlay({ jobId, onClose, onOpenSong }: { jobId: num
     >
       {/* top bar: back / close, the import's progress, sound and pause */}
       <div className="flex items-center gap-2 border-b border-ink-800 px-2 py-2 sm:px-4">
-        {game ? (
+        {game || instrument ? (
           <IconBtn label="All games" onClick={() => pick(null)}>
             <ChevronLeft size={20} />
           </IconBtn>
@@ -264,15 +293,24 @@ export default function GameOverlay({ jobId, onClose, onOpenSong }: { jobId: num
             {paused ? <Play size={19} /> : <Pause size={19} />}
           </IconBtn>
         )}
-        {game && (
+        {(game || instrument) && (
           <IconBtn label="Close games" onClick={onClose}>
             <X size={20} />
           </IconBtn>
         )}
       </div>
 
-      {!game || !engine || !info ? (
-        <Picker touch={touch} onPick={pick} />
+      {inst && instrument ? (
+        <div data-instrument className="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-3 pt-2 pb-3 sm:px-6 sm:pb-6" style={{ touchAction: 'pan-y' }}>
+          <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col">
+            <h2 className="px-1 pb-2 text-[15px] font-semibold text-ink-50">{inst.name}</h2>
+            {instrument === 'piano' ? <MiniPiano muted={!soundOn} touch={touch} held={!!notice} /> : <MiniGuitar muted={!soundOn} touch={touch} held={!!notice} />}
+            {!soundOn && <p className="mt-2 text-center text-[12px] text-warn">The sound is off: turn it on at the top.</p>}
+          </div>
+          {notice && <ImportNotice status={notice} error={job?.id === jobId ? job.error : undefined} songId={songId} onOpenSong={onOpenSong} onBack={onClose} onKeepPlaying={keepPlaying} />}
+        </div>
+      ) : !game || !engine || !info ? (
+        <Picker touch={touch} onPick={pick} onPickInstrument={pickInstrument} />
       ) : (
         // the game: no scrolling, zooming or pinching (taps and swipes are the game's)
         <div
@@ -345,7 +383,7 @@ export default function GameOverlay({ jobId, onClose, onOpenSong }: { jobId: num
           {game === 'key-snake' && touch && <DPad onDir={(dir) => stageHandle.current?.input({ kind: 'dir', dir })} />}
         </div>
       )}
-      {!game && notice && (
+      {!game && !instrument && notice && (
         <div className="absolute inset-x-0 top-[61px] bottom-0">
           <ImportNotice status={notice} error={job?.id === jobId ? job.error : undefined} songId={songId} onOpenSong={onOpenSong} onBack={onClose} onKeepPlaying={keepPlaying} />
         </div>
@@ -488,7 +526,7 @@ function ImportNotice({
   );
 }
 
-function Picker({ touch, onPick }: { touch: boolean; onPick: (g: GameId) => void }) {
+function Picker({ touch, onPick, onPickInstrument }: { touch: boolean; onPick: (g: GameId) => void; onPickInstrument: (i: InstrumentId) => void }) {
   const ids: GameId[] = ['note-hopper', 'key-snake'];
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5" style={{ touchAction: 'pan-y' }}>
@@ -517,8 +555,58 @@ function Picker({ touch, onPick }: { touch: boolean; onPick: (g: GameId) => void
             </button>
           ))}
         </div>
+        <h3 className="mt-7 text-[15px] font-semibold text-ink-50">Or just play</h3>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          {(['piano', 'guitar'] as InstrumentId[]).map((id) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onPickInstrument(id)}
+              className="focus-ring flex flex-col gap-3 rounded-2xl border border-ink-700 bg-ink-850 p-4 text-left transition-colors hover:border-accent-600 hover:bg-ink-800"
+              style={{ touchAction: 'manipulation' }}
+            >
+              {id === 'piano' ? <PianoIcon /> : <GuitarIcon />}
+              <span>
+                <span className="block text-[16px] font-semibold text-ink-50">{INSTRUMENTS[id].name}</span>
+                <span className="mt-1 block text-[13px] leading-snug text-ink-200">{INSTRUMENTS[id].blurb}</span>
+                <span className="mt-2 block text-[12px] text-ink-300">{touch ? INSTRUMENTS[id].touchHint : INSTRUMENTS[id].keyHint}</span>
+              </span>
+            </button>
+          ))}
+        </div>
       </div>
     </div>
+  );
+}
+
+function PianoIcon() {
+  return (
+    <svg width="64" height="40" viewBox="0 0 64 40" aria-hidden="true">
+      <rect x="0" y="0" width="64" height="40" rx="8" fill="#0c0c10" />
+      {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+        <rect key={i} x={4 + i * 8} y="6" width="7.2" height="28" rx="1.2" fill={i === 2 ? '#a9bbff' : '#dcdce4'} />
+      ))}
+      {[0, 1, 3, 4, 5].map((i) => (
+        <rect key={`b${i}`} x={9 + i * 8} y="6" width="4.4" height="17" rx="0.8" fill="#15151b" />
+      ))}
+    </svg>
+  );
+}
+
+function GuitarIcon() {
+  return (
+    <svg width="64" height="40" viewBox="0 0 64 40" aria-hidden="true">
+      <rect x="0" y="0" width="64" height="40" rx="8" fill="#0c0c10" />
+      <rect x="6" y="6" width="52" height="28" rx="2" fill="#3a2618" />
+      <rect x="10" y="6" width="2.5" height="28" fill="#d8d2c2" />
+      {[22, 33, 44, 54].map((x) => (
+        <rect key={x} x={x} y="6" width="1" height="28" fill="#9a958a" />
+      ))}
+      {[0, 1, 2, 3, 4, 5].map((i) => (
+        <rect key={`s${i}`} x="6" y={9 + i * 4.4} width="52" height={0.6 + i * 0.25} fill="#e6e2d8" />
+      ))}
+      <circle cx="38.5" cy="17.8" r="3.2" fill="#6d8cff" />
+    </svg>
   );
 }
 

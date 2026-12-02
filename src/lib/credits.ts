@@ -98,7 +98,7 @@ export const CREDITS: CreditGroup[] = [
         license: 'CC BY 4.0; SynthTab: CC BY-NC 4.0 (non-commercial)',
         licenseUrl: LIC.ccby4,
         url: 'https://zenodo.org/records/3371780',
-        note: 'Amp captures from the Neural Amp Modeler community (GPL v3) and guitarix cabinet impulse responses (GPL-2.0-or-later) were used only to make training audio sound like real amps; nothing from them is in the models or the app.',
+        note: 'Amp captures from the Neural Amp Modeler community (GPL v3) and guitarix cabinet impulse responses (GPL-2.0-or-later) were used only to make training audio sound like real amps; nothing from them is in the models or the app. The High accuracy model also practiced on full-song-like clips: training recordings mixed with a band made by our own code, then passed through SCNet (below), as the app does for “Full song”.',
       },
       {
         name: 'SCNet',
