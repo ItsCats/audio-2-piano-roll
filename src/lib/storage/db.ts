@@ -10,6 +10,7 @@ import { bumpNoteIds } from '../music/cleanup';
 import { sanitizeHandVideo } from '../handcam/calibration';
 import { sanitizeSheetData } from '../sheet/sanitize';
 import { sanitizeGuitar } from '../guitar/sanitize';
+import { decodePercents } from '../fileNames';
 
 export interface MediaItem {
   id: string;
@@ -205,6 +206,8 @@ export async function getSong(id: string): Promise<Song | undefined> {
 /** A song as read from the store, made ready for use (note ids, damaged sheet, guitar and hands video data). */
 function prepared<T extends Song>(song: T | undefined): T | undefined {
   if (song) {
+    // an older import named after a web address's file name ("%5BLive%5D%20Song" → "[Live] Song")
+    if (typeof song.title === 'string') song.title = decodePercents(song.title);
     bumpNoteIds(song.base);
     for (const a of Object.values(song.arrangements)) bumpNoteIds(a.notes);
     // damaged sheet-edit data (grid lock, pins) is dropped: the sheet is then generated as before
@@ -224,6 +227,7 @@ function prepared<T extends Song>(song: T | undefined): T | undefined {
 
 export async function listSummaries(): Promise<SongSummary[]> {
   const all = await (await db()).getAll('summaries');
+  for (const x of all) if (typeof x.title === 'string') x.title = decodePercents(x.title);
   return all.sort((a, b) => (b.lastPlayedAt ?? b.updatedAt) - (a.lastPlayedAt ?? a.updatedAt));
 }
 
