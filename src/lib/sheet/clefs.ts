@@ -5,7 +5,7 @@
  * high / very low notes, decided per run of notes rather than per measure.
  */
 import { diatonic, spell } from './spelling';
-import type { Chord, ClefSign, Ottava, StaffVoices } from './types';
+import { DIV, type Chord, type ClefSign, type Ottava, type StaffVoices } from './types';
 
 /** Lines above and below each clef's staff, as diatonic numbers (C0 = 0). */
 const STAFF_RANGE: Record<ClefSign, [number, number]> = { G: [30, 38], F: [18, 26] }; // E4–F5, G2–A3
@@ -78,10 +78,19 @@ export function chooseClefs(notesPerMeasure: number[][], defaultClef: ClefSign, 
 
 /**
  * Octave marks for one staff. A run is a sequence of consecutive onsets (both voices) whose notes
- * are all ≥ E5 (76) with at least one ≥ E6 (88) in a treble clef → 8va, or all ≤ E2 (40) with at
- * least one ≤ G1 (31) in a bass clef → 8vb. Runs need 2+ notes, must stay within one clef, and no
- * other note may sound across their edges. Marks the start/stop chords and returns the runs.
+ * are all ≥ E5 (76) in a treble clef → 8va, or all ≤ E2 (40) in a bass clef → 8vb. Like printed
+ * piano music, a few notes on ledger lines stay on ledger lines: a run gets a mark when it lasts
+ * at least OTTAVA_MIN_QUARTERS and reaches E6 (88) / F1 (29), or, however short, when it reaches
+ * C7 (96) / C1 (24), too far to read on ledger lines. Runs need 2+ notes, must stay within one
+ * clef, and no other note may sound across their edges. Marks the start/stop chords and returns
+ * the runs.
  */
+export const OTTAVA_MIN_QUARTERS = 6;
+const OTTAVA_HIGH = 88;
+const OTTAVA_LOW = 29;
+const OTTAVA_VERY_HIGH = 96;
+const OTTAVA_VERY_LOW = 24;
+
 export function findOttavas(sv: StaffVoices, clefAt: (pos: number) => ClefSign, clefChangeAfter: (pos: number) => number): Ottava[] {
   const all: { c: Chord; v: number }[] = [];
   sv.voices.forEach((voice, v) => voice.forEach((c) => all.push({ c, v })));
@@ -101,11 +110,14 @@ export function findOttavas(sv: StaffVoices, clefAt: (pos: number) => ClefSign, 
   const tryRun = (i: number, k: number, clef: ClefSign, limit: number) => {
     const items = onsets.slice(i, k + 1).flatMap((g) => g.items);
     const ms = items.flatMap((x) => x.c.midis);
-    const extreme = clef === 'G' ? ms.some((m) => m >= 88) : ms.some((m) => m <= 31);
-    if (ms.length < 2 || !extreme) return null;
+    if (ms.length < 2) return null;
     const start = onsets[i].on;
     const stopItem = items.reduce((a, b) => (b.c.off > a.c.off || (b.c.off === a.c.off && b.v < a.v) ? b : a));
     const stop = stopItem.c.off;
+    const long = stop - start >= OTTAVA_MIN_QUARTERS * DIV;
+    const far = clef === 'G' ? ms.some((m) => m >= OTTAVA_VERY_HIGH) : ms.some((m) => m <= OTTAVA_VERY_LOW);
+    const extreme = clef === 'G' ? ms.some((m) => m >= OTTAVA_HIGH) : ms.some((m) => m <= OTTAVA_LOW);
+    if (!far && !(long && extreme)) return null;
     if (stop > limit) return null;
     const inRun = new Set(items.map((x) => x.c));
     if (all.some((x) => !inRun.has(x.c) && x.c.on < stop && x.c.off > start)) return null;
