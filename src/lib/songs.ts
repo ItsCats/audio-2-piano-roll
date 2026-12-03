@@ -4,6 +4,7 @@ import { autoPedal, isAudioSong } from './music/autoPedal';
 import { detectKey } from './music/theory';
 import { songDuration } from './music/cleanup';
 import { newId } from './storage/db';
+import { decodePercents } from './fileNames';
 import type { ParsedMidi } from './music/midi';
 import type { ParsedScore } from './score';
 import { bachPreludeDemo } from './music/demo';
@@ -485,7 +486,7 @@ export function regenerate(song: Song, which: Difficulty[]): Song {
 }
 
 export function titleFromFileName(name: string): string {
-  return name
+  return decodePercents(name)
     .replace(/\.[a-z0-9]+$/i, '')
     .replace(/[_]+/g, ' ')
     .replace(/\s+/g, ' ')

@@ -3,10 +3,10 @@
  * treble staff and 5/6 on the bass staff. Can write a range of measures (for rendering the sheet
  * in chunks): the range starts with a complete <attributes> block and the octave marks in force.
  */
-import { AccidentalTracker, spellChord, type Spelled } from './spelling';
+import { AccidentalTracker, type Spelled } from './spelling';
 import { DIV, type Chord, type Score, type Staff } from './types';
 import { buckets, segments, toneTie, voiceItems, type Item } from './voiceItems';
-import { keyAt } from './keys';
+import { keyAt, spellChordAt } from './keys';
 import { writtenIndex } from './written';
 import type { DynamicValue, SheetMark } from '../music/types';
 import { DYNAMIC_LEVEL } from './dynamics';
@@ -41,8 +41,7 @@ const spelledMemo = new WeakMap<Chord, Spelled[]>();
 export function spelled(score: Score, c: Chord): Spelled[] {
   let sp = spelledMemo.get(c);
   if (!sp) {
-    const k = score.keys.length > 1 ? keyAt(score, score.time.measureOf(c.on)) : null;
-    spelledMemo.set(c, (sp = k ? spellChord(c.midis, k.fifths, k.minorTonic) : spellChord(c.midis, score.fifths, score.minorTonic)));
+    spelledMemo.set(c, (sp = spellChordAt(score, score.time.measureOf(c.on), c.midis)));
     // tones tied over from the chord before keep its spelling
     if (c.prev && c.tieIn?.length) {
       const ps = segments(c.prev);

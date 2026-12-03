@@ -4,7 +4,8 @@ import { chooseClefs, findOttavas } from './clefs';
 import { buildGrid, gridFromLock } from './grid';
 import { quantize, type RawNote } from './quantize';
 import { keyFifths } from './spelling';
-import { minorTonicOf } from './keys';
+import { keyAt, minorTonicOf } from './keys';
+import { autoKeySections, spellingKeys } from './keyPlan';
 import { DIV, LEVEL_RULES, type ClefSign, type KeySig, type NoteMarks, type Score, type StaffVoices, type TempoMark, type TimeMap } from './types';
 import { assignVoices } from './voices';
 
@@ -26,6 +27,11 @@ export interface ScoreInput {
   marks?: SheetMark[];
   /** Arrangement.pedal when Arrangement.showPedal: written as pedal marks. */
   pedal?: PedalRange[];
+  /**
+   * Key changes for long passages in another key when no key signatures were placed on the sheet
+   * (keyPlan.ts autoKeySections). Default true; off for songs read from sheet music.
+   */
+  autoKeys?: boolean;
 }
 
 /** Quarters in one beat of a tempo unit. */
@@ -134,6 +140,15 @@ export function buildScore(input: ScoreInput): Score {
     ({ fifths, mode, minorTonic } = keys[0]);
     for (let i = keys.length - 1; i > 0; i--) if (keys[i].fifths === keys[i - 1].fifths && keys[i].mode === keys[i - 1].mode) keys.splice(i, 1);
   }
+  // notes per pitch class per measure: key changes for long passages in another key (only when
+  // no key signatures were placed on the sheet), and measures spelled in a key they borrow from
+  const counts = Array.from({ length: measureCount }, () => new Array<number>(12).fill(0));
+  for (const sv of staves) for (const v of sv.voices) for (const c of v) if (!c.tieIn?.length) for (const m of c.midis) counts[Math.min(measureCount - 1, time.measureOf(c.on))][m % 12]++;
+  if (input.autoKeys !== false && !(input.lock && input.keys?.length)) {
+    for (const [m, f] of autoKeySections(counts, fifths).slice(1))
+      keys.push(f === fifths ? { measure: m, fifths, mode, minorTonic } : { measure: m, fifths: f, mode: 'major' });
+  }
+  const spellKeys = spellingKeys(counts, (m) => keyAt({ keys, fifths, mode, minorTonic }, m).fifths);
 
   // clefs per staff per measure from the notes shown in each measure
   const clefs = staves.map((sv) => {
@@ -170,6 +185,7 @@ export function buildScore(input: ScoreInput): Score {
     ottavas,
     tempoMarks: tempoMarks(time, measureStartTimes, measureCount, input.lock ? input.tempos : undefined),
     keys,
+    ...(spellKeys.size ? { spellKeys } : {}),
     ...extras(input, time, rules.level),
   };
 }

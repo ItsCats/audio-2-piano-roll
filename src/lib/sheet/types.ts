@@ -174,6 +174,11 @@ export interface Score {
   tempoMarks: TempoMark[];
   /** Key signatures (the first at measure 0: fifths / mode / minorTonic above). */
   keys: KeySig[];
+  /**
+   * Measures spelled as in a nearby key without a printed change (borrowed chords: A♭ rather than
+   * G♯ next to an E♭), measure → fifths (keyPlan.ts spellingKeys); absent: none.
+   */
+  spellKeys?: Map<number, number>;
   /** Markings of the level (dynamics, hairpins, words, slurs); absent: none. */
   marks?: SheetMark[];
   /** Fingering and articulations by Song note id; absent: none. */

@@ -21,7 +21,8 @@ export function lineBudget(widthPx: number, zoom: number): number {
 
 /**
  * First measure of every line (always starts with 0). A measure is about 1 + 0.3 × its distinct
- * onsets wide; a line holds at most `budget` units and 1–6 measures.
+ * onsets wide; a line holds at most `budget` units and 1–6 measures. A last line of a single
+ * measure joins the line before when that line still fits within budget + 30 %.
  */
 export function systemBreaks(score: Score, budget: number, prevBreaks?: number[]): number[] {
   const ons = onsetsPerMeasure(score);
@@ -55,6 +56,13 @@ export function systemBreaks(score: Score, budget: number, prevBreaks?: number[]
     }
     used += w + (count === 0 && m > 0 ? 0.6 : 0); // clef + key at the start of a line
     count++;
+  }
+  // a last line of one measure joins the line before when that still fits (budget + 30 %)
+  if (out.length > 1 && out[out.length - 1] === score.measureCount - 1 && out[out.length - 1] > from) {
+    const a = out[out.length - 2];
+    let w = a > 0 ? 0.6 : 0;
+    for (let m = a; m < score.measureCount; m++) w += width(m);
+    if (score.measureCount - a <= 6 && w <= budget * 1.3) out.pop();
   }
   return out;
 }

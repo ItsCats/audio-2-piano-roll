@@ -10,6 +10,7 @@ import { chooseClefs } from '../../src/lib/sheet/clefs';
 import { buildScore } from '../../src/lib/sheet/score';
 import { toMusicXml, xmlEscape } from '../../src/lib/sheet/musicxml';
 import { systemBreaks } from '../../src/lib/sheet/layout';
+import { autoKeySections, spellingKeys } from '../../src/lib/sheet/keyPlan';
 import { DIV, LEVEL_RULES, type QNote } from '../../src/lib/sheet/types';
 import { regularBeats } from '../../src/lib/music/beats';
 
@@ -453,9 +454,9 @@ describe('sheet compound meters', () => {
 });
 
 describe('sheet clefs and octave marks', () => {
-  it('marks a high run 8va and a low bass run 8vb', () => {
-    const notes = [76, 84, 88, 91, 86].map((m, i) => note(m, i * 0.25, 0.25)).concat([28, 31, 33].map((m, i) => note(m, 2 + i * 0.5, 0.5, 'L')));
-    const score = buildScore({ notes, tempo: tempo(120), duration: 4, level: 'hard' });
+  it('marks a long high run 8va and a long low bass run 8vb', () => {
+    const notes = [84, 88, 91, 86, 88, 93, 91, 88].map((m, i) => note(m, i * 0.5, 0.5)).concat([28, 31, 33, 28, 31, 26].map((m, i) => note(m, 4 + i * 0.5, 0.5, 'L')));
+    const score = buildScore({ notes, tempo: tempo(120), duration: 8, level: 'hard' });
     expect(score.ottavas.map((o) => [o.staff, o.shift])).toEqual([
       [1, 8],
       [2, -8],
@@ -464,6 +465,12 @@ describe('sheet clefs and octave marks', () => {
     expect(xml).toContain('<octave-shift type="down" size="8"/>');
     expect(xml).toContain('<octave-shift type="up" size="8"/>');
     expect(xml.match(/<octave-shift type="stop"/g)).toHaveLength(2);
+  });
+  it('leaves a short run on ledger lines, unless it goes very high', () => {
+    const short = [76, 84, 88, 91, 86].map((m, i) => note(m, i * 0.25, 0.25)).concat([28, 31, 33].map((m, i) => note(m, 2 + i * 0.5, 0.5, 'L')));
+    expect(buildScore({ notes: short, tempo: tempo(120), duration: 4, level: 'hard' }).ottavas).toHaveLength(0);
+    const veryHigh = [91, 96, 100, 98].map((m, i) => note(m, i * 0.25, 0.25));
+    expect(buildScore({ notes: veryHigh, tempo: tempo(120), duration: 4, level: 'hard' }).ottavas.map((o) => o.shift)).toEqual([8]);
   });
   it('keeps the 8vb when a long low note joins the end of the run', () => {
     // A0…E1 run, then a held C2 (also low) that sounds across later left-hand notes
@@ -484,6 +491,58 @@ describe('sheet clefs and octave marks', () => {
     const low = [[64, 67], [65, 69], ...Array.from({ length: 4 }, () => [43, 45, 47, 41, 40, 43]), [64, 67], [65, 69]];
     expect(chooseClefs(low, 'G', true)).toEqual(['G', 'G', 'F', 'F', 'F', 'F', 'G', 'G']);
     expect(new Set(chooseClefs(low, 'G', false)).size).toBe(1);
+  });
+});
+
+describe('sheet key plan', () => {
+  // counts[m][pc]: notes of each pitch class in measure m
+  const measure = (pcs: number[]) => {
+    const c = new Array<number>(12).fill(0);
+    for (const pc of pcs) c[pc]++;
+    return c;
+  };
+  const cMajor = measure([0, 4, 7, 2, 5, 9, 11, 0]);
+  const eMajor = measure([4, 8, 11, 6, 1, 3, 9, 4]);
+  const borrowed = measure([8, 0, 3, 7, 3, 10]); // A♭ C E♭ G E♭ B♭
+  it('gives a long passage in another key its own key signature', () => {
+    const counts = [...Array(8).fill(cMajor), ...Array(10).fill(eMajor), ...Array(6).fill(cMajor)];
+    expect(autoKeySections(counts, 0)).toEqual([
+      [0, 0],
+      [8, 4],
+      [18, 0],
+    ]);
+  });
+  it('keeps the key through a short borrowed passage, and spells it in the nearby key', () => {
+    const counts = [...Array(6).fill(cMajor), borrowed, borrowed, ...Array(6).fill(cMajor)];
+    expect(autoKeySections(counts, 0)).toEqual([[0, 0]]);
+    const sk = spellingKeys(counts, () => 0);
+    expect([...sk.keys()]).toEqual([6, 7]);
+    expect(sk.get(6)! < 0).toBe(true);
+  });
+  it('spells a borrowed chord with flats but leaves a diminished chord alone', () => {
+    const notes = [
+      ...[60, 64, 67, 72].map((m, i) => note(m, i * 0.5, 0.5)),
+      // ♭VI: A♭ C E♭, then E♭ G
+      ...[56, 60, 63].map((m) => note(m, 2, 1)),
+      ...[63, 67].map((m) => note(m, 3, 1)),
+      // C♯ diminished seventh: C♯ E G B♭
+      ...[61, 64, 67, 70].map((m) => note(m, 4, 2)),
+      ...[60, 64, 67, 72].map((m, i) => note(m, 6 + i * 0.5, 0.5)),
+    ];
+    const score = buildScore({ notes, tempo: tempo(120), key: { tonic: 0, mode: 'major' }, duration: 8, level: 'hard' });
+    const names = (m: number) =>
+      [...toMusicXml(score, { title: 't' }).match(new RegExp(`<measure number="${m}"[\\s\\S]*?</measure>`))![0].matchAll(/<step>(\w)<\/step>(?:<alter>(-?1)<\/alter>)?/g)].map(
+        ([, st, a]) => st + (a === '1' ? '#' : a === '-1' ? 'b' : ''),
+      );
+    expect(names(2)).toEqual(['Ab', 'C', 'Eb', 'Eb', 'G']);
+    expect(names(3)).toEqual(['C#', 'E', 'G', 'Bb']);
+  });
+  it('does not leave a single measure alone on the last line', () => {
+    // nine measures at four per line would leave the ninth by itself
+    const notes = Array.from({ length: 36 }, (_, i) => note(60 + (i % 5), i * 0.5, 0.5));
+    const score = buildScore({ notes, tempo: tempo(120), duration: 18, level: 'hard' });
+    expect(score.measureCount).toBe(9);
+    expect(systemBreaks(score, 11)).toEqual([0, 4]);
   });
 });
 

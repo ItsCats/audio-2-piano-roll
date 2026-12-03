@@ -1,3 +1,5 @@
+import { DOWNLOAD_URL_LIFETIME_MS, saveBlobAs } from '../saveBlob';
+import { decodePercents } from '../fileNames';
 import { sanitizeSheetData } from '../sheet/sanitize';
 import { sanitizeGuitar } from '../guitar/sanitize';
 import type { Difficulty, Song } from '../music/types';
@@ -9,25 +11,16 @@ import type { AudioSettings } from '../audio/types';
 import { saveSong, newId } from '../storage/db';
 import { bumpNoteIds } from '../music/cleanup';
 
+/** A file name that saves everywhere (iPhone Files included): no path or escape characters. */
 export function safeFileName(s: string): string {
-  return s.replace(/[\\/:*?"<>|]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'piano2vision';
+  return decodePercents(s).replace(/[\\/:*?"<>|%#\u0000-\u001f]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 80).trim() || 'piano2vision';
 }
 
-/**
- * How long a download's link stays valid. Safari on iPhone first asks "Do you want to download…?" and
- * reads the file only after the tap: a link revoked before that gives a failed or empty download.
- */
-export const DOWNLOAD_URL_LIFETIME_MS = 10 * 60_000;
+export { DOWNLOAD_URL_LIFETIME_MS };
 
+/** Saves a file: a download, or on iPhone / iPad the Share sheet (lib/saveBlob.ts). */
 export function downloadBlob(blob: Blob, name: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_LIFETIME_MS);
+  saveBlobAs(blob, name);
 }
 
 export async function downloadMidi(song: Song, difficulty: Difficulty): Promise<void> {
