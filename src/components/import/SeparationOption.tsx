@@ -5,7 +5,7 @@ import { useSettings } from '../../state/settingsStore';
 import { separationAvailability, separationChoice, serverHasStems, serverHealth, useImport, type PresetId, type SeparationAvailability } from '../../state/importStore';
 import { configuredBackendUrl } from '../../lib/backend/client';
 import { estimateSeparationMB, formatMemory, separationSupport } from '../../lib/separation';
-import { pianoSpecialistSupport } from '../../lib/pianoSpecialist';
+import { pianoSpecialistSupport, type PianoModelId } from '../../lib/pianoSpecialist';
 
 /**
  * Where "Separate vocals & drums" would run and whether it is ticked for the current detection
@@ -72,7 +72,7 @@ export const PIANO_PART_LIMITS = 'Guitars, synths and other instruments stay in:
 
 /**
  * The checkbox's words: "Remove singing and drums" under Piano solo (`piano`), "Separate vocals &
- * drums" elsewhere. `modelEst`: the high-accuracy piano model's seconds per minute when it is ticked
+ * drums" elsewhere. `modelEst`: the picked piano solo model's seconds per minute when it runs
  * (it runs after the separation, so the times add up; the memory peak stays the separation's).
  */
 export function separationOptionText(o: { piano: boolean; engine: 'server' | 'browser' | null; est: number; maxSeconds: number; modelEst?: number; lowMemory?: boolean; reason?: string }): {
@@ -95,7 +95,7 @@ export function separationOptionText(o: { piano: boolean; engine: 'server' | 'br
 /**
  * `unusedReason`: separation does not apply to this import (shown unticked and disabled, with the reason; the remembered choice is kept).
  * Under "Piano solo" (or `preset` "piano": the Record tab) it is "Remove singing and drums": only the
- * piano part is transcribed, with either model (`pianoModel`: the high-accuracy piano model is ticked).
+ * piano part is transcribed, with any model (`pianoModel`: the piano solo model that runs after it, if any).
  */
 export function SeparationOption({
   className,
@@ -107,13 +107,13 @@ export function SeparationOption({
   className?: string;
   unusedReason?: string;
   preset?: PresetId;
-  pianoModel?: boolean;
+  pianoModel?: PianoModelId | false;
   /** the recording's length, when known ("Analyze again") */
   seconds?: number;
 }) {
   const { avail, checked: chosen, setChecked, preset } = useSeparationChoice(presetOverride, seconds);
   const piano = preset === 'piano';
-  const modelEst = useMemo(() => (pianoModel ? pianoSpecialistSupport().estSecondsPerMinute : 0), [pianoModel]);
+  const modelEst = useMemo(() => (pianoModel ? pianoSpecialistSupport(undefined, undefined, undefined, pianoModel).estSecondsPerMinute : 0), [pianoModel]);
   const disabled = !avail.available || !!unusedReason;
   const checked = chosen && !unusedReason;
   const lowMemory = avail.engine === 'browser' && !avail.browser.recommended;

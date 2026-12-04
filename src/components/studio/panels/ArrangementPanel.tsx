@@ -312,7 +312,7 @@ export function ArrangementPanel() {
     if (!r.changed) {
       const offer = audioSong && reanalyzeSupport(cur, stored === 'yes').ok;
       if (offer)
-        toast.info(`${L} is already as detected`, 'Nothing to reset. To detect the notes again, for example with the high-accuracy piano model, use Analyze again.', {
+        toast.info(`${L} is already as detected`, 'Nothing to reset. To detect the notes again, for example with another piano model, use Analyze again.', {
           actions: [{ label: 'Analyze again', variant: 'primary', onClick: () => useStudio.getState().setAnalyzeOpen(true) }],
           ttl: 12000,
         });
@@ -437,7 +437,7 @@ export function ArrangementPanel() {
             <>
               <dt className="text-ink-300">Engine</dt>
               <dd className="text-right text-ink-100">
-                {t.method === 'piano-specialist' ? 'Piano model (Kong et al.)' : 'Basic Pitch'} · {t.backend.toUpperCase()}
+                {t.method === 'piano-specialist' ? (t.pianoModel === 'fast' || t.pianoModel === 'normal' ? `${t.pianoModel === 'fast' ? 'Fast' : 'Normal'} piano model` : 'Piano model (Kong et al.)') : 'Basic Pitch'} · {t.backend.toUpperCase()}
               </dd>
             </>
           )}
@@ -532,7 +532,7 @@ export function ArrangementPanel() {
         </div>
         <p className="text-[11.5px] leading-snug text-ink-400">
           Reset puts one level back to the notes found when the song was analyzed.
-          {audioSong ? ' To find the notes again with other settings, like the high-accuracy piano model, use Analyze again above.' : ''}
+          {audioSong ? ' To find the notes again with other settings, like another piano model, use Analyze again above.' : ''}
         </p>
       </Section>
 

@@ -17,6 +17,9 @@ interface RefNote {
 
 type Engine = 'specialist' | 'basic-pitch';
 
+/** which piano solo model the specialist runs (?model=fast|normal|high; default high, the teacher) */
+const pianoModel = (new URLSearchParams(location.search).get('model') ?? 'high') as 'fast' | 'normal' | 'high';
+
 /**
  * Greedy one-to-one matching, pitch exact, onset within `tol` (as tests/e2e/harness.ts). With
  * offsets, a match also needs the offset within max(50 ms, 20 % of the reference duration) — the
@@ -80,7 +83,7 @@ async function transcribe(blob: Blob, engine: Engine, signal?: AbortSignal) {
       if (typeof e.progress === 'number') maxProgress = Math.max(maxProgress, e.progress);
     },
     signal,
-    engine === 'specialist' ? { engine: 'piano-specialist' } : {},
+    engine === 'specialist' ? { engine: 'piano-specialist', pianoModel } : {},
   );
   if (lastStage) stages[lastStage] = (stages[lastStage] ?? 0) + performance.now() - last;
   return { res, ms: Math.round(performance.now() - t0), stagesMs: Object.fromEntries(Object.entries(stages).map(([k, v]) => [k, Math.round(v)])), maxProgress };
@@ -171,7 +174,7 @@ async function runAbort(seconds = 20) {
         }
       },
       ac.signal,
-      { engine: 'piano-specialist' },
+      { engine: 'piano-specialist', pianoModel },
     );
     return { rejected: false, abortedDuringAnalysis: !!abortedAt, ms: Math.round(performance.now() - t0) };
   } catch (err) {
@@ -186,7 +189,7 @@ async function runAbort(seconds = 20) {
 
 async function support() {
   const { pianoSpecialistSupport } = await import('../../src/lib/pianoSpecialist');
-  return pianoSpecialistSupport();
+  return { ...pianoSpecialistSupport(undefined, undefined, undefined, pianoModel), model: pianoModel };
 }
 
 Object.assign(window, { runSynthetic, runExcerpt, runAbort, support });

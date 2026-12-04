@@ -268,7 +268,7 @@ describe('the piano model on the piano part', () => {
 
   it('without pianoPart the model ignores separation as before (warning kept)', async () => {
     const r = await P.transcribeAudio(blob(), piano, () => {}, undefined, { separation: browserSep(), engine: 'piano-specialist' });
-    expect(r.info.warnings).toContain('"Separate vocals & drums" is not used with the high-accuracy piano model.');
+    expect(r.info.warnings).toContain('"Separate vocals & drums" is not used with the piano solo models.');
     expect(r.info.separation).toBeUndefined();
     expect(vi.mocked(specialist.runPianoSpecialist).mock.calls[0][0].length).toBe(mix16.length);
   });

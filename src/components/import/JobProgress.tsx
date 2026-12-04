@@ -88,7 +88,7 @@ export function JobProgress({
   /** "Open in Studio" for a finished job (absent: no such button) */
   onOpen?: (songId: string) => void;
   onPlayGame?: () => void;
-  /** a failed high-accuracy run: "Try with the normal model" is offered while the high-accuracy one is still selected */
+  /** a failed High accuracy run: "Try with the Normal piano model" is offered while High accuracy is still selected */
   pianoModelSelected?: boolean;
   /** bring a new job's card into view (on a phone the button that started it is far below) */
   scrollIntoView?: boolean;
@@ -249,7 +249,7 @@ export function JobProgress({
           )}
           {err && failedHere?.retryFast && !saveWithoutOld && pianoModelSelected && (
             <Button onClick={() => void failedHere.retryFast!()} icon={<RotateCcw size={15} />}>
-              Try with the normal model
+              Try with the Normal piano model
             </Button>
           )}
           {err && failedHere?.recording && !re && (

@@ -75,10 +75,16 @@ function Options({ song, onRun, busy }: { song: Song; onRun: (o: ReanalyzeOption
   const sep = useSeparationChoice(preset, seconds);
   const model = usePianoModelChoice(false, { preset });
   const blend = usePianoBlendChoice({ preset, seconds });
-  const pianoModel = model.transcriber === 'piano-specialist';
+  const pianoModel = model.transcriber === 'piano-specialist' ? model.choice : false;
   const hasUndo = useStudio((s) => s.past.length > 0);
   // (built exactly as the Import page builds an import's options)
-  const choice: ReanalyzeOptions = { presetId: preset, separate: sep.checked, transcriber: model.transcriber, pianoBlend: blend.offered && blend.checked };
+  const choice: ReanalyzeOptions = {
+    presetId: preset,
+    separate: sep.checked,
+    transcriber: model.transcriber,
+    ...(model.transcriber === 'piano-specialist' ? { pianoModel: model.choice } : {}),
+    pianoBlend: blend.offered && blend.checked,
+  };
   const last = analysisLabel(song.transcription, custom);
   const same = sameAsLast(song.transcription, choice, custom);
   // a version kept from an earlier run is replaced by this one (only one is kept): the text says so

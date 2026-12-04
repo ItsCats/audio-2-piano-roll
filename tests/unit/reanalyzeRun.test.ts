@@ -122,7 +122,7 @@ describe('Analyze again: the run', () => {
     expect(blob).toBeInstanceOf(File);
     expect((blob as File).name).toBe('My recording.m4a');
     expect(blob.type).toBe('audio/mp4');
-    expect(topts).toEqual({ engine: 'piano-specialist' });
+    expect(topts).toEqual({ engine: 'piano-specialist', pianoModel: 'normal' });
     // no recording, pending copy, posteriors or new song written
     expect(db.saveAudio).not.toHaveBeenCalled();
     expect(db.savePending).not.toHaveBeenCalled();
@@ -140,7 +140,7 @@ describe('Analyze again: the run', () => {
     const job = useImport.getState().job!;
     expect(job.stage).toBe('done');
     expect(job.reanalyze).toEqual({ songId: 'song-1' });
-    expect(job.reanalyzeResult).toMatchObject({ label: 'Piano solo · high-accuracy piano model', keptOther: true, was: song.arrangements.hard.notes.length });
+    expect(job.reanalyzeResult).toMatchObject({ label: 'Piano solo · High accuracy piano model', keptOther: true, was: song.arrangements.hard.notes.length });
     // the library list is refreshed, and the song isn't open: the toast says it is ready
     expect(db.listSummaries).toHaveBeenCalled();
     expect(titles()).toContain('New notes are ready');
@@ -175,7 +175,7 @@ describe('Analyze again: the run', () => {
     await imp;
   });
 
-  it('a failure offers the same run again, and the normal model', async () => {
+  it('a failed High accuracy run offers the same run again, and the Normal piano model', async () => {
     useImport.getState().setPianoModelPref(true);
     vi.mocked(pipeline.transcribeAudio).mockRejectedValueOnce(new Error('The model download failed.'));
     await useImport.getState().reanalyze('song-1', opts());
@@ -185,8 +185,9 @@ describe('Analyze again: the run', () => {
     expect(db.commitReanalysis).not.toHaveBeenCalled();
     vi.mocked(pipeline.transcribeAudio).mockResolvedValueOnce(bpResult());
     await st.failed!.retryFast!();
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).toEqual({ engine: 'piano-specialist', pianoModel: 'high' });
     expect(useImport.getState().prefs.pianoModel).toBeUndefined();
-    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[1][4]).toEqual({});
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[1][4]).toEqual({ engine: 'piano-specialist', pianoModel: 'normal' });
     expect(useImport.getState().job!.stage).toBe('done');
 
     vi.mocked(pipeline.transcribeAudio).mockRejectedValueOnce(new Error('boom'));
@@ -273,7 +274,7 @@ describe('Analyze again: the run', () => {
     expect(id).toBe('song-1');
     const job = useImport.getState().job!;
     expect(job.stage).toBe('done');
-    expect(job.reanalyzeResult!.label).toMatch(/high-accuracy/);
+    expect(job.reanalyzeResult!.label).toMatch(/piano model/);
     expect(useStudio.getState().song!.transcription.method).toBe('piano-specialist');
   });
 
@@ -398,11 +399,23 @@ describe('crash markers of Analyze again', () => {
     expect(await checkCrashedSpecialist(turnOff)).toBe(true);
     expect(turnOff).toHaveBeenCalledTimes(1);
     const t = useToasts.getState().toasts.at(-1)!;
-    expect(t.title).toBe('The high-accuracy piano model stopped the page');
+    expect(t.title).toBe('The High accuracy piano model stopped the page');
     expect(t.body).toBe(
-      'The page most likely ran out of memory while analyzing “My recording” again. Your song wasn’t changed, and the normal model is selected again. Close other tabs and tick “High-accuracy piano model” again to retry it.',
+      'The page most likely ran out of memory while analyzing “My recording” again. Your song wasn’t changed, and the Normal piano model is selected again. Close other tabs and pick “High accuracy” again to retry it.',
     );
     expect(t.actions!.map((a) => a.label)).toEqual(['Open the song']);
+
+    // a Fast or Normal run: the picked model stays, the song keeps its notes
+    store.set(SPECIALIST_RUNNING_KEY, JSON.stringify({ reanalyze: 'song-1', title: 'My recording', model: 'normal', at: Date.now() }));
+    const keep = vi.fn();
+    expect(await checkCrashedSpecialist(keep)).toBe(true);
+    expect(keep).not.toHaveBeenCalled();
+    const small = useToasts.getState().toasts.at(-1)!;
+    expect([small.title, small.body]).toEqual([
+      'The piano model stopped the page',
+      'The page most likely ran out of memory while analyzing “My recording” again. Your song wasn’t changed. Close other tabs and try again.',
+    ]);
+    expect(small.actions!.map((a) => a.label)).toEqual(['Open the song']);
 
     store.set(BLEND_RUNNING_KEY, JSON.stringify({ reanalyze: 'song-1', title: 'My recording', at: Date.now() }));
     expect(await checkCrashedBlend(vi.fn())).toBe(true);
@@ -443,7 +456,7 @@ describe('crash markers of Analyze again', () => {
     expect(await checkCrashedSpecialist(vi.fn())).toBe(true);
     const t = useToasts.getState().toasts.at(-1)!;
     expect(t.body).toBe(
-      'The page most likely ran out of memory while the high-accuracy piano model was running, so the normal model is selected again. Close other tabs and tick “High-accuracy piano model” again to retry it.',
+      'The page most likely ran out of memory while the High accuracy piano model was running, so the Normal piano model is selected again. Close other tabs and pick “High accuracy” again to retry it.',
     );
     expect(t.actions).toBeUndefined();
     store.set(BLEND_RUNNING_KEY, JSON.stringify({ at: Date.now() }));

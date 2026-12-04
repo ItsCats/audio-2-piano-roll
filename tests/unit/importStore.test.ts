@@ -55,6 +55,8 @@ const {
   transcriberChoice,
   parsePrefs,
   resumeTranscriber,
+  resumePianoModel,
+  pianoModelChoice,
   checkCrashedSpecialist,
   SPECIALIST_RUNNING_KEY,
   pianoBlendAvailability,
@@ -353,7 +355,7 @@ describe('interrupted-import record (crash recovery)', () => {
   });
 });
 
-describe('high-accuracy piano model (piano specialist)', () => {
+describe('piano solo models (Fast, Normal, High accuracy)', () => {
   beforeEach(() => {
     for (const f of [db.savePending, db.saveAudio, db.savePosteriors, db.saveSong]) vi.mocked(f).mockClear();
     useSettings.setState({ backendUrl: '', detectionPreset: 'piano' });
@@ -368,12 +370,15 @@ describe('high-accuracy piano model (piano specialist)', () => {
     info: { method: 'piano-specialist', estimated: true, warnings: [] } as unknown as TranscriptionResult['info'],
   });
 
-  it('is off unless ticked, and only used with "Piano solo" where the browser can run it', () => {
-    expect(transcriberChoice({ separate: {} }, 'piano', true)).toBe('basic-pitch');
+  it('"Piano solo" always uses a piano solo model where the browser can run it (Normal unless another is picked)', () => {
+    expect(transcriberChoice({ separate: {} }, 'piano', true)).toBe('piano-specialist');
     expect(transcriberChoice({ separate: {}, pianoModel: true }, 'piano', true)).toBe('piano-specialist');
     expect(transcriberChoice({ separate: {}, pianoModel: true }, 'mix', true)).toBe('basic-pitch');
     expect(transcriberChoice({ separate: {}, pianoModel: true }, 'sensitive', true)).toBe('basic-pitch');
-    expect(transcriberChoice({ separate: {}, pianoModel: true }, 'piano', false)).toBe('basic-pitch');
+    expect(transcriberChoice({ separate: {} }, 'piano', false)).toBe('basic-pitch');
+    expect(pianoModelChoice({ separate: {} })).toBe('normal');
+    expect(pianoModelChoice({ separate: {}, pianoModel: true })).toBe('high');
+    expect(pianoModelChoice({ separate: {}, pianoFast: true })).toBe('fast');
   });
 
   it('saves the specialist’s notes as played, with the pedal heard in the recording on Medium and Hard (automatic pedal off)', async () => {
@@ -388,7 +393,7 @@ describe('high-accuracy piano model (piano specialist)', () => {
     expect(song.arrangements.easy.pedal).toEqual([]);
     // Basic Pitch results (no pedal): automatic pedal on, no note length, as before
     vi.mocked(db.saveSong).mockClear();
-    useImport.getState().setPianoModelPref(false);
+    specialist.available = false;
     vi.mocked(pipeline.transcribeAudio).mockResolvedValue(result());
     await useImport.getState().importFile(file());
     const bp = vi.mocked(db.saveSong).mock.calls[0][0];
@@ -405,6 +410,18 @@ describe('high-accuracy piano model (piano specialist)', () => {
     expect(parsePrefs('{"separate":{"mix":true},"engine":{"mix":"server"}}')).toEqual({ separate: { mix: true }, engine: { mix: 'server' } });
     expect(parsePrefs('{"separate":{},"pianoModel":true}').pianoModel).toBe(true);
     expect(parsePrefs('{"separate":{},"pianoModel":"yes"}').pianoModel).toBeUndefined();
+    useImport.getState().setPianoModelChoice('fast');
+    expect(useImport.getState().prefs).toMatchObject({ pianoFast: true });
+    expect(useImport.getState().prefs.pianoModel).toBeUndefined();
+    useImport.getState().setPianoModelChoice('high');
+    expect(useImport.getState().prefs).toMatchObject({ pianoModel: true });
+    expect(useImport.getState().prefs.pianoFast).toBeUndefined();
+    useImport.getState().setPianoModelChoice('normal');
+    expect(useImport.getState().prefs.pianoModel).toBeUndefined();
+    expect(useImport.getState().prefs.pianoFast).toBeUndefined();
+    expect(parsePrefs('{"separate":{},"pianoFast":true}').pianoFast).toBe(true);
+    expect(parsePrefs('{"separate":{},"pianoFast":true,"pianoModel":true}')).toMatchObject({ pianoModel: true });
+    expect(parsePrefs('{"separate":{},"pianoFast":true,"pianoModel":true}').pianoFast).toBeUndefined();
     expect(parsePrefs('not json')).toEqual({ separate: {} });
   });
 
@@ -415,17 +432,30 @@ describe('high-accuracy piano model (piano specialist)', () => {
     const job = useImport.getState().job!;
     expect(job.stage).toBe('done');
     expect(job.transcriber).toBe('piano-specialist');
+    expect(job.pianoModel).toBe('high');
     expect(job.pianoPart).toBe(true);
     const opts = vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]!;
-    expect(opts).toMatchObject({ engine: 'piano-specialist', separate: true, pianoPart: true });
+    expect(opts).toMatchObject({ engine: 'piano-specialist', pianoModel: 'high', separate: true, pianoPart: true });
     expect(typeof opts.onPhase).toBe('function');
-    expect(job.warnings.join(' ')).not.toMatch(/not used with the high-accuracy piano model/);
-    expect(vi.mocked(db.savePending).mock.calls[0][0]).toMatchObject({ transcriber: 'piano-specialist', separate: true, presetId: 'piano' });
+    expect(job.warnings.join(' ')).not.toMatch(/not used with the piano solo models/);
+    expect(vi.mocked(db.savePending).mock.calls[0][0]).toMatchObject({ transcriber: 'piano-specialist', pianoModel: 'high', separate: true, presetId: 'piano' });
     expect(db.savePosteriors).not.toHaveBeenCalled();
     expect(vi.mocked(db.saveSong).mock.calls[0][0]).toMatchObject({ hasPosteriors: false, hasAudio: true });
   });
 
+  it('the default is the Normal piano model; an explicit model wins over the picked one', async () => {
+    vi.mocked(pipeline.transcribeAudio).mockResolvedValue(specialistResult());
+    await useImport.getState().importFile(file(), { separate: false });
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).toEqual({ engine: 'piano-specialist', pianoModel: 'normal' });
+    expect(vi.mocked(db.savePending).mock.calls[0][0]).toMatchObject({ transcriber: 'piano-specialist', pianoModel: 'normal' });
+    await useImport.getState().importFile(file(), { separate: false, pianoModel: 'fast' });
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[1][4]).toEqual({ engine: 'piano-specialist', pianoModel: 'fast' });
+    expect(useImport.getState().job!.pianoModel).toBe('fast');
+  });
+
   it('Basic Pitch imports are unchanged (no engine option, no field in the record)', async () => {
+    // (a browser that can't run the piano models)
+    specialist.available = false;
     vi.mocked(pipeline.transcribeAudio).mockResolvedValue(result());
     await useImport.getState().importFile(file(), { separate: false });
     expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).toEqual({});
@@ -445,22 +475,22 @@ describe('high-accuracy piano model (piano specialist)', () => {
     expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).toEqual({});
   });
 
-  it('Try again (open page) follows the model selected now; "Try with the normal model" selects and runs the fast one', async () => {
+  it('Try again (open page) follows the model picked now; "Try with the Normal piano model" picks and runs it', async () => {
     useImport.getState().setPianoModelPref(true);
-    vi.mocked(pipeline.transcribeAudio).mockRejectedValue(new Error('The high-accuracy piano model ran out of memory on this device.'));
+    vi.mocked(pipeline.transcribeAudio).mockRejectedValue(new Error('The High accuracy piano model ran out of memory on this device.'));
     await useImport.getState().importFile(file(), { separate: false });
-    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).toEqual({ engine: 'piano-specialist' });
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).toEqual({ engine: 'piano-specialist', pianoModel: 'high' });
     let failed = useImport.getState().failed!;
     expect(failed.retryFast).toBeTypeOf('function');
-    // still selected: the same model again
+    // still picked: the same model again
     await failed.retry();
-    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[1][4]).toEqual({ engine: 'piano-specialist' });
-    // the user switched the radio to the normal model: Try again runs what the page shows
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[1][4]).toEqual({ engine: 'piano-specialist', pianoModel: 'high' });
+    // the user picked Fast: Try again runs what the page shows
     failed = useImport.getState().failed!;
-    useImport.getState().setPianoModelPref(false);
-    vi.mocked(pipeline.transcribeAudio).mockResolvedValueOnce(result());
+    useImport.getState().setPianoModelChoice('fast');
+    vi.mocked(pipeline.transcribeAudio).mockResolvedValueOnce(specialistResult());
     await failed.retry();
-    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[2][4]).toEqual({});
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[2][4]).toEqual({ engine: 'piano-specialist', pianoModel: 'fast' });
     expect(useImport.getState().job!.stage).toBe('done');
 
     // the error card's second button
@@ -469,21 +499,26 @@ describe('high-accuracy piano model (piano specialist)', () => {
       title: 'Recording',
       source: { kind: 'capture', mimeType: 'audio/mp4', fileSize: 4000 },
     });
-    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[3][4]).toEqual({ engine: 'piano-specialist' });
-    vi.mocked(pipeline.transcribeAudio).mockResolvedValueOnce(result());
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[3][4]).toEqual({ engine: 'piano-specialist', pianoModel: 'high' });
+    vi.mocked(pipeline.transcribeAudio).mockResolvedValueOnce(specialistResult());
     await useImport.getState().failed!.retryFast!();
-    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[4][4]).toEqual({});
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[4][4]).toEqual({ engine: 'piano-specialist', pianoModel: 'normal' });
     expect(useImport.getState().prefs.pianoModel).toBeUndefined();
+    expect(useImport.getState().prefs.pianoFast).toBeUndefined();
     expect(useImport.getState().job!.stage).toBe('done');
 
-    // Basic Pitch failures have no fast alternative to offer
+    // a failed Normal run, and Basic Pitch failures, have no lighter model to offer
+    vi.mocked(pipeline.transcribeAudio).mockRejectedValueOnce(new Error('boom'));
+    await useImport.getState().importFile(file(), { separate: false });
+    expect(useImport.getState().failed!.retryFast).toBeUndefined();
+    specialist.available = false;
     vi.mocked(pipeline.transcribeAudio).mockRejectedValueOnce(new Error('boom'));
     await useImport.getState().importFile(file(), { separate: false });
     expect(useImport.getState().failed!.retryFast).toBeUndefined();
     vi.mocked(pipeline.transcribeAudio).mockReset();
   });
 
-  it('a resumed record uses its own model, except where the high-accuracy run took the tab down or memory is tight', async () => {
+  it('a resumed record uses its own model, except where a High accuracy run took the tab down or memory is tight', async () => {
     vi.mocked(pipeline.transcribeAudio).mockResolvedValue(specialistResult());
     const rec = {
       id: 'old-pti',
@@ -499,8 +534,10 @@ describe('high-accuracy piano model (piano specialist)', () => {
     };
     // a desktop (the test runner) that can run it: the same model, whatever is ticked now
     await useImport.getState().resumePending({ ...rec, transcriber: 'piano-specialist' } as typeof rec);
-    expect(vi.mocked(pipeline.transcribeAudio).mock.calls.at(-1)![4]).toEqual({ engine: 'piano-specialist' });
-    // an older record (no field) stays on Basic Pitch even with the box ticked now
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls.at(-1)![4]).toEqual({ engine: 'piano-specialist', pianoModel: 'high' });
+    await useImport.getState().resumePending({ ...rec, transcriber: 'piano-specialist', pianoModel: 'fast' } as typeof rec);
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls.at(-1)![4]).toEqual({ engine: 'piano-specialist', pianoModel: 'fast' });
+    // an older record (no field) stays on Basic Pitch
     useImport.getState().setPianoModelPref(true);
     await useImport.getState().resumePending(rec);
     expect(vi.mocked(pipeline.transcribeAudio).mock.calls.at(-1)![4]).toEqual({});
@@ -509,24 +546,34 @@ describe('high-accuracy piano model (piano specialist)', () => {
     await useImport.getState().resumePending({ ...rec, transcriber: 'piano-specialist' } as typeof rec);
     expect(vi.mocked(pipeline.transcribeAudio).mock.calls.at(-1)![4]).toEqual({});
 
+    // (older records: the High accuracy model)
     const spec = { id: 'r1', transcriber: 'piano-specialist' as const };
     expect(resumeTranscriber(spec, { available: true, constrained: false, crashed: false })).toBe('piano-specialist');
-    // phones / ≤ 4 GB: a killed tab almost always means the model ran out of memory
-    expect(resumeTranscriber(spec, { available: true, constrained: true, crashed: false })).toBe('basic-pitch');
-    expect(resumeTranscriber(spec, { available: true, constrained: false, crashed: true })).toBe('basic-pitch');
+    expect(resumePianoModel(spec, { constrained: false, crashed: false })).toBe('high');
+    // phones / ≤ 4 GB: a killed tab almost always means the model ran out of memory: the Normal one then
+    expect(resumeTranscriber(spec, { available: true, constrained: true, crashed: false })).toBe('piano-specialist');
+    expect(resumePianoModel(spec, { constrained: true, crashed: false })).toBe('normal');
+    expect(resumePianoModel(spec, { constrained: false, crashed: true })).toBe('normal');
+    // a small model that took the tab down: Basic Pitch
+    const small = { ...spec, pianoModel: 'normal' as const };
+    expect(resumePianoModel(small, { constrained: true, crashed: false })).toBe('normal');
+    expect(resumeTranscriber(small, { available: true, constrained: true, crashed: false })).toBe('piano-specialist');
+    expect(resumeTranscriber(small, { available: true, constrained: false, crashed: true })).toBe('basic-pitch');
     expect(resumeTranscriber({ id: 'r2' }, { available: true, constrained: false, crashed: false })).toBe('basic-pitch');
   });
 
   it('the interrupted-import notice says which model Try again uses', () => {
     const rec = { title: 'Piece', kind: 'audio' as const, blob: new Blob(['x']), transcriber: 'piano-specialist' };
-    expect(interruptedNotice(rec, 'basic-pitch').body).toMatch(/Try again uses the normal model/);
-    expect(interruptedNotice(rec, 'piano-specialist').body).toMatch(/Try again uses the high-accuracy piano model again/);
+    expect(interruptedNotice(rec, 'piano-specialist', undefined, undefined, 'normal').body).toMatch(/High accuracy piano model, which needs a lot of memory: Try again uses the Normal piano model/);
+    expect(interruptedNotice(rec, 'piano-specialist').body).toMatch(/Try again uses the High accuracy piano model again/);
+    expect(interruptedNotice({ ...rec, pianoModel: 'normal' }, 'basic-pitch').body).toMatch(/Try again uses the basic model/);
+    expect(interruptedNotice({ ...rec, pianoModel: 'fast' }, 'piano-specialist', undefined, undefined, 'fast').body).toMatch(/Close other tabs first\.$/);
     expect(interruptedNotice({ ...rec, transcriber: undefined }, 'basic-pitch').body).not.toMatch(/Solo piano/);
     expect(interruptedNotice({ ...rec, blob: undefined }, 'basic-pitch').body).not.toMatch(/Try again/);
   });
 });
 
-describe('crash marker for the high-accuracy piano model', () => {
+describe('crash marker for the piano solo models', () => {
   /** Web Locks and localStorage as a browser tab has them */
   let store: Map<string, string>;
   let held: Set<string>;
@@ -569,7 +616,7 @@ describe('crash marker for the high-accuracy piano model', () => {
       return { ...result(), posteriors: undefined };
     });
     await useImport.getState().importFile(file(), { separate: false });
-    expect(during).toMatchObject({ pendingId: vi.mocked(db.savePending).mock.calls[0][0].id });
+    expect(during).toMatchObject({ pendingId: vi.mocked(db.savePending).mock.calls[0][0].id, model: 'high' });
     expect(locked).toBe(true);
     expect(store.has(SPECIALIST_RUNNING_KEY)).toBe(false);
     await vi.waitFor(() => expect(held.has(SPECIALIST_RUNNING_KEY)).toBe(false));
@@ -578,7 +625,7 @@ describe('crash marker for the high-accuracy piano model', () => {
     await useImport.getState().importFile(file(), { separate: false });
     expect(store.has(SPECIALIST_RUNNING_KEY)).toBe(false);
 
-    useImport.getState().setPianoModelPref(false);
+    specialist.available = false;
     vi.mocked(pipeline.transcribeAudio).mockImplementationOnce(async () => {
       during = JSON.parse(store.get(SPECIALIST_RUNNING_KEY) ?? 'null');
       return result();
@@ -587,18 +634,20 @@ describe('crash marker for the high-accuracy piano model', () => {
     expect(during).toBeNull();
   });
 
-  it('a marker left by a dead tab turns the choice off, and its record resumes with the normal model', async () => {
+  it('a High accuracy marker left by a dead tab picks Normal again, and its record resumes with the Normal model', async () => {
     useImport.getState().setPianoModelPref(true);
+    // (a marker from before the small models has no model: the High accuracy one)
     store.set(SPECIALIST_RUNNING_KEY, JSON.stringify({ pendingId: 'crashed-1', at: Date.now() - 60_000 }));
-    const turnOff = vi.fn(() => useImport.getState().setPianoModelPref(false));
+    const turnOff = vi.fn(() => useImport.getState().setPianoModelChoice('normal'));
     expect(await checkCrashedSpecialist(turnOff)).toBe(true);
     expect(turnOff).toHaveBeenCalledTimes(1);
     expect(useImport.getState().prefs.pianoModel).toBeUndefined();
     expect(store.has(SPECIALIST_RUNNING_KEY)).toBe(false);
-    expect(resumeTranscriber({ id: 'crashed-1', transcriber: 'piano-specialist' }, { available: true, constrained: false })).toBe('basic-pitch');
-    expect(resumeTranscriber({ id: 'other', transcriber: 'piano-specialist' }, { available: true, constrained: false })).toBe('piano-specialist');
+    expect(resumeTranscriber({ id: 'crashed-1', transcriber: 'piano-specialist' }, { available: true, constrained: false })).toBe('piano-specialist');
+    expect(resumePianoModel({ id: 'crashed-1' }, { constrained: false })).toBe('normal');
+    expect(resumePianoModel({ id: 'other' }, { constrained: false })).toBe('high');
     // Try again on that record
-    vi.mocked(pipeline.transcribeAudio).mockResolvedValueOnce(result());
+    vi.mocked(pipeline.transcribeAudio).mockResolvedValueOnce({ ...result(), posteriors: undefined });
     await useImport.getState().resumePending({
       id: 'crashed-1',
       title: 'Piece',
@@ -612,9 +661,19 @@ describe('crash marker for the high-accuracy piano model', () => {
       separate: false,
       transcriber: 'piano-specialist',
     } as Parameters<ReturnType<typeof useImport.getState>['resumePending']>[0]);
-    expect(vi.mocked(pipeline.transcribeAudio).mock.calls.at(-1)![4]).toEqual({});
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls.at(-1)![4]).toEqual({ engine: 'piano-specialist', pianoModel: 'normal' });
     // checked once: a second look finds nothing
     expect(await checkCrashedSpecialist(turnOff)).toBe(false);
+  });
+
+  it('a Fast or Normal marker keeps the picked model and resumes its record with Basic Pitch', async () => {
+    useImport.getState().setPianoModelChoice('fast');
+    store.set(SPECIALIST_RUNNING_KEY, JSON.stringify({ pendingId: 'crashed-2', model: 'fast', at: Date.now() - 60_000 }));
+    const turnOff = vi.fn();
+    expect(await checkCrashedSpecialist(turnOff)).toBe(true);
+    expect(turnOff).not.toHaveBeenCalled();
+    expect(useImport.getState().prefs.pianoFast).toBe(true);
+    expect(resumeTranscriber({ id: 'crashed-2', transcriber: 'piano-specialist', pianoModel: 'fast' }, { available: true, constrained: false })).toBe('basic-pitch');
   });
 
   it('leaves a marker alone while another tab runs the model, and drops stale ones silently', async () => {
@@ -747,8 +806,9 @@ describe('"Full song + piano model" (piano-model blend)', () => {
     vi.mocked(pipeline.transcribeAudio).mockClear();
     useSettings.setState({ detectionPreset: 'piano' });
     await useImport.getState().importFile(file(), { separate: true });
-    // (Piano solo with separation is "Remove singing and drums": the piano part only, no blend)
-    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).toEqual({ separate: true, pianoPart: true });
+    // (Piano solo with separation is "Remove singing and drums": the piano part only, with a piano solo model, no blend)
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).toMatchObject({ separate: true, pianoPart: true, engine: 'piano-specialist' });
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).not.toHaveProperty('pianoBlend');
   });
 
   it('a song the blend does not run on (a sung line): its stage leaves the checklist', async () => {
@@ -881,25 +941,30 @@ describe('"Remove singing and drums" (Piano solo with separation)', () => {
       ...extra,
     }) as Parameters<ReturnType<typeof useImport.getState>['resumePending']>[0];
 
-  it('Piano solo + separation asks for the piano part with either model; the other presets are unchanged', async () => {
+  it('Piano solo + separation asks for the piano part with any model; the other presets are unchanged', async () => {
     vi.mocked(pipeline.transcribeAudio).mockResolvedValue(result());
+    // Basic Pitch (a browser that can't run the piano models)
+    specialist.available = false;
     await useImport.getState().importFile(file(), { separate: true });
     expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).toEqual({ separate: true, pianoPart: true });
     expect(useImport.getState().job).toMatchObject({ pianoPart: true, separation: 'browser' });
     expect(vi.mocked(db.savePending).mock.calls[0][0]).toMatchObject({ presetId: 'piano', separate: true });
     expect(vi.mocked(db.savePending).mock.calls[0][0]).not.toHaveProperty('pianoPart');
-    // the piano model too (no "not used" warning any more)
+    // the piano models too (no "not used" warning any more)
+    specialist.available = true;
     useImport.getState().setPianoModelPref(true);
     await useImport.getState().importFile(file(), { separate: true });
-    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[1][4]).toMatchObject({ separate: true, pianoPart: true, engine: 'piano-specialist' });
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[1][4]).toMatchObject({ separate: true, pianoPart: true, engine: 'piano-specialist', pianoModel: 'high' });
     expect(useImport.getState().job!.warnings.join(' ')).not.toMatch(/not used/);
     // unticked: exactly as before
     await useImport.getState().importFile(file(), { separate: false });
-    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[2][4]).toEqual({ engine: 'piano-specialist' });
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[2][4]).toEqual({ engine: 'piano-specialist', pianoModel: 'high' });
     expect(useImport.getState().job!.pianoPart).toBeUndefined();
-    useImport.getState().setPianoModelPref(false);
+    specialist.available = false;
     await useImport.getState().importFile(file(), { separate: false });
     expect(vi.mocked(pipeline.transcribeAudio).mock.calls[3][4]).toEqual({});
+    specialist.available = true;
+    useImport.getState().setPianoModelPref(false);
     // Full song and Sensitive with separation: no piano part
     for (const preset of ['mix', 'sensitive'] as const) {
       useSettings.setState({ detectionPreset: preset });
@@ -928,7 +993,7 @@ describe('"Remove singing and drums" (Piano solo with separation)', () => {
       presetId: 'piano',
       transcriber: 'piano-specialist',
     });
-    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[1][4]).toEqual({ engine: 'piano-specialist' });
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[1][4]).toEqual({ engine: 'piano-specialist', pianoModel: 'normal' });
   });
 
   it('crash markers: separation first, then the piano model (the marker moves when the model starts)', async () => {

@@ -100,6 +100,13 @@
   for = "/models/guitar/*.bin"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+# The Fast and Normal piano solo models (src/lib/pianoSpecialist/models.ts; 2.6 and 6.1 MB, CC BY-NC-SA 4.0, see
+# public/models/piano-student/README.md). Requested with ?v=<sha256 prefix> and sha256-checked like the big piano
+# model; only the model files get the long cache (the LICENSE and README next to them stay revalidated).
+[[headers]]
+  for = "/models/piano-student/*.onnx"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
 # CREPE tiny pitch model (2 MB, src/lib/pitch)
 [[headers]]
   for = "/models/crepe/*"

@@ -50,8 +50,8 @@ export const PTI_CONSTRAINED_MAX_SECONDS = 6 * 60;
  * to fetch resource.", "network error") tell a non-expert nothing.
  */
 export function downloadFailedMessage(expectedBytes: number): string {
-  const mb = expectedBytes > 0 ? ` (${Math.round(expectedBytes / 1e6)} MB)` : '';
-  return `Could not download the piano model${mb}. Check your internet connection and try again, or use the normal model.`;
+  const mb = expectedBytes >= 1e7 ? ` (${Math.round(expectedBytes / 1e6)} MB)` : expectedBytes > 0 ? ` (${Math.round(expectedBytes / 1e5) / 10} MB)` : '';
+  return `Could not download the piano model${mb}. Check your internet connection and try again.`;
 }
 
 export interface RunRequest {
@@ -69,6 +69,8 @@ export interface RunRequest {
   modelBytes?: number;
   /** expected sha256 of the model file (hex) */
   modelSha256?: string;
+  /** Cache API name prefix of this model (models.ts; default: the high-accuracy model's) */
+  cachePrefix?: string;
   /** release the onnxruntime session after this job (memory-constrained devices; index.ts terminates the worker too) */
   release?: boolean;
 }

@@ -31,10 +31,15 @@ export function presetOfInfo(info: TranscriptionInfo, custom?: ExtractionParams)
   return null;
 }
 
+/** Piano solo model ids (lib/pianoSpecialist/models.ts PianoModelId). */
+export type AnalysisPianoModel = 'fast' | 'normal' | 'high';
+
 /** What the analysis used: preset, model, separation and the piano-model blend. */
 export interface AnalysisChoice {
   preset: AnalysisPreset | null;
   transcriber: TranscriptionEngine;
+  /** which piano solo model, when `transcriber` is 'piano-specialist' (songs from before the small models: 'high') */
+  pianoModel?: AnalysisPianoModel;
   separated: boolean;
   blend: boolean;
 }
@@ -43,6 +48,7 @@ export function choiceOf(info: TranscriptionInfo, custom?: ExtractionParams): An
   return {
     preset: presetOfInfo(info, custom),
     transcriber: info.method === 'piano-specialist' ? 'piano-specialist' : 'basic-pitch',
+    ...(info.method === 'piano-specialist' ? { pianoModel: info.pianoModel ?? 'high' } : {}),
     separated: !!info.separation || !!info.separated,
     blend: !!info.pianoBlend,
   };
@@ -50,8 +56,10 @@ export function choiceOf(info: TranscriptionInfo, custom?: ExtractionParams): An
 
 const PRESET_LABEL: Record<AnalysisPreset, string> = { piano: 'Piano solo', mix: 'Full song', sensitive: 'Sensitive', custom: 'Custom settings' };
 
+const PIANO_MODEL_LABEL: Record<AnalysisPianoModel, string> = { fast: 'Fast piano model', normal: 'Normal piano model', high: 'High accuracy piano model' };
+
 /**
- * "Piano solo · high-accuracy piano model · singing and drums removed", "Full song · vocals & drums
+ * "Piano solo · Normal piano model · singing and drums removed", "Piano solo · basic model" (Basic Pitch), "Full song · vocals & drums
  * separated · high-accuracy piano model", "Sensitive". Empty for songs not from audio.
  */
 export function analysisLabel(info: TranscriptionInfo, custom?: ExtractionParams): string {
@@ -59,7 +67,14 @@ export function analysisLabel(info: TranscriptionInfo, custom?: ExtractionParams
   const c = choiceOf(info, custom);
   const preset = c.preset ? PRESET_LABEL[c.preset] : 'Earlier settings';
   const sep = info.separation?.pianoPart ? 'singing and drums removed' : c.separated ? 'vocals & drums separated' : null;
-  const model = c.preset === 'piano' ? (c.transcriber === 'piano-specialist' ? 'high-accuracy piano model' : 'standard model') : c.preset === 'mix' && c.blend ? 'high-accuracy piano model' : null;
+  const model =
+    c.preset === 'piano'
+      ? c.transcriber === 'piano-specialist'
+        ? PIANO_MODEL_LABEL[c.pianoModel ?? 'high']
+        : 'basic model'
+      : c.preset === 'mix' && c.blend
+        ? 'high-accuracy piano model'
+        : null;
   const parts = c.preset === 'piano' ? [preset, model, sep] : [preset, sep, model];
   return parts.filter((x): x is string => !!x).join(' · ');
 }
@@ -69,6 +84,8 @@ export interface ReanalyzeChoice {
   presetId: AnalysisPreset;
   separate: boolean;
   transcriber: TranscriptionEngine;
+  /** the piano solo model, when `transcriber` is 'piano-specialist' (absent: 'high') */
+  pianoModel?: AnalysisPianoModel;
   pianoBlend: boolean;
 }
 
@@ -77,5 +94,6 @@ export function sameAsLast(info: TranscriptionInfo, choice: ReanalyzeChoice, cus
   const c = choiceOf(info, custom);
   if (!c.preset || c.preset !== choice.presetId) return false;
   // the piano model outside Piano solo does not separate (importStore separationUnused)
-  return c.transcriber === choice.transcriber && c.separated === choice.separate && c.blend === choice.pianoBlend;
+  const sameModel = c.transcriber !== 'piano-specialist' || c.pianoModel === (choice.pianoModel ?? 'high');
+  return c.transcriber === choice.transcriber && sameModel && c.separated === choice.separate && c.blend === choice.pianoBlend;
 }

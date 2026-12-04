@@ -154,7 +154,7 @@ describe('pianoSpecialistSupport', () => {
 
   it('download failures are explained in plain words', () => {
     expect(downloadFailedMessage(PIANO_SPECIALIST_MODEL_BYTES)).toBe(
-      'Could not download the piano model (41 MB). Check your internet connection and try again, or use the normal model.',
+      'Could not download the piano model (41 MB). Check your internet connection and try again.',
     );
     expect(downloadFailedMessage(0)).toMatch(/^Could not download the piano model\. /);
   });

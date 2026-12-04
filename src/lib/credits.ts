@@ -75,12 +75,21 @@ export const CREDITS: CreditGroup[] = [
       },
       {
         name: 'High-resolution Piano Transcription',
-        use: 'The optional “High-accuracy piano model”: trained only on piano recordings, it finds the notes, their exact start and end times and how hard each key was struck. Used on its own for solo piano, or added to Full song for instrumental songs (it listens to the separated instruments and some of its notes are blended in). Downloaded only when you choose it.',
+        use: 'The “High accuracy” piano model: trained only on piano recordings, it finds the notes, their exact start and end times and how hard each key was struck. Used on its own for solo piano, or added to Full song for instrumental songs (it listens to the separated instruments and some of its notes are blended in). It is also the teacher our Fast and Normal piano models learned from. Downloaded only when you choose it.',
         author: 'Qiuqiang Kong, Bochen Li, Xuchen Song, Yuan Wan, Yuxuan Wang (ByteDance; “High-resolution Piano Transcription with Pedals by Regressing Onset and Offset Times”, IEEE/ACM TASLP 2021)',
         license: 'CC BY 4.0 (weights); MIT & Apache-2.0 (code)',
         licenseUrl: LIC.ccby4,
         url: 'https://zenodo.org/records/4034264',
         note: 'Changed: we converted the note model of the checkpoint “CRNN_note_F1=0.9677_pedal_F1=0.9186.pth” (Zenodo record 4034264, DOI 10.5281/zenodo.4034264) to ONNX with float16 weights (the pedal model is left out, the STFT basis is computed inside the model, and the file is split into 5 pieces for hosting) and rewrote its note post-processing in TypeScript. Model code: github.com/qiuqiangkong/piano_transcription_inference (MIT) and github.com/bytedance/piano_transcription (Apache-2.0); the audio front end inside the model comes from torchlibrosa (MIT, Qiuqiang Kong). The model was trained on the MAESTRO dataset.',
+      },
+      {
+        name: 'Fast and Normal piano models (our own)',
+        use: 'The “Fast” and “Normal” piano models for Piano solo: small models that learned to copy the High accuracy piano model above, so they run in a few seconds per minute of song, also on phones. Downloaded only when you use them.',
+        author: 'The Piano2Vision contributors. Trained on the MAESTRO dataset v3 (Curtis Hawthorne et al., Google Magenta; CC BY-NC-SA 4.0), with the answers of the High-resolution Piano Transcription model (Qiuqiang Kong et al., ByteDance; CC BY 4.0) as the teacher',
+        license: 'CC BY-NC-SA 4.0 (model weights, non-commercial)',
+        licenseUrl: LIC.ccbyncsa4,
+        url: 'https://magenta.tensorflow.org/datasets/maestro',
+        note: 'We designed two small networks after the teacher’s layout (log-mel input, convolution blocks, a two-way GRU, separate note start, end, key-down and loudness outputs) and trained them from scratch on MAESTRO’s training recordings: half on the teacher’s answers, half on MAESTRO’s exact notes, with room echo, phone-microphone sound and background noise added to what they hear. No weights of the teacher are included. Because MAESTRO is CC BY-NC-SA 4.0, the weights are too (non-commercial, share alike): they are licensed separately from this app’s AGPL code (public/models/piano-student/LICENSE). They use the teacher’s note post-processing (above).',
       },
       {
         name: 'Guitab (our guitar models are based on it)',
@@ -293,7 +302,7 @@ export const CREDITS: CreditGroup[] = [
       { name: 'React Router', use: 'Pages and navigation.', author: 'Remix Software and contributors', license: 'MIT', licenseUrl: LIC.mit, url: 'https://reactrouter.com' },
       { name: 'Zustand', use: 'App state.', author: 'Poimandres', license: 'MIT', licenseUrl: LIC.mit, url: 'https://github.com/pmndrs/zustand' },
       { name: 'TensorFlow.js', use: 'Runs the Basic Pitch model (WebGL / WebAssembly).', author: 'Google and contributors', license: 'Apache-2.0', licenseUrl: LIC.apache, url: 'https://www.tensorflow.org/js' },
-      { name: 'ONNX Runtime Web', use: 'Runs the SCNet separation model, the high-accuracy piano model and both sheet-music readers (WebAssembly).', author: 'Microsoft and contributors', license: 'MIT', licenseUrl: LIC.mit, url: 'https://onnxruntime.ai' },
+      { name: 'ONNX Runtime Web', use: 'Runs the SCNet separation model, the piano models, the guitar models and both sheet-music readers (WebAssembly).', author: 'Microsoft and contributors', license: 'MIT', licenseUrl: LIC.mit, url: 'https://onnxruntime.ai' },
       { name: 'Mediabunny', use: 'Video export (MP4 / WebM) and decoding unusual file types.', author: 'Vanilagy', license: 'MPL-2.0', licenseUrl: LIC.mpl, url: 'https://mediabunny.dev' },
       { name: 'alphaTab', use: 'Opens Guitar Pro tab files (.gp, .gpx, .gp5, .gp4, .gp3) when you import one.', author: 'Daniel Kuschny and contributors', license: 'MPL-2.0', licenseUrl: LIC.mpl, url: 'https://alphatab.net' },
       {
@@ -381,7 +390,7 @@ export const CREDITS: CreditGroup[] = [
     items: [
       {
         name: 'MAESTRO dataset v3',
-        use: 'Piano recordings with the exact keys pressed, to score note accuracy.',
+        use: 'Piano recordings with the exact keys pressed, to score note accuracy (its test recordings; its training recordings taught our Fast and Normal piano models, above).',
         author: 'Curtis Hawthorne et al., Google Magenta',
         license: 'CC BY-NC-SA 4.0',
         licenseUrl: LIC.ccbyncsa4,

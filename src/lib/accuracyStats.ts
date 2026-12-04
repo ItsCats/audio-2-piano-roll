@@ -14,8 +14,14 @@
  * use the 5 pieces in MAESTRO's TEST split only: the model was trained on the train split, and the Ballade
  * recording is in it (shown, flagged, not averaged). "Fast" = the "Piano solo" (Basic Pitch) run of round 2 on
  * the same files. Notes found by register / speed: round-2 register.py rules on the same 5 pieces.
+ *
+ * PIANO_MODELS (the three "Piano solo" models, measured 2026-12-04): the same way, transcribe.mjs --coi --presets
+ * specialist-normal,specialist-fast on the same six recordings, scored by specialist_eval.py and the same register
+ * rules next to the 2026-11-12 High accuracy and basic-model runs. Fast and Normal were trained by us on MAESTRO's
+ * train split only (public/models/piano-student/README.md), so the same 5 test pieces are fair for them too.
+ * "Basic model" = Basic Pitch, which "Piano solo" used before (and still uses where the piano models can't run).
  */
-export const ACCURACY_UPDATED = '2026-11-14';
+export const ACCURACY_UPDATED = '2026-12-04';
 
 export interface GlanceCard {
   icon: 'piano' | 'mic' | 'bass' | 'timer';
@@ -27,9 +33,9 @@ export interface GlanceCard {
 export const AT_A_GLANCE: GlanceCard[] = [
   {
     icon: 'piano',
-    value: '80%',
+    value: '96%',
     label: 'Notes right on concert piano',
-    sub: '6 recorded performances with an exact answer key, “Piano solo” preset (62–92% per piece; was 78%). With the high-accuracy piano model: 98% on the 5 it was not trained on.',
+    sub: '“Piano solo” with the Normal piano model (the default): 5 recorded performances with an exact answer key, 90–99% per piece. Fast: 94%, High accuracy: 98%. The basic model (Full song, Sensitive): 81%.',
   },
   {
     icon: 'mic',
@@ -45,9 +51,9 @@ export const AT_A_GLANCE: GlanceCard[] = [
   },
   {
     icon: 'timer',
-    value: '7 s · 1 min',
+    value: '6 s · 1 min',
     label: 'Per minute of audio',
-    sub: 'Without / with separation, in the browser on a 4-core CPU (3 threads; single-threaded, as in Safari, ≈ 2¼ min). Separation needs about 2 GB of memory.',
+    sub: 'Piano solo (Normal piano model) / Full song with separation, in the browser on a 4-core CPU (3 threads). Full song without separation: 7 s. Separation needs about 2 GB of memory.',
   },
 ];
 
@@ -77,7 +83,7 @@ export const MAESTRO_ROWS: MaestroRow[] = [
 export const MAESTRO_CAVEATS: { title: string; body: string }[] = [
   {
     title: 'What is found is usually right',
-    body: 'When the app writes a note it is a real note 88–94% of the time. The misses are the problem: fast, soft passages lose many notes (Liszt: fewer than half found with “Piano solo”, 58% with “Sensitive”).',
+    body: 'When the app writes a note it is a real note 88–94% of the time. The misses are the problem: fast, soft passages lose many notes (Liszt: fewer than half found with the basic model’s “Piano solo” settings, 58% with “Sensitive”).',
   },
   {
     title: 'Fast notes',
@@ -93,7 +99,7 @@ export const MAESTRO_CAVEATS: { title: string; body: string }[] = [
   },
   {
     title: 'Tuned on these pieces',
-    body: 'The “Piano solo” and “Sensitive” settings were tuned on five of these six pieces, so their scores are a little optimistic. Liszt was kept aside for testing and improved too (57% → 62%, “Sensitive” 67% → 71%).',
+    body: 'The basic model’s “Piano solo” and “Sensitive” settings were tuned on five of these six pieces, so their scores are a little optimistic. Liszt was kept aside for testing and improved too (57% → 62%, “Sensitive” 67% → 71%).',
   },
   {
     title: 'Easy level',
@@ -103,7 +109,7 @@ export const MAESTRO_CAVEATS: { title: string; body: string }[] = [
 
 export interface SpecialistRow {
   piece: string;
-  /** note F1 (pitch exact, onset ±50 ms): high-accuracy model / fast ("Piano solo", Basic Pitch) */
+  /** note F1 (pitch exact, onset ±50 ms): High accuracy model / basic model (Basic Pitch with the "Piano solo" settings) */
   f1: number;
   f1Fast: number;
   /** onset + offset F1 (end within 20 % of the note's length, at least 50 ms; pedal-extended answer key) */
@@ -116,7 +122,7 @@ export interface SpecialistRow {
   inTraining?: boolean;
 }
 
-/** "High-accuracy piano model" vs the normal model on the MAESTRO pieces above (same recordings). */
+/** "High accuracy" piano model vs the basic model on the MAESTRO pieces above (same recordings). */
 export const SPECIALIST_ROWS: SpecialistRow[] = [
   { piece: 'J. S. Bach: Prelude & Fugue, BWV 850', f1: 0.9957, f1Fast: 0.9234, ends: 0.9121, endsFast: 0.3664, velR: 0.967, velRFast: 0.546 },
   { piece: 'Debussy: Des pas sur la neige', f1: 0.985, f1Fast: 0.8953, ends: 0.7367, endsFast: 0.168, velR: 0.964, velRFast: 0.47 },
@@ -127,14 +133,14 @@ export const SPECIALIST_ROWS: SpecialistRow[] = [
 ];
 
 export const SPECIALIST = {
-  title: 'High-accuracy piano model',
+  title: 'High accuracy piano model',
   intro:
-    'A second, optional model for solo piano: ByteDance’s high-resolution piano transcription model (Kong et al., 2021), trained only on piano recordings, running in your browser. Measured on the same answer-key recordings as above, whole pieces, transcribed through the app. The averages leave out the Ballade: that recording was part of the model’s training data, so its score would look better than it really is.',
+    'The most accurate of the three piano models: ByteDance’s high-resolution piano transcription model (Kong et al., 2021), trained only on piano recordings, running in your browser. Measured on the same answer-key recordings as above, whole pieces, transcribed through the app. The averages leave out the Ballade: that recording was part of the model’s training data, so its score would look better than it really is.',
   /** means over the 5 MAESTRO test-split pieces (not the Ballade) */
   mean: { f1: 0.9764, f1Fast: 0.8128, ends: 0.8432, endsFast: 0.2914, velR: 0.967, velRFast: 0.602 },
   /** notes found, pooled over the same 5 pieces (8,773 notes) */
   found: [
-    { what: 'All notes', before: '67%', after: '96%', note: 'and 98% of the notes it writes are real (normal model: 92%)' },
+    { what: 'All notes', before: '67%', after: '96%', note: 'and 98% of the notes it writes are real (basic model: 92%)' },
     { what: 'Notes in fast runs (10 or more a second)', before: '58%', after: '94%', note: '5,282 notes; “Sensitive”: 68%' },
     { what: 'Top octave (C6 and up)', before: '36%', after: '88%', note: '852 notes; “Sensitive”: 47%' },
     { what: 'Lowest notes (below C2)', before: '28%', after: '78%', note: 'only 60 such notes in these pieces' },
@@ -149,17 +155,77 @@ export const SPECIALIST = {
     { what: 'Download', before: 'included', after: '41 MB, once', note: 'Kept in the browser’s cache; it also needs the app’s 15 MB WebAssembly engine, shared with vocal separation' },
   ] as CompareRow[],
   useWhen: [
-    'Solo piano recordings (classical, jazz or pop piano) when you want the notes close to exact: far fewer missed notes in fast runs and high passages, notes as long as each key is held (the sustain pedal it hears in the recording keeps them ringing), and loudness that follows the touch.',
+    'Solo piano recordings when you want the notes as close to exact as we can get: it finds about half of the notes Normal misses, most of all in fast runs, very high and very low passages, and its notes end closer to where they really stop.',
     'On a computer, or on a phone if you can wait: on an iPhone an 8-minute piece took about 9 minutes (one test). It needs a lot of memory, so songs over 6 minutes might not work on phones with little memory.',
   ],
   skipWhen: [
-    'Songs with vocals, drums or a band: it only knows the piano, so it is not offered with “Full song” and separation is not used with it.',
-    'A quick first look, or when you want to re-tune detection with the sliders afterwards (its notes cannot be re-tuned; re-import with the normal model to do that).',
+    'Most songs: Normal gets 96% of the notes in about a sixth of the time (and Fast 94% in under a tenth), with less memory.',
+    'Songs with vocals, drums or a band: the piano models only know the piano, so use “Full song” (or tick “Remove singing and drums” under Piano solo).',
+    'When you want to re-tune detection with the sliders afterwards: piano-model notes cannot be re-tuned; the “Sensitive” preset uses the basic model, which can.',
   ],
   notes: [
     'It was trained on other performances from the same dataset (Yamaha Disklavier concert grands, similar recording setup), so on very different pianos, rooms or home recordings expect lower numbers than these.',
     '“Notes that also end right” counts where each note stops ringing (sustain pedal included), which this model hears well. The Studio shows its notes as long as each key is held instead (Notes → Note length: As played), with the pedal heard in the recording keeping them ringing: about half of the notes then end within 20% of the real key release (was 25–31%), and the right hand holds about 2 notes at a time instead of 3–4, close to the real performances (15 pieces).',
     'The browser version gives the same notes as the original Python version of the model: 99.7–100% of notes on the six answer-key recordings, 96–99% on our 5 other piano recordings (MP3 files, which the browser decodes slightly differently). On those 5 that only checks the browser version, not its accuracy: we have no independent answer key for them.',
+  ],
+};
+
+/** note F1 or onset+offset F1 of each engine on one piece */
+export interface EngineScores {
+  basic: number;
+  fast: number;
+  normal: number;
+  high: number;
+}
+
+export interface PianoModelRow {
+  piece: string;
+  /** note F1 (pitch exact, onset ±50 ms) */
+  f1: EngineScores;
+  /** onset + offset F1 (as SPECIALIST_ROWS) */
+  ends: EngineScores;
+  /** the recording is in the piano models' training data (MAESTRO train split): optimistic, not averaged */
+  inTraining?: boolean;
+}
+
+/**
+ * "Piano solo" has three piano models (src/lib/pianoSpecialist/models.ts): Fast and Normal (ours, small students of
+ * High accuracy) and High accuracy (ByteDance's). Same recordings, same app pipeline, same scoring as above.
+ */
+export const PIANO_MODEL_SCORES = {
+  title: 'Piano solo: Fast, Normal and High accuracy',
+  intro:
+    'Piano solo now turns the recording into notes with a piano model, and you pick which one. Normal (the default) and Fast are our own small models: we trained them to copy the High accuracy model, so they are much smaller and quicker but miss a few more notes. Same 5 answer-key recordings as above, whole pieces, through the app. The basic model is the one Piano solo used before (it still does “Full song” and “Sensitive”).',
+  rows: [
+    { piece: 'J. S. Bach: Prelude & Fugue, BWV 850', f1: { basic: 0.9234, fast: 0.986, normal: 0.99, high: 0.996 }, ends: { basic: 0.3664, fast: 0.738, normal: 0.811, high: 0.912 } },
+    { piece: 'Debussy: Des pas sur la neige', f1: { basic: 0.8953, fast: 0.952, normal: 0.979, high: 0.985 }, ends: { basic: 0.168, fast: 0.558, normal: 0.713, high: 0.737 } },
+    { piece: 'Mozart: Sonata K. 280, 1st mvt.', f1: { basic: 0.8746, fast: 0.976, normal: 0.984, high: 0.993 }, ends: { basic: 0.4306, fast: 0.853, normal: 0.892, high: 0.941 } },
+    { piece: 'Chopin: Nocturne Op. 15 No. 1', f1: { basic: 0.7514, fast: 0.905, normal: 0.938, high: 0.968 }, ends: { basic: 0.3307, fast: 0.753, normal: 0.815, high: 0.878 } },
+    { piece: 'Liszt: Waldesrauschen', f1: { basic: 0.6195, fast: 0.862, normal: 0.899, high: 0.941 }, ends: { basic: 0.1614, fast: 0.513, normal: 0.641, high: 0.749 } },
+    { piece: 'Chopin: Ballade No. 1, Op. 23', f1: { basic: 0.7501, fast: 0.919, normal: 0.943, high: 0.981 }, ends: { basic: 0.2686, fast: 0.781, normal: 0.842, high: 0.924 }, inTraining: true },
+  ] as PianoModelRow[],
+  /** means over the 5 MAESTRO test-split pieces (not the Ballade) */
+  mean: { f1: { basic: 0.813, fast: 0.936, normal: 0.958, high: 0.976 }, ends: { basic: 0.291, fast: 0.683, normal: 0.774, high: 0.843 } } as { f1: EngineScores; ends: EngineScores },
+  /** notes found, pooled over the same 5 pieces (8,773 notes): basic / Fast / Normal / High accuracy */
+  found: [
+    { what: 'All notes', values: ['67%', '88%', '92%', '96%'], note: 'Of the notes each writes, 92% / 97% / 98% / 98% are real' },
+    { what: 'Notes in fast runs (10 or more a second)', values: ['58%', '84%', '89%', '94%'], note: '5,282 notes' },
+    { what: 'Top octave (C6 and up)', values: ['36%', '74%', '78%', '88%'], note: '852 notes' },
+    { what: 'Lowest notes (below C2)', values: ['28%', '53%', '60%', '78%'], note: 'only 60 such notes in these pieces' },
+    { what: 'The softest third of the notes', values: ['57%', '80%', '84%', '91%'] },
+  ] as { what: string; values: [string, string, string, string]; note?: string }[],
+  /** cost on the same recordings (6 MAESTRO, 3 to 8½ minutes), 4-core CPU */
+  cost: [
+    { what: 'Time per minute of audio, 3 processor threads', values: ['≈ 7 s', '≈ 3 s', '≈ 6 s', '≈ 38 s'], note: 'Whole import, decoding and arranging included: a 4-minute piece takes about 11 s / 23 s / 2½ min with the piano models' },
+    { what: 'With one thread (Safari, iPhone)', values: ['≈ 7 s', '≈ 7 s', '≈ 15 s', '≈ 97 s'], note: 'Fast and Normal: the model alone on 2 pieces (6.5 s and 14.3 s); add about half a second for the rest of the import. They have not been timed on a phone yet; one iPhone test of High accuracy ran a little faster than this computer with one thread' },
+    { what: 'Peak memory of the browser tab', values: ['0.4–0.7 GB', '0.5–0.6 GB', '0.5 GB', '0.8–0.9 GB'], note: 'Fast and Normal use about as much as the basic model' },
+    { what: 'Download', values: ['included', '2.6 MB', '6.1 MB', '41 MB'], note: 'Once, then kept in the browser’s cache (plus the app’s 15 MB WebAssembly engine, shared by all three and vocal separation)' },
+  ] as { what: string; values: [string, string, string, string]; note?: string }[],
+  howTo: 'Import → Piano solo → Piano model: Fast, Normal or High accuracy (your choice is remembered).',
+  notes: [
+    'The averages leave out the Ballade: that recording was part of the training data of all three piano models, so its scores look better than they really are.',
+    'All three learned from the same kind of recordings (Yamaha Disklavier concert grands, similar recording setup). On very different pianos, rooms or home recordings expect lower numbers than these. Fast and Normal were also trained with simulated rooms, phone microphones and noise: through a simulated “phone in a room” they lost only 0.2–0.3 points.',
+    'Normal and Fast give the same notes in the browser as in Python (95.8% and 93.6% on these 5 pieces both ways).',
   ],
 };
 
@@ -268,12 +334,12 @@ export const PIANO_BLEND_EFFECT = {
  * "Remove singing and drums" under Piano solo (pipeline.ts transcribePianoPart): 60 s excerpts of 5 MAESTRO
  * test-split pieces (exact MIDI) mixed with the separated singing (and drums, bass, guitars and synths) of
  * 5 pop songs, through the app's real pipeline in Chromium; note F1, onset ±50 ms, mean over pieces.
- * Each cell: normal model / high-accuracy model. tests/accuracy/README.md has how.
+ * Each cell: basic model / High accuracy piano model (Fast and Normal were not measured on these mixes). tests/accuracy/README.md has how.
  */
 export const PIANO_PART_EFFECT = {
   title: 'Piano solo: “Remove singing and drums”',
   intro:
-    'For songs with singing on top of piano. The song is split into singing, drums, bass and everything else, and only “everything else” is turned into notes, so the singer isn’t played on the piano. Measured on recordings of 5 concert pieces with an exact answer key, with the singing (and the drums, bass and other instruments) of 5 pop songs mixed in. Each cell: normal model / high-accuracy piano model.',
+    'For songs with singing on top of piano. The song is split into singing, drums, bass and everything else, and only “everything else” is turned into notes, so the singer isn’t played on the piano. Measured on recordings of 5 concert pieces with an exact answer key, with the singing (and the drums, bass and other instruments) of 5 pop songs mixed in. Each cell: basic model / High accuracy piano model.',
   rows: [
     { what: 'Notes right: singing as loud as the piano', before: '55% / 59%', after: '78% / 88%', note: '5 pieces' },
     { what: 'Notes right: singing louder than the piano', before: '36% / 45%', after: '69% / 80%', note: '3 pieces, singing 6 dB louder' },
@@ -285,9 +351,9 @@ export const PIANO_PART_EFFECT = {
     { what: 'Peak memory of the browser tab', before: '0.4 / 1.0 GB', after: '≈ 2 GB', note: 'The piano model runs after the separation, never at the same time' },
   ] as CompareRow[],
   notes: [
-    'Opt-in: Import → Piano solo → tick “Remove singing and drums” (also on the Record tab). Works with both models.',
+    'Opt-in: Import → Piano solo → tick “Remove singing and drums” (also on the Record tab). Works with every piano model; Fast and Normal were not measured on these mixes yet.',
     'Guitars, synths, strings and other keyboards stay in with the piano: the separation can’t tell them apart. It works best when the piano is the main instrument besides the singer. Separated audio isn’t perfect: some piano notes can be lost or blurred, and loud singing can leave a few traces.',
-    'These test mixes are clean concert piano with singing and other parts added on top, so they favor the separation. In real pop songs the piano is blended with other instruments and effects, so expect fewer notes right than this table shows. On 5 real songs with singing it cut the notes at the singer’s pitch from 15% to about 1%, but 3 of those songs had little or no piano: there it turned synths and guitars into notes instead (the high-accuracy model found almost nothing on 2 of them and says so).',
+    'These test mixes are clean concert piano with singing and other parts added on top, so they favor the separation. In real pop songs the piano is blended with other instruments and effects, so expect fewer notes right than this table shows. On 5 real songs with singing it cut the notes at the singer’s pitch from 15% to about 1%, but 3 of those songs had little or no piano: there it turned synths and guitars into notes instead (the High accuracy model found almost nothing on 2 of them and says so).',
     'The “Separate vocals & drums” option under Full song does something else: it turns the singing into the right hand’s melody.',
   ],
 };
@@ -316,8 +382,9 @@ export const SPEED_ROWS: CompareRow[] = [
   { what: 'Full song, total time per minute of audio', before: '7 s', after: '≈ 1 min', note: '6 band songs: 0.11–0.12× / 0.9–1.07× the song’s length' },
   { what: '…of which separating vocals & drums', before: 'n/a', after: '≈ 48 s', note: '3 processor threads (the app page is cross-origin isolated)' },
   { what: 'With one thread only (browsers without cross-origin isolation)', before: '7 s', after: '≈ 2 min 15 s', note: 'Measured on a 1.5-minute song. Safari runs single-threaded: it does not support the isolation the app uses.' },
-  { what: 'Piano solo / Sensitive, per minute of audio', before: '7 s', after: 'n/a', note: 'no separation for piano' },
-  { what: 'High-accuracy piano model, per minute of audio', before: '≈ 38 s', after: 'n/a', note: '3 threads, 11 piano recordings (36–41 s); ≈ 97 s single-threaded. Peak tab memory 0.8–0.9 GB; 41 MB model downloaded once' },
+  { what: 'Piano solo, Normal / Fast piano model, per minute of audio', before: '≈ 6 s / ≈ 3 s', after: 'n/a', note: '3 threads, 6 MAESTRO recordings (Normal 5.4–6.0 s, Fast 2.7–3.0 s); ≈ 15 s / ≈ 7 s single-threaded. Peak tab memory about 0.5 GB; 6.1 / 2.6 MB model downloaded once' },
+  { what: 'Piano solo, High accuracy piano model, per minute of audio', before: '≈ 38 s', after: 'n/a', note: '3 threads, 11 piano recordings (36–41 s); ≈ 97 s single-threaded. Peak tab memory 0.8–0.9 GB; 41 MB model downloaded once' },
+  { what: 'Sensitive (basic model), per minute of audio', before: '7 s', after: 'n/a', note: 'no separation' },
   { what: 'Full song + piano model, extra time per minute of audio', before: 'n/a', after: '≈ 40–60 s', note: '3 threads, band track; longer single-threaded. Runs after separation, so the peak memory stays separation’s' },
   { what: 'Peak memory of the browser tab', before: '0.4–0.9 GB', after: '1.9–2.2 GB', note: 'Separation is off by default on phones and skipped for recordings over 10 minutes (20 minutes on devices with 8 GB or more)' },
 ];
@@ -351,16 +418,16 @@ export const EXPECTATIONS: Expectation[] = [
     examples: 'Studio or close-miked piano, steady tempo',
     rating: 4,
     measured: true,
-    summary: '87–92% of notes right on clear pieces (Bach, Mozart, Debussy) with very precise timing. Some repeated notes under the pedal are missed.',
-    tips: 'Use the “Piano solo” preset. On a computer, “High-accuracy piano model” gets about 99% of the notes on these three pieces. Blend in the original recording to spot mistakes, then fix them in Edit mode.',
+    summary: '98–99% of notes right on clear pieces (Bach, Mozart, Debussy) with “Piano solo” and the Normal piano model, with precise timing, note lengths and loudness. These are concert grands recorded well; home recordings score lower.',
+    tips: 'Use “Piano solo” (Normal is the default). High accuracy gets 99% on these three pieces but takes about 6 times as long. Blend in the original recording to spot mistakes, then fix them in Edit mode.',
   },
   {
     kind: 'Virtuoso or heavily pedalled piano',
     examples: 'Chopin, Liszt, Debussy, concert-hall recordings',
-    rating: 3,
+    rating: 4,
     measured: true,
-    summary: '62–75% of notes right on concert performances with “Piano solo” (71–78% with “Sensitive”): fast runs, soft inner voices and the top octave are often missed, but what is written is usually right.',
-    tips: 'Try “Sensitive”: it finds more notes in fast or soft music (Liszt 62% → 71%). On a computer, “High-accuracy piano model” does much better (Liszt 94%, Nocturne 97%), in a few minutes per piece.',
+    summary: '90–94% of notes right on concert performances with “Piano solo” and the Normal piano model (the basic model: 62–75%). The notes it misses are mostly in fast, soft runs and the very top and bottom of the keyboard.',
+    tips: 'Use “Piano solo”. For the hardest pieces pick the High accuracy piano model (Liszt 90% → 94%, Nocturne 94% → 97%), which takes a few minutes per piece.',
   },
   {
     kind: 'Jazz piano',
@@ -368,7 +435,7 @@ export const EXPECTATIONS: Expectation[] = [
     rating: 3,
     measured: true,
     summary: 'Chords and melody come through; swing rhythm, dense voicings and which hand plays what are the hardest parts (one recording, compared with a second AI model: 56–63% agreement).',
-    tips: 'Try “Sensitive” or “High-accuracy piano model” (we have no answer key for jazz, so we can’t say how much it helps here), set the tempo manually if the beat grid looks off, and check the hand split in Edit mode.',
+    tips: 'Use “Piano solo” (we have no answer key for jazz, so we can’t say how much the piano models help here), set the tempo manually if the beat grid looks off, and check the hand split in Edit mode.',
   },
   {
     kind: 'Songs with a singer, band and drums',
@@ -391,9 +458,9 @@ export const EXPECTATIONS: Expectation[] = [
 export const LIMITATIONS: { title: string; body: string }[] = [
   { title: 'Rap and spoken parts', body: 'Rap has no steady pitch, so there is no tune to follow. The right hand may play scattered notes there, or switch to the instruments’ tune where the app recognizes the section as spoken.' },
   { title: 'Backing vocals and harmonies', body: 'When several voices sing at once, or an instrument doubles the voice, the right hand can follow the wrong one. The worst song in our tests (a dense, loud mix) reached 34% against a best possible 56%.' },
-  { title: 'Fast passages', body: 'Quick runs lose more notes than slow music (57% found vs 78%). “Sensitive” helps (68%) at the cost of a few more wrong notes. On solo piano, the high-accuracy piano model finds 94% of them (on the five pieces it was not trained on).' },
-  { title: 'Very high and very low notes', body: 'The top octave is found less often (39%; 52% with “Sensitive”) and the lowest notes below C2 are mostly missed. The high-accuracy piano model finds most of both on solo piano (88% and 78%). On band songs, drum hits are sometimes written as low notes.' },
-  { title: 'Note lengths and the pedal', body: 'Start times are precise, end times are not: the sustain pedal isn’t detected and only 15–45% of notes end at the right moment. Playback sounds right because note lengths include the ringing. MIDI imports keep their pedal. On solo piano, the high-accuracy piano model hears where most notes stop ringing (74–94% right), and shows each note as long as its key is held, with the pedal it hears in the recording.' },
+  { title: 'Fast passages', body: 'Quick runs lose more notes than slow music (57% found vs 78%). “Sensitive” helps (68%) at the cost of a few more wrong notes. On solo piano, the piano models find most of them: Fast 84%, Normal 89%, High accuracy 94% (on the five pieces they were not trained on).' },
+  { title: 'Very high and very low notes', body: 'The top octave is found less often (39%; 52% with “Sensitive”) and the lowest notes below C2 are mostly missed. On solo piano the piano models find many more: top octave Normal 78%, High accuracy 88%; lowest notes 60% and 78%. On band songs, drum hits are sometimes written as low notes.' },
+  { title: 'Note lengths and the pedal', body: 'Start times are precise, end times are not: the sustain pedal isn’t detected and only 15–45% of notes end at the right moment. Playback sounds right because note lengths include the ringing. MIDI imports keep their pedal. On solo piano, the piano models hear where most notes stop ringing (Normal 64–89% right, High accuracy 74–94%), and show each note as long as its key is held, with the pedal they hear in the recording.' },
   { title: 'Left / right hand', body: 'Hands are assigned by rules (pitch gaps and reach), not by watching a pianist. Medium never asks one hand to stretch more than an octave; Hard keeps every note, so a few wide stretches remain.' },
   { title: 'Octaves and overtones', body: 'A loud low note contains its own octave above. We filter these “ghost” notes, but real doubled octaves played softly can be removed by mistake, and vice versa.' },
   { title: 'Long songs and phones', body: 'Separating vocals & drums needs about 2 GB of memory and roughly a minute per minute of audio, so it is off by default on phones and skipped for recordings over 10 minutes (20 on devices with 8 GB or more); the right hand then does not follow the singer. On phones the notes are detected on the processor (WebAssembly), not the graphics chip, to stay within the phone’s memory.' },
@@ -405,7 +472,8 @@ export const METHOD_NOTES: string[] = [
   '“Follows the singer / the tune”: 100 times a second we compare the highest right-hand note with the reference pitch and count a match when the note name is the same in any octave (the moments the right hand is silent count as misses).',
   'Only the MAESTRO piano pieces have an exact answer key. Everything else is compared with AI-made references: a piano-specialist transcriber, and pitch tracking of vocal, bass and lead tracks separated with Demucs. They are second opinions, not the truth, and we say so wherever they are used.',
   'Some settings were tuned on the same recordings (the piano presets on five MAESTRO pieces, the melody on the five songs, the instruments’ tune line and the drum, chopped-note and hand-reach rules on the instrumental track and the piano recordings), which flatters those numbers a little; the held-out Liszt étude, the other piano recordings’ note scores and the independent pYIN check are the fairer tests.',
-  'The high-accuracy piano model was measured the same way (the app in the browser, whole recordings, one at a time). Its model was trained on MAESTRO’s training recordings, so only the five answer-key pieces from MAESTRO’s test set count in its averages; the Ballade, a training recording, is shown but flagged. On recordings without an answer key we can only compare it with its own original Python version, which checks the browser version, not accuracy.',
+  'The Fast and Normal piano models were trained by us on MAESTRO’s training recordings only (never the five answer-key pieces), so the same rule applies to them.',
+  'The High accuracy piano model was measured the same way (the app in the browser, whole recordings, one at a time). Its model was trained on MAESTRO’s training recordings, so only the five answer-key pieces from MAESTRO’s test set count in its averages; the Ballade, a training recording, is shown but flagged. On recordings without an answer key we can only compare it with its own original Python version, which checks the browser version, not accuracy.',
   'Times come from a shared 4-core virtual machine; your device may be faster or slower.',
 ];
 
@@ -418,9 +486,9 @@ export interface Dataset {
 
 /** Matches the "Used to measure accuracy" group on the Credits page (src/lib/credits.ts). */
 export const DATASETS: Dataset[] = [
-  { name: 'MAESTRO v3 (Google Magenta)', use: '6 concert performances with the exact keys pressed, the answer key for solo piano', license: 'CC BY-NC-SA 4.0', url: 'https://magenta.tensorflow.org/datasets/maestro' },
+  { name: 'MAESTRO v3 (Google Magenta)', use: '6 concert performances with the exact keys pressed, the answer key for solo piano; its training recordings taught our Fast and Normal piano models', license: 'CC BY-NC-SA 4.0', url: 'https://magenta.tensorflow.org/datasets/maestro' },
   { name: 'Musopen', use: 'Solo piano recording 4 (a public-domain recording)', license: 'Public domain (CC0)', url: 'https://musopen.org' },
-  { name: 'High-resolution Piano Transcription (ByteDance)', use: 'Original Python version of the high-accuracy piano model: second opinion for piano recordings without an answer key, and the check that the browser version gives the same notes', license: 'MIT (inference code); CC BY 4.0 (weights)', url: 'https://github.com/qiuqiangkong/piano_transcription_inference' },
+  { name: 'High-resolution Piano Transcription (ByteDance)', use: 'Original Python version of the High accuracy piano model (and the teacher of Fast and Normal): second opinion for piano recordings without an answer key, and the check that the browser version gives the same notes', license: 'MIT (inference code); CC BY 4.0 (weights)', url: 'https://github.com/qiuqiangkong/piano_transcription_inference' },
   { name: 'Demucs (Meta AI)', use: 'Separated vocal, bass, drum and lead tracks for the references (not used by the app)', license: 'MIT (code); weights for research use', url: 'https://github.com/facebookresearch/demucs' },
   { name: 'CREPE / torchcrepe', use: 'Pitch of the singer and the bass on those tracks', license: 'MIT', url: 'https://github.com/maxrmorrison/torchcrepe' },
   { name: 'librosa (pYIN) & mir_eval', use: 'Independent second pitch tracker; standard accuracy metrics', license: 'ISC; MIT', url: 'https://github.com/mir-evaluation/mir_eval' },

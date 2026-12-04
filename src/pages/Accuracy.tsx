@@ -13,6 +13,7 @@ import {
   METHOD_NOTES,
   OTHER_PIANO_ROWS,
   PIANO_BLEND_EFFECT,
+  PIANO_MODEL_SCORES,
   PIANO_PART_EFFECT,
   PLAYABILITY,
   SEPARATION_EFFECT,
@@ -90,37 +91,41 @@ function SpecialistStat({ label, fast, accurate, corr }: { label: string; fast: 
     <div className="panel flex flex-col gap-1 p-3 sm:p-4">
       <span className="text-[22px] leading-none font-semibold text-ok tabular-nums sm:text-[26px]">{f(accurate)}</span>
       <span className="text-[12.5px] font-medium text-ink-100">{label}</span>
-      <span className="text-[11.5px] text-ink-400">normal model: {f(fast)}</span>
+      <span className="text-[11.5px] text-ink-400">basic model: {f(fast)}</span>
     </div>
   );
 }
 
-function SpecialistSpotlight() {
-  const fastRuns = SPECIALIST.found.find((r) => r.what.startsWith('Notes in fast runs'));
-  const stats: { value: string; label: string; was: string }[] = [
-    { value: pct(SPECIALIST.mean.f1), label: 'Notes right', was: pct(SPECIALIST.mean.f1Fast) },
-    { value: pct(SPECIALIST.mean.ends), label: 'Notes that also end right', was: pct(SPECIALIST.mean.endsFast) },
-    ...(fastRuns ? [{ value: fastRuns.after, label: 'Notes in fast runs', was: fastRuns.before }] : []),
+const MODEL_COLS = ['Basic model', 'Fast', 'Normal', 'High accuracy'] as const;
+const MODEL_KEYS = ['basic', 'fast', 'normal', 'high'] as const;
+/** short column names for the phone cards */
+const MODEL_SHORT = ['Basic', 'Fast', 'Normal', 'High'] as const;
+
+function PianoModelsSpotlight() {
+  const m = PIANO_MODEL_SCORES.mean.f1;
+  const stats = [
+    { value: pct(m.fast), label: 'Fast', sub: '≈ 3 s per minute' },
+    { value: pct(m.normal), label: 'Normal (default)', sub: '≈ 6 s per minute' },
+    { value: pct(m.high), label: 'High accuracy', sub: '≈ 38 s per minute' },
   ];
   return (
     <section aria-labelledby="spotlight-title" className="relative overflow-hidden rounded-2xl border border-ok/30 bg-gradient-to-br from-ok/[0.12] via-accent-500/[0.06] to-transparent p-5 sm:p-6">
       <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
         <div className="max-w-xl">
           <p className="flex items-center gap-1.5 text-[12px] font-semibold tracking-[0.12em] text-ok uppercase">
-            <Piano size={15} /> New · High-accuracy piano model
+            <Piano size={15} /> New · Three piano models
           </p>
           <h2 id="spotlight-title" className="mt-2 text-[22px] leading-tight font-semibold text-ink-50 sm:text-[26px]">
-            {pct(SPECIALIST.mean.f1)} of the notes right on solo piano
+            {pct(m.normal)} of the notes right on solo piano, in seconds
           </h2>
           <p className="mt-2 text-[13.5px] leading-relaxed text-ink-200">
-            Measured on 5 concert recordings with an exact answer key, whole pieces, through the app. Note lengths and how hard each key was
-            played come out close to the real performance too.
+            Piano solo now uses a piano model. Normal, the new default, gets {pct(m.normal)} of the notes right on 5 concert recordings with an exact
+            answer key (the basic model it replaces: {pct(m.basic)}), works on phones and takes about 6 seconds per minute of music on a computer.
           </p>
           <p className="mt-3 text-[13px] text-ink-300">
-            To use it: <b className="text-ink-100">Import</b> → <b className="text-ink-100">Piano solo</b> → tick{' '}
-            <b className="text-ink-100">High-accuracy piano model</b>. For instrumental band songs it can also be added to{' '}
-            <b className="text-ink-100">Full song</b> (“Add the high-accuracy piano model”).{' '}
-            <a href="#high-accuracy" className="text-accent-300 underline-offset-2 hover:underline">
+            To choose: <b className="text-ink-100">Import</b> → <b className="text-ink-100">Piano solo</b> → <b className="text-ink-100">Piano model</b>. For
+            instrumental band songs High accuracy can also be added to <b className="text-ink-100">Full song</b> (“Add the high-accuracy piano model”).{' '}
+            <a href="#piano-models" className="text-accent-300 underline-offset-2 hover:underline">
               Details
             </a>
           </p>
@@ -130,11 +135,119 @@ function SpecialistSpotlight() {
             <div key={x.label} className="rounded-xl border border-ink-700/70 bg-ink-950/60 p-3">
               <div className="text-[24px] leading-none font-semibold text-ok tabular-nums sm:text-[28px]">{x.value}</div>
               <div className="mt-1.5 text-[12px] leading-snug font-medium text-ink-100">{x.label}</div>
-              <div className="mt-1 text-[11px] text-ink-400">normal model: {x.was}</div>
+              <div className="mt-1 text-[11px] text-ink-400">{x.sub}</div>
             </div>
           ))}
         </div>
       </div>
+    </section>
+  );
+}
+
+/** The four engines side by side (basic model, Fast, Normal, High accuracy): cards on phones, a table from `sm` up. */
+function FourColumnTable({ head, rows }: { head: string; rows: { what: string; values: readonly string[]; note?: string }[] }) {
+  return (
+    <>
+      <div className="flex flex-col gap-2 sm:hidden">
+        {rows.map((r) => (
+          <div key={r.what} className="panel p-3.5">
+            <p className="text-[13.5px] font-medium text-ink-50">{r.what}</p>
+            {r.note && <p className="text-[12px] text-ink-400">{r.note}</p>}
+            <div className="mt-2 grid grid-cols-4 gap-2 text-[11px] text-ink-400">
+              {r.values.map((v, i) => (
+                <MobileStat key={MODEL_KEYS[i]} label={MODEL_SHORT[i]} value={v} strong={i === 2} dim={i === 0} />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="panel hidden overflow-x-auto sm:block">
+        <table className="w-full min-w-[560px] text-left text-[13px]">
+          <thead>
+            <tr className="border-b border-ink-700 text-[11.5px] text-ink-400">
+              <th className="px-3 py-2.5 font-medium sm:px-4">{head}</th>
+              {MODEL_COLS.map((c) => (
+                <th key={c} className="px-2 py-2.5 text-right font-medium last:pr-4">
+                  {c}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.what} className="border-b border-ink-800 last:border-0">
+                <td className="px-3 py-2.5 sm:px-4">
+                  <p className="text-ink-100">{r.what}</p>
+                  {r.note && <p className="text-[12px] text-ink-400">{r.note}</p>}
+                </td>
+                {r.values.map((v, i) => (
+                  <td key={MODEL_KEYS[i]} className={cn('px-2 py-2.5 text-right font-mono whitespace-nowrap last:pr-4', i === 0 ? 'text-ink-400' : i === 2 ? 'font-semibold text-ok' : 'font-semibold text-ink-50')}>
+                    {v}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+/** Piano solo's three models next to the basic model, piece by piece, with what they cost. */
+function PianoModelsSection() {
+  const P = PIANO_MODEL_SCORES;
+  return (
+    <section id="piano-models" className="scroll-mt-6">
+      <SectionTitle title={P.title} sub={P.intro} />
+      <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+        {MODEL_KEYS.map((k, i) => (
+          <div key={k} className="panel flex flex-col gap-1 p-3 sm:p-4">
+            <span className={cn('text-[22px] leading-none font-semibold tabular-nums sm:text-[26px]', k === 'basic' ? 'text-ink-300' : 'text-ok')}>{pct(P.mean.f1[k])}</span>
+            <span className="text-[12.5px] font-medium text-ink-100">{MODEL_COLS[i]}</span>
+            <span className="text-[11.5px] text-ink-400">notes right · {pct(P.mean.ends[k])} also end right</span>
+          </div>
+        ))}
+      </div>
+      <div className="flex flex-col gap-2 sm:hidden">
+        {P.rows.map((r) => (
+          <div key={r.piece} className="panel p-3.5">
+            <p className="text-[13.5px] font-medium text-ink-50">{r.piece}</p>
+            {r.inTraining && <TrainingTag />}
+            <div className="mt-2 grid grid-cols-4 gap-2 text-[11px] text-ink-400">
+              {MODEL_KEYS.map((k, i) => (
+                <MobileStat key={k} label={MODEL_SHORT[i]} value={pctTop(r.f1[k])} strong={k === 'normal'} dim={k === 'basic'} />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="hidden sm:block">
+        <FourColumnTable
+          head="Notes right (also end right)"
+          rows={P.rows.map((r) => ({
+            what: r.piece,
+            note: r.inTraining ? 'In the piano models’ training data: not in the averages' : undefined,
+            values: MODEL_KEYS.map((k) => `${pctTop(r.f1[k])} (${pct(r.ends[k])})`),
+          }))}
+        />
+      </div>
+      <div className="mt-4 flex flex-col gap-4">
+        <div>
+          <h3 className="mb-2 text-[13px] font-semibold text-ink-100">Where the difference is</h3>
+          <FourColumnTable head="Notes found, 5 pieces" rows={P.found} />
+        </div>
+        <div>
+          <h3 className="mb-2 text-[13px] font-semibold text-ink-100">What it costs</h3>
+          <FourColumnTable head="Measured on a 4-core computer" rows={P.cost} />
+        </div>
+      </div>
+      <p className="mt-3 text-[13px] text-ink-300">
+        To choose: <b className="text-ink-100">{P.howTo}</b>
+      </p>
+      {P.notes.map((n) => (
+        <Note key={n}>{n}</Note>
+      ))}
     </section>
   );
 }
@@ -241,7 +354,7 @@ export default function AccuracyPage() {
             singers, bands and drums. You’ll see what it gets right and where it still messes up.
           </p>
           <div className="mt-5">
-            <SpecialistSpotlight />
+            <PianoModelsSpotlight />
           </div>
           <div className="mt-4 flex gap-2.5 rounded-xl border border-warn/25 bg-warn/10 p-3.5 text-[13px] leading-relaxed text-ink-100">
             <AlertTriangle size={17} className="mt-0.5 shrink-0 text-warn" />
@@ -264,7 +377,7 @@ export default function AccuracyPage() {
         <section>
           <SectionTitle
             title="Solo piano: real recordings with an exact answer key"
-            sub="Six concert performances recorded on a Yamaha Disklavier, a real grand piano that also records exactly which keys were pressed and when (the MAESTRO dataset). That record is the answer key. A note counts as right when the pitch is exact and it starts within 50 ms (1/20 s) of the real one."
+            sub="Six concert performances recorded on a Yamaha Disklavier, a real grand piano that also records exactly which keys were pressed and when (the MAESTRO dataset). That record is the answer key. A note counts as right when the pitch is exact and it starts within 50 ms (1/20 s) of the real one. This table is the basic model (Basic Pitch with the “Piano solo” settings), which Piano solo used before and “Full song” and “Sensitive” still use; the piano models that Piano solo uses now are compared below."
           />
           <div className="flex flex-col gap-2 sm:hidden">
             {MAESTRO_ROWS.map((r) => (
@@ -272,7 +385,7 @@ export default function AccuracyPage() {
                 <p className="text-[13.5px] font-medium text-ink-50">{r.piece}</p>
                 <p className="text-[12px] text-ink-300">{r.detail}</p>
                 <div className="mt-2 grid grid-cols-3 gap-2 text-[11px] text-ink-400">
-                  <MobileStat label="“Piano solo”" value={pct(r.f1)} strong />
+                  <MobileStat label="Basic model" value={pct(r.f1)} strong />
                   <MobileStat label="“Sensitive”" value={pct(r.f1Sensitive)} />
                   <MobileStat label="Before" value={pct(r.before)} dim />
                   <MobileStat label="Found" value={pct(r.recall)} />
@@ -288,7 +401,7 @@ export default function AccuracyPage() {
                 <tr className="border-b border-ink-700 text-[11.5px] text-ink-400">
                   <th className="px-4 py-2.5 font-medium">Piece</th>
                   <th className="px-3 py-2.5 text-right font-medium">Notes</th>
-                  <th className="px-3 py-2.5 text-right font-medium" title="F1: combines found and right-when-found">Score “Piano solo”</th>
+                  <th className="px-3 py-2.5 text-right font-medium" title="F1: combines found and right-when-found">Score, basic model</th>
                   <th className="px-3 py-2.5 text-right font-medium">Found</th>
                   <th className="px-3 py-2.5 text-right font-medium">Right when found</th>
                   <th className="px-3 py-2.5 text-right font-medium">Score “Sensitive”</th>
@@ -323,6 +436,8 @@ export default function AccuracyPage() {
           </ul>
         </section>
 
+        <PianoModelsSection />
+
         <section id="high-accuracy" className="scroll-mt-6">
           <SectionTitle title={SPECIALIST.title} sub={SPECIALIST.intro} />
           <div className="mb-3 grid grid-cols-3 gap-2 sm:gap-3">
@@ -348,7 +463,7 @@ export default function AccuracyPage() {
               <thead>
                 <tr className="border-b border-ink-700 text-[11.5px] text-ink-400">
                   <th className="px-4 py-2.5 font-medium">Piece</th>
-                  <th className="px-3 py-2.5 text-right font-medium">Notes right: normal → high-accuracy model</th>
+                  <th className="px-3 py-2.5 text-right font-medium">Notes right: basic → High accuracy model</th>
                   <th className="px-3 py-2.5 text-right font-medium">Also end right</th>
                   <th className="px-4 py-2.5 text-right font-medium" title="Correlation of the played and the transcribed loudness of each note (1 = perfect)">Loudness (r)</th>
                 </tr>
@@ -380,11 +495,11 @@ export default function AccuracyPage() {
           <div className="mt-4 flex flex-col gap-4">
             <div>
               <h3 className="mb-2 text-[13px] font-semibold text-ink-100">Where the difference is</h3>
-              <BeforeAfterTable rows={SPECIALIST.found} cols={['Notes found, 5 pieces', 'Normal', 'High-accuracy']} />
+              <BeforeAfterTable rows={SPECIALIST.found} cols={['Notes found, 5 pieces', 'Basic model', 'High accuracy']} />
             </div>
             <div>
               <h3 className="mb-2 text-[13px] font-semibold text-ink-100">What it costs</h3>
-              <BeforeAfterTable rows={SPECIALIST.cost} cols={['Measured on a 4-core computer', 'Normal', 'High-accuracy']} />
+              <BeforeAfterTable rows={SPECIALIST.cost} cols={['Measured on a 4-core computer', 'Basic model', 'High accuracy']} />
             </div>
           </div>
           <div className="mt-3 grid gap-3 md:grid-cols-2">
@@ -400,7 +515,7 @@ export default function AccuracyPage() {
             </div>
             <div className="rounded-xl border border-ink-700 bg-ink-900/60 p-3.5">
               <p className="flex items-center gap-1.5 text-[13px] font-medium text-ink-50">
-                <AlertTriangle size={14} className="text-warn" /> Stay with the normal model for
+                <AlertTriangle size={14} className="text-warn" /> Pick something else for
               </p>
               <ul className="mt-1.5 flex list-disc flex-col gap-1.5 pl-5 text-[12.5px] leading-relaxed text-ink-300">
                 {SPECIALIST.skipWhen.map((t) => (
@@ -417,7 +532,7 @@ export default function AccuracyPage() {
         <section>
           <SectionTitle
             title="Other piano recordings (no answer key)"
-            sub="For recordings without a key-by-key record we compare the normal model with the piano-specialist model (the original Python version of the high-accuracy piano model). On the answer-key pieces above it scores 94–99 %, so high agreement is a good sign. Still, it is a second opinion, not the truth (it is weaker on pianos, rooms and styles unlike its training data, such as the jazz cover). For the same reason these rows say nothing about the high-accuracy option itself: compared with its own model it would always agree."
+            sub="For recordings without a key-by-key record we compare the basic model with the piano-specialist model (the original Python version of the High accuracy piano model). On the answer-key pieces above it scores 94–99 %, so high agreement is a good sign. Still, it is a second opinion, not the truth (it is weaker on pianos, rooms and styles unlike its training data, such as the jazz cover). For the same reason these rows say nothing about the piano models: High accuracy compared with itself would always agree, and Fast and Normal were trained to copy it."
           />
           <div className="flex flex-col gap-2 sm:hidden">
             {OTHER_PIANO_ROWS.map((r) => (
@@ -426,7 +541,7 @@ export default function AccuracyPage() {
                 <p className="text-[12px] text-ink-300">
                   {r.detail} · {r.length}
                 </p>
-                <p className="mt-2 mb-1 text-[11px] text-ink-400">Agreement, “Piano solo” (“Sensitive”: {pct(r.agreementSensitive)})</p>
+                <p className="mt-2 mb-1 text-[11px] text-ink-400">Agreement, basic model (“Sensitive”: {pct(r.agreementSensitive)})</p>
                 <CompareBar before={r.before} after={r.agreement} label={`agreement ${pct(r.agreement)}`} />
               </div>
             ))}
@@ -437,7 +552,7 @@ export default function AccuracyPage() {
                 <tr className="border-b border-ink-700 text-[11.5px] text-ink-400">
                   <th className="px-4 py-2.5 font-medium">Recording</th>
                   <th className="px-3 py-2.5 text-right font-medium">Length</th>
-                  <th className="px-3 py-2.5 font-medium">Agreement, “Piano solo”</th>
+                  <th className="px-3 py-2.5 font-medium">Agreement, basic model</th>
                   <th className="px-4 py-2.5 text-right font-medium">“Sensitive”</th>
                 </tr>
               </thead>
@@ -619,7 +734,7 @@ export default function AccuracyPage() {
           <h2 className="text-[15px] font-semibold text-ink-50">Getting the best result</h2>
           <ol className="mt-3 flex flex-col gap-2 text-[13px] leading-relaxed text-ink-200">
             {[
-              'Choose the right detection preset when importing: Piano solo, Full song or Sensitive (fast or very soft playing). For solo piano on a computer, pick “High-accuracy piano model” when you can wait a few minutes; for instrumental band songs, “Full song” with “Add the high-accuracy piano model” adds keyboard parts the normal model misses.',
+              'Choose the right detection preset when importing: Piano solo for piano recordings, Full song for songs with a band or singer. Piano solo’s Normal piano model suits most songs; pick High accuracy for the hardest pieces when you can wait a few minutes. For instrumental band songs, “Full song” with “Add the high-accuracy piano model” adds keyboard parts the basic model misses.',
               'For songs with a singer, keep “Separate vocals & drums” on: the right hand then follows the singer. To play only the piano part of a song with singing, pick Piano solo and tick “Remove singing and drums”.',
               'Use the cleanest recording you can. Less echo, crowd noise and background music means better notes.',
               'In the Studio, blend in the original recording (Sound tab → Original recording) to hear differences.',

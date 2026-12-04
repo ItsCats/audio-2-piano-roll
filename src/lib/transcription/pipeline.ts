@@ -45,6 +45,7 @@ import { gapCue, pitchContinues, pitchHeldEnd, pitchSupport, storedPitch, type S
 import { isMemoryConstrained, pageDeviceInfo } from './backendChoice';
 import { BROWSER_SEPARATION_MAX_SECONDS, DRUM_ENV_FPS, PIANO_PART_OLD_SERVER, longReason, pianoPartStem, separateStems, separationSupport, stemsFromBlobs, type SeparationResult } from '../separation';
 import { regressionToNotes, type RegressionOutputs } from '../pianoSpecialist/postprocess';
+import { PIANO_MODELS, type PianoModelId } from '../pianoSpecialist/models';
 import { watchWorker } from '../newVersion';
 // (protocol.ts is pure: the specialist's runtime itself is only loaded when it is used)
 
@@ -256,6 +257,11 @@ export interface TranscribeOptions {
   pianoBlend?: boolean;
   /** the piano model's file, instead of the shipped pieces (tests) */
   pianoModelUrl?: string;
+  /**
+   * Which piano solo model engine 'piano-specialist' runs (pianoSpecialist/models.ts): 'fast', 'normal' (small
+   * students of the high-accuracy model) or 'high' (default). The "Full song + piano model" blend always uses 'high'.
+   */
+  pianoModel?: PianoModelId;
   /**
    * The piano model's notes of this same audio from an earlier run (the accuracy harness's cache:
    * tuning runs do not run the model again); used instead of running it.
@@ -1233,7 +1239,7 @@ export function pianoPartDetail(detail: string): string {
 export const PIANO_PART_EMPTY =
   'After removing the singing and drums, nothing was left to turn into notes. Untick “Remove singing and drums” to transcribe the whole recording.';
 /** The piano model found fewer than PIANO_PART_FEW_NOTES_PER_SECOND notes in the piano part. */
-export const PIANO_PART_FEW_NOTES = 'The high-accuracy piano model found very few piano notes. If this song has no piano, try the normal model.';
+export const PIANO_PART_FEW_NOTES = 'The piano model found very few piano notes. If this song has no piano, try “Full song”.';
 /**
  * Below this many notes per second the piano model's result on a piano part gets PIANO_PART_FEW_NOTES:
  * on two of five sung songs it found 0.1-0.6 notes/s on the "other" stem where Basic Pitch found
@@ -1387,8 +1393,8 @@ type SpecialistRun = RegressionOutputs & { ms: number; threads: number };
  * none 0.970 / 0.965 / 0.991; the short-quiet filter drops correct soft notes (Mozart 0.991 →
  * 0.936); harmonic suppression changes nothing beyond ±0.001. Only notes past the end are dropped.
  */
-export function specialistNotes(run: RegressionOutputs, duration: number): Note[] {
-  return regressionToNotes(run).filter((n) => n.start < duration);
+export function specialistNotes(run: RegressionOutputs, duration: number, model: PianoModelId = 'high'): Note[] {
+  return regressionToNotes(run, PIANO_MODELS[model].thresholds).filter((n) => n.start < duration);
 }
 
 /** Progress text for the piano specialist: real download bytes, then the 10 s parts done. */
@@ -1407,18 +1413,20 @@ export function specialistDetail(e: { stage: 'loading-model' | 'analyzing'; load
  * V8 (or a worker that died without a message) get plain advice instead of the engine's text; the
  * worker's own download / checksum errors are already plain and are kept.
  */
-export function specialistFailureMessage(err: unknown): string {
+export function specialistFailureMessage(err: unknown, model: PianoModelId = 'high'): string {
   const e = err as Error | undefined;
   const msg = e?.message ?? String(err);
   if (MEMORY_ERROR.test(`${e?.name ?? ''} ${msg}`)) {
-    return 'The high-accuracy piano model ran out of memory on this device. Close other tabs and try again, or use the normal model.';
+    return model === 'high'
+      ? 'The High accuracy piano model ran out of memory on this device. Close other tabs and try again, or pick the Normal piano model.'
+      : 'The piano model ran out of memory on this device. Close other tabs and try again.';
   }
   return msg;
 }
 
 /** The on-demand load of the specialist's code failed (offline, or a tab left open across an app update). */
 export const SPECIALIST_CODE_FAILED =
-  'Could not load the piano model’s code. Check your internet connection, reload the page and try again, or use the normal model.';
+  'Could not load the piano model’s code. Check your internet connection, reload the page and try again.';
 
 async function transcribeWithSpecialist(
   blob: Blob,
@@ -1473,15 +1481,16 @@ async function transcribeWithSpecialist(
     const level = analyzeLevel(audio);
     if (level.peak < 0.01) throw new Error('The audio is silent or nearly silent, so there are no notes to find.');
     if (level.rms < 0.01) warnings.push('The recording is very quiet; quiet notes may be missed.');
-    if (opts.separate || opts.stems || opts.separation) warnings.push('"Separate vocals & drums" is not used with the high-accuracy piano model.');
+    if (opts.separate || opts.stems || opts.separation) warnings.push('"Separate vocals & drums" is not used with the piano solo models.');
   }
   // (not normalised: the model was trained on, and the reference runs on, the recording's own level;
   // a separated piano part keeps the mix's scale)
 
-  // Any length runs, also on phones: the checkbox warns that long recordings might not work on phones
-  // with little memory (PTI_CONSTRAINED_MAX_SECONDS), and if the tab is killed the interrupted-import
-  // notice offers the normal model.
+  // Any length runs, also on phones: the picker warns that long recordings might not work with High accuracy
+  // on phones with little memory (PTI_CONSTRAINED_MAX_SECONDS), and if the tab is killed the interrupted-import
+  // notice offers the Normal piano model.
 
+  const pianoModel = opts.pianoModel ?? 'high';
   onProgress({ stage: 'loading-model', progress: null, detail: 'Loading the piano model' });
   // loaded on demand: the model's runtime is only downloaded when someone asks for it
   let runPianoSpecialist: typeof import('../pianoSpecialist').runPianoSpecialist;
@@ -1497,22 +1506,22 @@ async function transcribeWithSpecialist(
       audio,
       (e) => onProgress({ stage: e.stage, progress: e.progress, detail: specialistDetail(e) }),
       signal,
-      // the Studio opens right after: free the model's ~550 MB now instead of keeping the worker warm;
+      // the Studio opens right after: free the model's memory now instead of keeping the worker warm;
       // the samples are handed to the worker (the pipeline only needs the duration from here on)
-      { release: true, transfer: true },
+      { release: true, transfer: true, model: pianoModel },
     );
   } catch (err) {
     if ((err as Error)?.name === 'AbortError' || signal?.aborted) throw err;
     console.warn('[transcription] piano model failed', err);
-    throw new Error(specialistFailureMessage(err), { cause: err });
+    throw new Error(specialistFailureMessage(err, pianoModel), { cause: err });
   }
   audio = null;
   if (signal?.aborted) throw aborted();
 
   onProgress({ stage: 'arranging', progress: null, detail: 'Assigning hands, tracking beats' });
-  const cleaned = specialistNotes(run, duration);
+  const cleaned = specialistNotes(run, duration, pianoModel);
   const notes = assignHands(cleaned, duration);
-  if (notes.length === 0) warnings.push('No notes were detected. Is this a piano recording? Try again with the normal model.');
+  if (notes.length === 0) warnings.push('No notes were detected. Is this a piano recording? If it has singing or other instruments, try “Full song”.');
   else if (separation && notes.length < PIANO_PART_FEW_NOTES_PER_SECOND * duration) warnings.push(PIANO_PART_FEW_NOTES);
   const tempo = transcriptionTempo(notes, notes, duration);
   if (tempo.confidence < 0.15) warnings.push('Tempo could not be detected reliably; the beat grid and quantization may be off.');
@@ -1527,6 +1536,7 @@ async function transcribeWithSpecialist(
     key: detectKey(notes),
     info: {
       method: 'piano-specialist',
+      pianoModel,
       estimated: true,
       // (no detection params: Basic Pitch's thresholds do not apply)
       backend: run.threads > 1 ? `wasm (${run.threads} threads)` : 'wasm',

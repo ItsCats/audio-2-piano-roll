@@ -2,7 +2,7 @@
  * Browser parity + speed of the piano specialist (src/lib/pianoSpecialist worker, onnxruntime-web WASM)
  * against the Python outputs written by pti_export_check.py, in Playwright Chromium.
  *
- *   node tests/accuracy/pti_export_browser.mjs --dir PARITY_DIR [--threads 1,3] [--port 5191] [--save] ID [...]
+ *   node tests/accuracy/pti_export_browser.mjs --dir PARITY_DIR [--threads 1,3] [--port 5191] [--model high|normal|fast] [--save] ID [...]
  *
  * PARITY_DIR holds <ID>.audio16k.f32 and <ID>.{torch,onnx}.{frame,onset,offset,velocity}.f32 (keep it
  * outside the repository: recordings are copyrighted). The page is cross-origin isolated (?coi=1, as the
@@ -10,7 +10,9 @@
  * line per run: timings (model load from cache / network, session compile, inference), seconds per
  * audio minute, peak RSS of this Chromium, and per output the max / mean abs difference and the
  * agreement at the post-processor thresholds. With --save the browser maps are written back to
- * PARITY_DIR as <ID>.browser<threads>.<output>.f32. One model run at a time; 30 min timeout per run.
+ * PARITY_DIR as <ID>.browser<threads>.<output>.f32 (<ID>.browser<threads>-<model>.<output>.f32 for the small models).
+ * --model: which piano solo model (src/lib/pianoSpecialist/models.ts; default the high-accuracy one). With only
+ * <ID>.audio16k.f32 in PARITY_DIR it measures speed and memory alone. One model run at a time; 30 min timeout per run.
  */
 import { createServer } from 'vite';
 import fs from 'node:fs';
@@ -37,6 +39,7 @@ const flag = (name) => {
 const dir = opt('dir', null);
 const port = +opt('port', '5191');
 const threadList = opt('threads', '1,3').split(',').map(Number);
+const model = opt('model', 'high');
 const save = flag('save');
 const ids = args;
 if (!dir || !ids.length) {
@@ -103,7 +106,7 @@ try {
       const base = rssMB();
       let peak = base;
       const timer = setInterval(() => (peak = Math.max(peak, rssMB())), 250);
-      const r = await page.evaluate(([i, t, s]) => window.runParity(i, t, s), [id, threads, save]);
+      const r = await page.evaluate(([i, t, s, m]) => window.runParity(i, t, s, m), [id, threads, save, model]);
       clearInterval(timer);
       r.rssBaseMB = Math.round(base);
       r.rssPeakMB = Math.round(peak);

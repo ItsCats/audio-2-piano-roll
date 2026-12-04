@@ -3,7 +3,10 @@
  * WASM worker, src/lib/pianoSpecialist) through the app's real transcribeAudio in Playwright Chromium.
  *
  *   node tests/e2e/specialist.mjs [--port 5181] [--no-coi] [--seconds 20] [--no-basic-pitch]
- *        [--maestro PIECE.wav [--excerpt START,DUR]] [--timeout-min 15]
+ *        [--maestro PIECE.wav [--excerpt START,DUR]] [--timeout-min 15] [--model high|normal|fast]
+ *
+ * --model picks the piano solo model (src/lib/pianoSpecialist/models.ts; default high, the ByteDance model);
+ * the F1 bars below are the same for all three.
  *
  * 1. support: pianoSpecialistSupport() reports the engine available in desktop Chromium, with a
  *    download size and a time estimate for the UI;
@@ -46,6 +49,8 @@ const withBP = !flag('no-basic-pitch');
 const maestro = opt('maestro', null);
 const [exStart, exDur] = opt('excerpt', '30,30').split(',').map(Number);
 const timeoutMs = +opt('timeout-min', '15') * 60000;
+const model = opt('model', 'high');
+if (!['high', 'normal', 'fast'].includes(model)) throw new Error(`--model ${model}: high, normal or fast`);
 const THRESH = { synthetic: 0.9, maestro: 0.85, abortMs: 5000 };
 
 let chromium;
@@ -126,7 +131,7 @@ try {
   const page = await browser.newPage();
   page.on('pageerror', (e) => console.error('[pageerror]', e.message));
   page.on('console', (m) => m.type() === 'error' && console.error('[console]', m.text()));
-  await page.goto(`http://localhost:${port}/tests/e2e/specialist.html${coi ? '?coi=1' : ''}`);
+  await page.goto(`http://localhost:${port}/tests/e2e/specialist.html?model=${model}${coi ? '&coi=1' : ''}`);
   await page.waitForFunction(() => document.getElementById('log')?.textContent === 'ready', null, { timeout: 180000 });
   const isolated = await page.evaluate(() => self.crossOriginIsolated);
   console.log(`page ${coi ? 'cross-origin isolated' : 'not isolated'} (crossOriginIsolated=${isolated}), ${(await page.evaluate(() => navigator.hardwareConcurrency))} cores`);

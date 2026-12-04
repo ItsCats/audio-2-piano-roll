@@ -64,8 +64,8 @@ describe('"Analyze again" knows the song’s length', () => {
   it('the piano model’s phone warning says when this song is too long; the Import page keeps its wording', async () => {
     const { pianoModelWarning } = await import('../../src/components/import/PianoModelOption');
     const phone = { phone: true, warnAboveSeconds: 360 };
-    expect(pianoModelWarning(phone, 8 * 60)).toBe('May be slow on phones. This song is 8 minutes long, so it might not work on this phone.');
-    expect(pianoModelWarning({ phone: false, warnAboveSeconds: 360 }, 8 * 60)).toBe('May be slow on this device. This song is 8 minutes long, so it might not work here.');
+    expect(pianoModelWarning(phone, 8 * 60)).toBe('May be slow on phones. This song is 8 minutes long, so it might not work on this phone. Normal is a safer pick.');
+    expect(pianoModelWarning({ phone: false, warnAboveSeconds: 360 }, 8 * 60)).toBe('May be slow on this device. This song is 8 minutes long, so it might not work here. Normal is a safer pick.');
     // short enough: says so; not known (the Import page): as before
     expect(pianoModelWarning(phone, 3 * 60)).toBe('May be slow on phones. This song is under 6 minutes, so it should fit in this phone’s memory.');
     expect(pianoModelWarning({ phone: false, warnAboveSeconds: 360 }, 22)).toBe('May be slow on this device. This song is under 6 minutes, so it should work here.');

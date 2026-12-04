@@ -1,7 +1,7 @@
 // Dev-only page for tests/accuracy/pti_export_browser.mjs: runs the app's piano-specialist worker
 // (src/lib/pianoSpecialist) on the exact 16 kHz input pti_export_check.py wrote, and compares its four
 // output maps with the Python ones (PyTorch float32 and onnxruntime CPU on the same ONNX file).
-import { runPianoSpecialist, type SpecialistProgress } from '../../src/lib/pianoSpecialist';
+import { runPianoSpecialist, type PianoModelId, type SpecialistProgress } from '../../src/lib/pianoSpecialist';
 import { PTI_OUTPUTS } from '../../src/lib/pianoSpecialist/protocol';
 
 const THRESH: Record<string, number> = { frame: 0.1, onset: 0.3, offset: 0.3 };
@@ -28,19 +28,20 @@ function compare(a: Float32Array, b: Float32Array, th?: number) {
 
 declare global {
   interface Window {
-    runParity: (id: string, threads: number, save: boolean) => Promise<unknown>;
+    runParity: (id: string, threads: number, save: boolean, model?: PianoModelId) => Promise<unknown>;
   }
 }
 
-window.runParity = async (id, threads, save) => {
+window.runParity = async (id, threads, save, model = 'high') => {
   const audio = await f32(`/__pti/${encodeURIComponent(id)}.audio16k.f32`);
   if (!audio) throw new Error(`no audio for ${id}`);
   const progress: SpecialistProgress[] = [];
   const t0 = performance.now();
-  const r = await runPianoSpecialist(audio, (e) => progress.push(e), undefined, { threads, release: true });
+  const r = await runPianoSpecialist(audio, (e) => progress.push(e), undefined, { threads, release: true, model });
   const wallMs = performance.now() - t0;
   const out: Record<string, unknown> = {
     id,
+    model,
     seconds: audio.length / 16000,
     nFrames: r.nFrames,
     threads: r.threads,
@@ -61,7 +62,7 @@ window.runParity = async (id, threads, save) => {
   }
   if (save) {
     for (const k of PTI_OUTPUTS) {
-      await fetch(`/__ptiout/${encodeURIComponent(`${id}.browser${threads}.${k}.f32`)}`, { method: 'POST', body: r[k] });
+      await fetch(`/__ptiout/${encodeURIComponent(`${id}.browser${threads}${model === 'high' ? '' : `-${model}`}.${k}.f32`)}`, { method: 'POST', body: r[k] });
     }
   }
   return out;

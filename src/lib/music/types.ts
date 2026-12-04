@@ -209,10 +209,16 @@ export interface ExtractionParams {
 
 export interface TranscriptionInfo {
   /**
-   * 'piano-specialist': the high-accuracy solo-piano model (Kong et al. 2021, lib/pianoSpecialist).
+   * 'piano-specialist': a piano solo model (lib/pianoSpecialist: the high-accuracy model, Kong et al. 2021, or
+   * one of its small students; `pianoModel` says which).
    * 'score-file': read from sheet music (lib/score), notes exactly as written.
    */
   method: 'basic-pitch' | 'piano-specialist' | 'midi-file' | 'score-file' | 'demo';
+  /**
+   * Which piano solo model 'piano-specialist' ran (pianoSpecialist/models.ts): 'fast', 'normal' (small students of
+   * the high-accuracy model) or 'high'. Absent on songs made before the small models: 'high'.
+   */
+  pianoModel?: 'fast' | 'normal' | 'high';
   /** True whenever the notes were inferred from audio (always an estimate). */
   estimated: boolean;
   /**
