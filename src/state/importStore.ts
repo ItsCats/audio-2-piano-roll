@@ -39,7 +39,7 @@ import {
 // namespace import: fetchStems is read at call time, so this module still loads against an older client
 import * as backendApi from '../lib/backend/client';
 import { separationSupport, type SeparationSupport } from '../lib/separation';
-import { pianoSpecialistSupport } from '../lib/pianoSpecialist';
+import { pianoSpecialistSupport, type PianoModelId } from '../lib/pianoSpecialist';
 import { isMemoryConstrained, pageDeviceInfo } from '../lib/transcription/backendChoice';
 import type { Song, SongSource } from '../lib/music/types';
 import type { ImportTempo, ParsedScore, ScoreMeta } from '../lib/score';
@@ -76,6 +76,8 @@ export interface ImportJob {
   separation?: SeparationEngine;
   /** transcription model of this import (absent: Basic Pitch) */
   transcriber?: TranscriptionEngine;
+  /** its piano solo model, when `transcriber` is 'piano-specialist' */
+  pianoModel?: PianoModelId;
   /** "Remove singing and drums" (Piano solo with separation): only the piano part is transcribed */
   pianoPart?: boolean;
   /** a PDF or photos read by the sheet-music reader */
@@ -129,6 +131,8 @@ export interface ReanalyzeOptions {
   presetId: PresetId;
   separate: boolean;
   transcriber: TranscriptionEngine;
+  /** which piano solo model, when `transcriber` is 'piano-specialist' (default: the user's choice) */
+  pianoModel?: PianoModelId;
   pianoBlend: boolean;
 }
 
@@ -170,17 +174,20 @@ export interface ImportRunOptions {
   presetId?: PresetId;
   /** reuse this interrupted-import record instead of writing a new one */
   pendingId?: string;
-  /** transcription model (default: the user's high-accuracy piano model choice, see transcriberChoice) */
+  /** transcription model (default: a piano solo model for "Piano solo", see transcriberChoice) */
   transcriber?: TranscriptionEngine;
+  /** which piano solo model (default: the user's choice, see pianoModelChoice) */
+  pianoModel?: PianoModelId;
   /** "Full song + piano model" (default: the user's choice, see pianoBlendChoice) */
   pianoBlend?: boolean;
 }
 
 /**
  * An interrupted-import record with the transcription model it was started with (absent in older
- * records: Basic Pitch) and whether the piano-model blend was on (absent: off).
+ * records: Basic Pitch), which piano solo model (absent in older records: the high-accuracy one) and
+ * whether the piano-model blend was on (absent: off).
  */
-export type PendingWithTranscriber = PendingImport & { transcriber?: TranscriptionEngine; pianoBlend?: boolean };
+export type PendingWithTranscriber = PendingImport & { transcriber?: TranscriptionEngine; pianoModel?: PianoModelId; pianoBlend?: boolean };
 
 /** Detection preset ids (mirrors settings.detectionPreset). */
 export type PresetId = 'piano' | 'mix' | 'sensitive' | 'custom';
@@ -190,8 +197,10 @@ export interface ImportPrefs {
   separate: Partial<Record<PresetId, boolean>>;
   /** where separation would have run when that choice was made (a "yes" for the server is not a "yes" for a phone's browser) */
   engine?: Partial<Record<PresetId, SeparationEngine>>;
-  /** "High-accuracy piano model" picked (used with the "Piano solo" preset only; off unless ticked) */
+  /** the "High accuracy" piano solo model picked (stored as before the small models: true = 'high') */
   pianoModel?: boolean;
+  /** the "Fast" piano solo model picked (absent, and pianoModel absent: "Normal"; see pianoModelChoice) */
+  pianoFast?: boolean;
   /**
    * "Add the high-accuracy piano model" for the "Full song" preset (the piano-model blend), as the
    * user last set it (absent: PIANO_BLEND_DEFAULT)
@@ -215,8 +224,10 @@ interface ImportState {
   prefs: ImportPrefs;
   /** remember the user's separation choice for a detection preset (and where it would have run) */
   setSeparatePref: (preset: PresetId, value: boolean, engine?: SeparationEngine | null) => void;
-  /** remember the high-accuracy piano model choice */
+  /** remember the High accuracy piano model choice (true: High accuracy; false: Normal) */
   setPianoModelPref: (value: boolean) => void;
+  /** remember the piano solo model picked */
+  setPianoModelChoice: (value: PianoModelId) => void;
   /** remember the "Full song + piano model" choice */
   setPianoBlendPref: (value: boolean) => void;
   /** remember the sheet-music reader picked */
@@ -261,7 +272,7 @@ interface ImportState {
     videoUrl: string,
     videoId: string,
     separate: boolean,
-    meta?: { title?: string; artist?: string; transcriber?: TranscriptionEngine },
+    meta?: { title?: string; artist?: string; transcriber?: TranscriptionEngine; pianoModel?: PianoModelId },
   ) => Promise<string | null>;
   importDemo: () => Promise<string>;
   /**
@@ -328,7 +339,7 @@ export function parsePrefs(raw: string | null): ImportPrefs {
     return {
       separate: sep,
       engine,
-      ...(p.pianoModel === true ? { pianoModel: true } : {}),
+      ...(p.pianoModel === true ? { pianoModel: true } : p.pianoFast === true ? { pianoFast: true } : {}),
       ...(typeof p.pianoBlend === 'boolean' ? { pianoBlend: p.pianoBlend } : {}),
       ...(isSheetReaderId(p.sheetReader) ? { sheetReader: p.sheetReader } : {}),
       ...(p.guitar && typeof p.guitar === 'object'
@@ -432,31 +443,49 @@ export function browserFallback(browser: SeparationSupport = separationSupport()
 // ---------------------------------------------------------------- transcription model
 
 /**
- * The transcription model for an import: the piano specialist only when the user picked
- * "High-accuracy piano model", the preset is "Piano solo" and this browser can run it; Basic Pitch
- * otherwise. Off by default everywhere (phones included: there it can still be ticked).
+ * The transcription model for an import: a piano solo model (lib/pianoSpecialist; which one:
+ * pianoModelChoice) for the "Piano solo" preset when this browser can run it; Basic Pitch otherwise
+ * (the other presets, and browsers without Web Workers or WebAssembly SIMD).
  */
-export function transcriberChoice(prefs: ImportPrefs, preset: PresetId, available: boolean = pianoSpecialistSupport().available): TranscriptionEngine {
-  return prefs.pianoModel === true && preset === 'piano' && available ? 'piano-specialist' : 'basic-pitch';
+export function transcriberChoice(_prefs: ImportPrefs, preset: PresetId, available: boolean = pianoSpecialistSupport().available): TranscriptionEngine {
+  return preset === 'piano' && available ? 'piano-specialist' : 'basic-pitch';
+}
+
+/** The piano solo model the user picked: "High accuracy", "Fast", or "Normal" (the default). */
+export function pianoModelChoice(prefs: ImportPrefs): PianoModelId {
+  return prefs.pianoModel === true ? 'high' : prefs.pianoFast === true ? 'fast' : 'normal';
 }
 
 /**
  * The model "Try again" uses for an interrupted-import record: the one it was started with (older
- * records: Basic Pitch), except that a high-accuracy piano model run falls back to the normal
- * model when this browser can no longer run it, when its tab was seen dying of it (the crash marker),
- * and on memory-constrained devices (phones, ≤ 4 GB), where a killed tab almost always means the model
- * ran out of memory and running it again would crash the same way.
+ * records: Basic Pitch; their piano solo model: the high-accuracy one), except that a High accuracy run
+ * falls back to the Normal piano model when its tab was seen dying of it (the crash marker) and on
+ * memory-constrained devices (phones, ≤ 4 GB), where a killed tab almost always means the model ran out
+ * of memory and running it again would crash the same way. A small piano model that took the tab down,
+ * or a browser that can no longer run them, falls back to Basic Pitch.
  */
 export function resumeTranscriber(
-  rec: Pick<PendingWithTranscriber, 'id' | 'transcriber'>,
+  rec: Pick<PendingWithTranscriber, 'id' | 'transcriber' | 'pianoModel'>,
   env: { available?: boolean; constrained?: boolean; crashed?: boolean } = {},
 ): TranscriptionEngine {
   if (rec.transcriber !== 'piano-specialist') return 'basic-pitch';
   const available = env.available ?? pianoSpecialistSupport().available;
+  const crashed = env.crashed ?? crashedSpecialistRecords.has(rec.id);
+  const small = rec.pianoModel === 'fast' || rec.pianoModel === 'normal';
+  return available && !(crashed && small) ? 'piano-specialist' : 'basic-pitch';
+}
+
+/** The piano solo model "Try again" uses for an interrupted-import record (see resumeTranscriber). */
+export function resumePianoModel(
+  rec: Pick<PendingWithTranscriber, 'id' | 'pianoModel'>,
+  env: { constrained?: boolean; crashed?: boolean } = {},
+): PianoModelId {
+  const model = rec.pianoModel === 'fast' || rec.pianoModel === 'normal' ? rec.pianoModel : 'high';
+  if (model !== 'high') return model;
   const device = env.constrained === undefined ? pageDeviceInfo() : undefined;
   const constrained = env.constrained ?? (!!device && isMemoryConstrained(device));
   const crashed = env.crashed ?? crashedSpecialistRecords.has(rec.id);
-  return available && !constrained && !crashed ? 'piano-specialist' : 'basic-pitch';
+  return constrained || crashed ? 'normal' : 'high';
 }
 
 // ---------------------------------------------------------------- "Full song + piano model"
@@ -667,8 +696,9 @@ async function checkCrashedSeparation(turnOff: (preset: PresetId) => void): Prom
   else toast.warn(...separationCrashNotice(preset));
 }
 
-function markSpecialist(pendingId: string | undefined, re?: { songId: string; title: string }): () => void {
-  return setCrashMarker(SPECIALIST_RUNNING_KEY, SPECIALIST_RUNNING_LOCK, { ...(pendingId ? { pendingId } : {}), ...reMark(re) });
+/** the piano solo model's marker: { pendingId?, model?, at } (model absent in older markers: 'high') */
+function markSpecialist(pendingId: string | undefined, re: { songId: string; title: string } | undefined, model: PianoModelId): () => void {
+  return setCrashMarker(SPECIALIST_RUNNING_KEY, SPECIALIST_RUNNING_LOCK, { ...(pendingId ? { pendingId } : {}), model, ...reMark(re) });
 }
 
 /** the piano-model blend's marker: { pendingId?, at } (set when the import moves from separation to the blend) */
@@ -690,9 +720,9 @@ export function blendReanalyzeCrashNotice(title: string): string {
   return `The page most likely ran out of memory while analyzing “${title}” again. Your song wasn’t changed. “Add the high-accuracy piano model” is now off; you can tick it again under Full song in Analyze again.`;
 }
 
-/** The notice after the high-accuracy piano model took down an "Analyze again" of `title`. */
+/** The notice after the High accuracy piano model took down an "Analyze again" of `title`. */
 export function specialistReanalyzeCrashNotice(title: string): string {
-  return `The page most likely ran out of memory while analyzing “${title}” again. Your song wasn’t changed, and the normal model is selected again. Close other tabs and tick “High-accuracy piano model” again to retry it.`;
+  return `The page most likely ran out of memory while analyzing “${title}” again. Your song wasn’t changed, and the Normal piano model is selected again. Close other tabs and pick “High accuracy” again to retry it.`;
 }
 
 /**
@@ -715,24 +745,34 @@ export function resumeBlend(rec: Pick<PendingWithTranscriber, 'id' | 'pianoBlend
   return rec.pianoBlend === true && !crashed;
 }
 
-/** interrupted-import records whose high-accuracy piano model run took the tab down (resumed with the normal model) */
+/**
+ * interrupted-import records whose piano solo model run took the tab down (High accuracy: resumed with the
+ * Normal model; Normal or Fast: with Basic Pitch; resumeTranscriber, resumePianoModel)
+ */
 const crashedSpecialistRecords = new Set<string>();
 
 /**
- * A tab that died while the piano specialist ran: the normal model is selected again, the record
- * it left is resumed with it (resumeTranscriber), and a toast says why.
+ * A tab that died while a piano solo model ran: after the High accuracy model the Normal one is selected
+ * again (`turnOff`); the record it left is resumed more lightly (resumeTranscriber, resumePianoModel), and
+ * a toast says why.
  */
 export async function checkCrashedSpecialist(turnOff: () => void): Promise<boolean> {
   const m = await takeCrashMarker(SPECIALIST_RUNNING_KEY, SPECIALIST_RUNNING_LOCK);
   if (!m) return false;
   if (typeof m.pendingId === 'string') crashedSpecialistRecords.add(m.pendingId);
-  turnOff();
   const re = reanalyzeOf(m);
-  if (re) toast.warn('The high-accuracy piano model stopped the page', specialistReanalyzeCrashNotice(re.title), openSongAction(re));
+  const small = m.model === 'fast' || m.model === 'normal';
+  if (small) {
+    const where = re ? `while analyzing “${re.title}” again. Your song wasn’t changed.` : 'during the last import.';
+    toast.warn('The piano model stopped the page', `The page most likely ran out of memory ${where} Close other tabs and try again.`, re ? openSongAction(re) : undefined);
+    return true;
+  }
+  turnOff();
+  if (re) toast.warn('The High accuracy piano model stopped the page', specialistReanalyzeCrashNotice(re.title), openSongAction(re));
   else
     toast.warn(
-      'The high-accuracy piano model stopped the page',
-      'The page most likely ran out of memory while the high-accuracy piano model was running, so the normal model is selected again. Close other tabs and tick “High-accuracy piano model” again to retry it.',
+      'The High accuracy piano model stopped the page',
+      'The page most likely ran out of memory while the High accuracy piano model was running, so the Normal piano model is selected again. Close other tabs and pick “High accuracy” again to retry it.',
     );
   return true;
 }
@@ -898,6 +938,8 @@ interface Ctx {
   preset: PresetId;
   /** transcription model of this import */
   transcriber: TranscriptionEngine;
+  /** its piano solo model (used when `transcriber` is 'piano-specialist') */
+  pianoModel: PianoModelId;
   /** "Full song + piano model" asked for (used only where the pipeline can run it: pianoBlendRuns) */
   blend: boolean;
   /** warnings from before transcription (kept in the song's warnings) */
@@ -947,7 +989,7 @@ export const useImport = create<ImportState>((set, get) => {
     preset?: PresetId,
     transcriber?: TranscriptionEngine,
     blendAsked?: boolean,
-    extra?: { reanalyze?: { songId: string } },
+    extra?: { reanalyze?: { songId: string }; pianoModel?: PianoModelId },
   ): Ctx => {
     get().controller?.abort();
     void current?.unpend?.();
@@ -956,6 +998,7 @@ export const useImport = create<ImportState>((set, get) => {
     const presetId = preset ?? (useSettings.getState().detectionPreset as PresetId);
     // audio imports only (MIDI, sheet music and the demo have no model)
     const model = kind === 'midi' || kind === 'demo' || kind === 'score' ? 'basic-pitch' : (transcriber ?? transcriberChoice(get().prefs, presetId));
+    const pianoModel = extra?.pianoModel ?? pianoModelChoice(get().prefs);
     set({
       failed: null,
       controller,
@@ -970,7 +1013,7 @@ export const useImport = create<ImportState>((set, get) => {
         history: ['validating'],
         plan,
         separation,
-        ...(model === 'piano-specialist' ? { transcriber: model } : {}),
+        ...(model === 'piano-specialist' ? { transcriber: model, pianoModel } : {}),
         ...(extra?.reanalyze ? { reanalyze: { songId: extra.reanalyze.songId } } : {}),
       },
     });
@@ -986,6 +1029,7 @@ export const useImport = create<ImportState>((set, get) => {
       id,
       preset: presetId,
       transcriber: model,
+      pianoModel,
       blend,
       early: [],
       signal: controller.signal,
@@ -1003,7 +1047,7 @@ export const useImport = create<ImportState>((set, get) => {
    * works with both models.
    */
   const skipSeparation = (ctx: Ctx) => {
-    ctx.early.push('"Separate vocals & drums" is not used with the high-accuracy piano model.');
+    ctx.early.push('"Separate vocals & drums" is not used with the piano solo models.');
     ctx.update({ warnings: [...ctx.early] });
   };
   const separationUnused = (ctx: Ctx, separate: boolean | undefined) => !!separate && ctx.transcriber === 'piano-specialist' && ctx.preset !== 'piano';
@@ -1013,7 +1057,10 @@ export const useImport = create<ImportState>((set, get) => {
     const id = rec.id ?? newId();
     const full: PendingWithTranscriber = { ...rec, id, startedAt: Date.now(), presetId: ctx.preset };
     // Try again after a killed tab uses the same model (older records have no field: Basic Pitch)
-    if (ctx.transcriber === 'piano-specialist') full.transcriber = ctx.transcriber;
+    if (ctx.transcriber === 'piano-specialist') {
+      full.transcriber = ctx.transcriber;
+      full.pianoModel = ctx.pianoModel;
+    }
     if (ctx.blend) full.pianoBlend = true;
     const unpend = persistPending(full);
     ctx.unpend = unpend;
@@ -1081,16 +1128,20 @@ export const useImport = create<ImportState>((set, get) => {
   };
 
   /**
-   * The model "Try again" on the error card runs: the import's own, except that a failed "Solo piano –
-   * high accuracy" run follows the choice shown on the page now (the user may have switched to fast).
+   * The model "Try again" on the error card runs: the import's own, except that a failed piano solo
+   * model run follows the choice shown on the page now (the user may have picked another one).
    */
   const retryModel = (ctx: Ctx): TranscriptionEngine =>
     ctx.transcriber === 'piano-specialist' ? transcriberChoice(get().prefs, ctx.preset) : ctx.transcriber;
-  /** "Try with the normal model": select it (so the page shows what runs) and run the import with it */
+  /**
+   * "Try with the Normal piano model" after a failed High accuracy run: select it (so the page shows what
+   * runs) and run the import with it. Not offered for the small models (Normal and Fast fail for other
+   * reasons than memory: the download, an unsupported browser).
+   */
   const withFast = (ctx: Ctx, run: () => Promise<string | null>) =>
-    ctx.transcriber === 'piano-specialist'
+    ctx.transcriber === 'piano-specialist' && ctx.pianoModel === 'high'
       ? () => {
-          get().setPianoModelPref(false);
+          get().setPianoModelChoice('normal');
           return run();
         }
       : undefined;
@@ -1196,7 +1247,7 @@ export const useImport = create<ImportState>((set, get) => {
     } else if (engine === 'browser') {
       opts = { separate: true };
     }
-    if (ctx.transcriber === 'piano-specialist') opts = { ...opts, engine: 'piano-specialist' };
+    if (ctx.transcriber === 'piano-specialist') opts = { ...opts, engine: 'piano-specialist', pianoModel: ctx.pianoModel };
     // "Remove singing and drums": Piano solo with separation, either model
     const pianoPart = isPianoPart(ctx) && (!!opts.separate || !!opts.stems);
     if (pianoPart) opts = { ...opts, pianoPart: true };
@@ -1208,7 +1259,7 @@ export const useImport = create<ImportState>((set, get) => {
     const specialistAfterSeparation = opts.engine === 'piano-specialist' && pianoPart && !!opts.separate;
     let unmark =
       opts.engine === 'piano-specialist' && !specialistAfterSeparation
-        ? markSpecialist(ctx.pendingId, re)
+        ? markSpecialist(ctx.pendingId, re, ctx.pianoModel)
         : opts.separate
           ? markSeparating(ctx.preset, re)
           : () => {};
@@ -1218,7 +1269,7 @@ export const useImport = create<ImportState>((set, get) => {
         onPhase: (phase) => {
           if (phase !== 'piano-model') return;
           unmark();
-          unmark = markSpecialist(ctx.pendingId, re);
+          unmark = markSpecialist(ctx.pendingId, re, ctx.pianoModel);
         },
       };
     }
@@ -1342,9 +1393,11 @@ export const useImport = create<ImportState>((set, get) => {
       savePrefs(prefs);
     },
 
-    setPianoModelPref: (value) => {
-      const { pianoModel: _old, ...rest } = get().prefs;
-      const prefs: ImportPrefs = value ? { ...rest, pianoModel: true } : rest;
+    setPianoModelPref: (value) => get().setPianoModelChoice(value ? 'high' : 'normal'),
+
+    setPianoModelChoice: (value) => {
+      const { pianoModel: _old, pianoFast: _fast, ...rest } = get().prefs;
+      const prefs: ImportPrefs = value === 'high' ? { ...rest, pianoModel: true } : value === 'fast' ? { ...rest, pianoFast: true } : rest;
       set({ prefs });
       savePrefs(prefs);
     },
@@ -1414,7 +1467,7 @@ export const useImport = create<ImportState>((set, get) => {
         }
       }
       // start the job right away (the page shows it), then decide where separation runs
-      const ctx = start(title, 'audio', planFor('audio', undefined), undefined, opts.presetId, opts.transcriber, opts.pianoBlend);
+      const ctx = start(title, 'audio', planFor('audio', undefined), undefined, opts.presetId, opts.transcriber, opts.pianoBlend, { pianoModel: opts.pianoModel });
       let separate = opts.separate;
       try {
         separate ??= await defaultSeparate();
@@ -1439,9 +1492,9 @@ export const useImport = create<ImportState>((set, get) => {
         ctx.update({ plan: planFor('audio', engine, false, ctx.blend), separation: engine });
         return await transcribeAndSave(ctx, file, { title, source, fileName: file.name, keepVideo: opts.keepVideo }, engine);
       } catch (err) {
-        const again = (transcriber: TranscriptionEngine) => () =>
-          get().importFile(file, { ...opts, separate, presetId: ctx.preset, transcriber, pianoBlend: ctx.blend, pendingId: undefined });
-        return fail(ctx, err, { retry: () => again(retryModel(ctx))(), retryFast: withFast(ctx, again('basic-pitch')) });
+        const again = (transcriber: TranscriptionEngine, pianoModel?: PianoModelId) => () =>
+          get().importFile(file, { ...opts, separate, presetId: ctx.preset, transcriber, pianoModel, pianoBlend: ctx.blend, pendingId: undefined });
+        return fail(ctx, err, { retry: () => again(retryModel(ctx))(), retryFast: withFast(ctx, again('piano-specialist', 'normal')) });
       }
     },
 
@@ -1579,7 +1632,9 @@ export const useImport = create<ImportState>((set, get) => {
     },
 
     importAudioBlob: async (blob, meta) => {
-      const ctx = start(meta.title, meta.source.kind, planFor(meta.source.kind, undefined), undefined, meta.presetId, meta.transcriber, meta.pianoBlend);
+      const ctx = start(meta.title, meta.source.kind, planFor(meta.source.kind, undefined), undefined, meta.presetId, meta.transcriber, meta.pianoBlend, {
+        pianoModel: meta.pianoModel,
+      });
       const fileName = recordingName(meta.title, blob.type);
       let separate = !!meta.separate;
       try {
@@ -1603,11 +1658,11 @@ export const useImport = create<ImportState>((set, get) => {
         ctx.update({ plan: planFor(meta.source.kind, engine, false, ctx.blend), separation: engine });
         return await transcribeAndSave(ctx, blob, { ...meta, fileName }, engine);
       } catch (err) {
-        const again = (transcriber: TranscriptionEngine) => () =>
-          get().importAudioBlob(blob, { ...meta, presetId: ctx.preset, transcriber, pianoBlend: ctx.blend, pendingId: undefined });
+        const again = (transcriber: TranscriptionEngine, pianoModel?: PianoModelId) => () =>
+          get().importAudioBlob(blob, { ...meta, presetId: ctx.preset, transcriber, pianoModel, pianoBlend: ctx.blend, pendingId: undefined });
         return fail(ctx, err, {
           retry: () => again(retryModel(ctx))(),
-          retryFast: withFast(ctx, again('basic-pitch')),
+          retryFast: withFast(ctx, again('piano-specialist', 'normal')),
           recording: isRecording(meta.source.kind) ? { blob, fileName } : undefined,
         });
       }
@@ -1727,17 +1782,20 @@ export const useImport = create<ImportState>((set, get) => {
       // the model it was started with (older records: Basic Pitch), unless that model took the tab down
       await crashChecks;
       const transcriber = resumeTranscriber(rec as PendingWithTranscriber);
+      const pianoModel = resumePianoModel(rec as PendingWithTranscriber);
       // the blend as it was started, unless it took that tab down (then separation stays on, the blend off)
       const pianoBlend = resumeBlend(rec as PendingWithTranscriber);
       if (rec.kind === 'audio') {
         const file = new File([rec.blob], rec.fileName, { type: rec.mimeType || rec.blob.type });
-        return get().importFile(file, { title: rec.title, separate, presetId, transcriber, pianoBlend, pendingId: rec.id });
+        return get().importFile(file, { title: rec.title, separate, presetId, transcriber, pianoModel, pianoBlend, pendingId: rec.id });
       }
-      return get().importAudioBlob(rec.blob, { title: rec.title, artist: rec.artist, source: rec.source, separate, presetId, transcriber, pianoBlend, pendingId: rec.id });
+      return get().importAudioBlob(rec.blob, { title: rec.title, artist: rec.artist, source: rec.source, separate, presetId, transcriber, pianoModel, pianoBlend, pendingId: rec.id });
     },
 
     importYouTubeViaServer: async (videoUrl, videoId, separate, meta) => {
-      const ctx = start(meta?.title ?? 'YouTube video', 'youtube', planFor('youtube', undefined, true), undefined, undefined, meta?.transcriber);
+      const ctx = start(meta?.title ?? 'YouTube video', 'youtube', planFor('youtube', undefined, true), undefined, undefined, meta?.transcriber, undefined, {
+        pianoModel: meta?.pianoModel,
+      });
       const { update, signal } = ctx;
       try {
         const backend = backendUrl();
@@ -1863,13 +1921,17 @@ export const useImport = create<ImportState>((set, get) => {
       const [song, rec] = await Promise.all([getSong(songId), getAudioRecord(songId).catch(() => undefined)]);
       const title = song?.title ?? useStudio.getState().song?.title ?? 'This song';
       const kind: SongSource['kind'] = song?.source.kind ?? 'audio';
-      const ctx = start(title, kind, planFor(kind, undefined), undefined, opts.presetId, opts.transcriber, opts.pianoBlend, { reanalyze: { songId } });
+      const ctx = start(title, kind, planFor(kind, undefined), undefined, opts.presetId, opts.transcriber, opts.pianoBlend, {
+        reanalyze: { songId },
+        pianoModel: opts.pianoModel,
+      });
       ctx.update({ songId });
       const unmarkRun = markReanalyzing({ songId, title });
       let separate = !!opts.separate;
       /** the new analysis, once done (a storage-full card saves it without the old notes) */
       let analyzed: Awaited<ReturnType<typeof transcribeAudio>> | null = null;
-      const again = (transcriber: TranscriptionEngine) => () => get().reanalyze(songId, { ...opts, transcriber, pianoBlend: ctx.blend });
+      const again = (transcriber: TranscriptionEngine, pianoModel?: PianoModelId) => () =>
+        get().reanalyze(songId, { ...opts, transcriber, pianoModel, pianoBlend: ctx.blend });
       const commit = async (keepOther: boolean): Promise<string | null> => {
         const result = analyzed!;
         // the song as it is now (edited, renamed or given a hands video meanwhile, also while a
@@ -1932,7 +1994,7 @@ export const useImport = create<ImportState>((set, get) => {
             },
           });
         }
-        return fail(ctx, err, { retry: () => again(retryModel(ctx))(), retryFast: withFast(ctx, again('basic-pitch')) });
+        return fail(ctx, err, { retry: () => again(retryModel(ctx))(), retryFast: withFast(ctx, again('piano-specialist', 'normal')) });
       };
       try {
         if (!song || !rec) throw reanalyzeFailure('missing', 'This browser no longer has this song’s recording (its stored data may have been cleared).');
@@ -2012,7 +2074,7 @@ if (typeof window !== 'undefined') {
     setTimeout(() => {
       void Promise.all([
         checkCrashedSeparation((preset) => useImport.getState().setSeparatePref(preset, false, 'browser')),
-        checkCrashedSpecialist(() => useImport.getState().setPianoModelPref(false)),
+        checkCrashedSpecialist(() => useImport.getState().setPianoModelChoice('normal')),
         checkCrashedBlend(() => useImport.getState().setPianoBlendPref(false)),
         checkCrashedGuitar(() => useImport.getState().setGuitarPref({ model: 'normal' })),
       ])

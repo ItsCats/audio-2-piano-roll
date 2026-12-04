@@ -177,7 +177,7 @@ describe('transcribeAudio with the piano specialist', () => {
     expect(new Set(res.notes.map((n) => n.hand))).toEqual(new Set(['L', 'R']));
     expect(res.posteriors).toBeUndefined();
     expect(res.info).toMatchObject({ method: 'piano-specialist', estimated: true, backend: 'wasm (4 threads)' });
-    expect(res.info.warnings.join(' ')).toMatch(/not used with the high-accuracy piano model/);
+    expect(res.info.warnings.join(' ')).toMatch(/not used with the piano solo models/);
     expect(progress.map((p) => p.detail)).toEqual(
       expect.arrayContaining(['Downloading the piano model, once (12 of 41 MB)', 'Listening to the piano (part 1 of 2)', 'Listening to the piano']),
     );
@@ -233,9 +233,9 @@ describe('transcribeAudio with the piano specialist', () => {
       'RangeError: WebAssembly.Memory.grow(): Maximum memory size exceeded',
       'The piano model worker failed.',
     ]) {
-      await expect(run(raw)).rejects.toThrow(/ran out of memory on this device.*the normal model/);
+      await expect(run(raw)).rejects.toThrow(/ran out of memory on this device.*the Normal piano model/);
     }
-    const download = 'Could not download the piano model (41 MB). Check your internet connection and try again, or use the normal model.';
+    const download = 'Could not download the piano model (41 MB). Check your internet connection and try again.';
     await expect(run(download)).rejects.toThrow(download);
     expect(specialistFailureMessage(new Error('The piano model download was corrupted. Please try again.'))).toBe('The piano model download was corrupted. Please try again.');
     // a cancel stays a cancel

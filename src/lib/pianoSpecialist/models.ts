@@ -1,0 +1,111 @@
+/**
+ * The three piano solo models. Same input and outputs (10 s of 16 kHz mono -> frame / onset / offset /
+ * velocity, 100 frames/s x 88 keys), so the worker, segmenting and post-processing are shared:
+ *
+ * - 'high': ByteDance's high-resolution piano transcription note model (Kong et al. 2021; checkpoint CC BY 4.0,
+ *   public/models/piano-specialist/), 20 M numbers, 41 MB.
+ * - 'normal' and 'fast': small students of it (2.5 M and 0.8 M numbers), trained to copy its answers on
+ *   MAESTRO (CC BY-NC-SA 4.0, so their weights are too: public/models/piano-student/), with room, phone
+ *   and noise changes on what they hear. tests/accuracy/piano_student_export.py.
+ *
+ * Accuracy on the 5 MAESTRO test pieces (note F1, onset within 50 ms; tests/accuracy, 2026-12-04, Python):
+ * high 97.8%, normal 95.8%, fast 93.6% (the previous Basic Pitch "Piano solo" result: 81.3%); through a fixed
+ * "phone in a room" change 97.1 / 95.5 / 93.4%. Through the app in the browser (transcribe.mjs + specialist_eval.py):
+ * high 97.6%, normal 95.8%, fast 93.6%.
+ */
+export type PianoModelId = 'fast' | 'normal' | 'high';
+
+export const PIANO_MODEL_IDS: readonly PianoModelId[] = ['fast', 'normal', 'high'];
+
+export interface PianoModelInfo {
+  id: PianoModelId;
+  /** UI name */
+  label: string;
+  /** Cache API key (and the file's URL when it is not split) */
+  path: string;
+  /** consecutive pieces the file is shipped as (Netlify: at most 10 MB per file); absent = one file at `path` */
+  parts?: string[];
+  sha256: string;
+  bytes: number;
+  /** Cache API name prefix: each model keeps its own cache, and a new version replaces only its own */
+  cachePrefix: string;
+  /**
+   * Measured wall time per minute of audio by WASM thread count (index = threads; index 0 = 1 thread), headless
+   * Chromium on a shared 4-core x86 box, model compiled. Phones use the 1-thread figure.
+   */
+  secondsPerMinute: readonly number[];
+  /** extra tab memory while it runs: base MB + MB per second of audio (protocol.ts specialistMemoryMB for 'high') */
+  memBaseMB: number;
+  memPerSecondMB: number;
+  /** weights license (UI / credits) */
+  license: string;
+  /**
+   * Note post-processing thresholds (postprocess.ts RegressionOptions; absent: the package's defaults 0.3 / 0.3 / 0.1).
+   * The small models' were picked on 12 MAESTRO validation pieces (never the test pieces).
+   */
+  thresholds?: { onsetThreshold?: number; offsetThreshold?: number; frameThreshold?: number };
+}
+
+/**
+ * The small models' note thresholds, picked on 12 MAESTRO validation pieces (first 2 minutes each, clean and through
+ * a fixed "phone in a room" change; never the test pieces), 2026-12-04: the onset threshold stays at the package's
+ * 0.3 (0.15-0.45 tried: lower adds wrong notes, higher misses notes), and a lower offset (0.2) with a higher frame
+ * threshold (0.3) ends notes closer to where they stop sounding: onset + offset F1 Normal 0.771 -> 0.807, Fast
+ * 0.658 -> 0.715 (onset F1 unchanged).
+ */
+const SMALL_THRESHOLDS = { onsetThreshold: 0.3, offsetThreshold: 0.2, frameThreshold: 0.3 } as const;
+
+const HIGH_PARTS = Array.from({ length: 5 }, (_, i) => `models/piano-specialist/piano-note.fp16.part${i + 1}.bin`);
+
+export const PIANO_MODELS: Record<PianoModelId, PianoModelInfo> = {
+  high: {
+    id: 'high',
+    label: 'High accuracy',
+    path: 'models/piano-specialist/piano-note.fp16.onnx',
+    parts: HIGH_PARTS,
+    sha256: '8fd48c407cd15dd88b98c3803b5f037291a93003767ed590dc647fff21e03c59',
+    bytes: 41_044_512,
+    cachePrefix: 'piano2vision-piano-specialist-',
+    // 2026-11-12, whole app pipeline: 36-41 s/min with 3 threads, 97 with 1 (index.ts history)
+    secondsPerMinute: [97, 97, 52, 38, 36],
+    memBaseMB: 700,
+    memPerSecondMB: 0.25,
+    license: 'CC BY 4.0',
+  },
+  normal: {
+    id: 'normal',
+    label: 'Normal',
+    path: 'models/piano-student/piano-normal.fp16.onnx',
+    sha256: 'a6eba1dfe82d102cc5f659b5c38aaa67d9344cb60a1d56e7a9b7ff1610a39e48',
+    bytes: 6_083_863,
+    cachePrefix: 'piano2vision-piano-normal-',
+    // 2026-12-04: model alone 14.2-14.4 s/min with 1 thread, 5.2-5.3 with 3 (pti_export_browser.mjs); whole app pipeline
+    // with 3 threads 5.4-6.0 on 6 MAESTRO recordings (transcribe.mjs); 2 and 4 threads interpolated
+    secondsPerMinute: [15, 15, 9, 6, 6],
+    // browser RSS +170-380 MB while it ran (3:14 and 4:03 pieces); peak tab 0.50-0.54 GB through the app
+    memBaseMB: 330,
+    memPerSecondMB: 0.25,
+    license: 'CC BY-NC-SA 4.0',
+    thresholds: SMALL_THRESHOLDS,
+  },
+  fast: {
+    id: 'fast',
+    label: 'Fast',
+    path: 'models/piano-student/piano-fast.fp16.onnx',
+    sha256: '4bc7459dce53ee06b87c32645854f4bf42a583ed542bdd5436722aab21917dd1',
+    bytes: 2_583_173,
+    cachePrefix: 'piano2vision-piano-fast-',
+    // 2026-12-04: model alone 6.4-6.5 s/min with 1 thread, 2.5-2.6 with 3; whole app with 3 threads 2.7-3.0
+    secondsPerMinute: [7, 7, 4, 3, 3],
+    // browser RSS +160-350 MB while it ran; peak tab 0.49-0.60 GB through the app
+    memBaseMB: 300,
+    memPerSecondMB: 0.25,
+    license: 'CC BY-NC-SA 4.0',
+    thresholds: SMALL_THRESHOLDS,
+  },
+};
+
+/** Any stored value -> a model id ('normal' unless it is one of the three). */
+export function asPianoModelId(v: unknown): PianoModelId {
+  return v === 'fast' || v === 'high' || v === 'normal' ? v : 'normal';
+}

@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 /**
- * Dedicated module worker: the ByteDance piano transcription note model (Kong et al. 2021; ONNX with
- * float16-stored weights, public/models/piano-specialist/) on onnxruntime-web (WASM EP).
+ * Dedicated module worker: a piano solo model (models.ts: ByteDance's piano transcription note model, Kong
+ * et al. 2021, or one of its small students; ONNX with float16-stored weights) on onnxruntime-web (WASM EP).
  *
  * Segments the 16 kHz input exactly like piano_transcription_inference 0.0.6 (zero-pad to 10 s
  * multiples, 10 s windows every 5 s, keep the middle halves; protocol.ts) and returns the four
@@ -36,13 +36,14 @@ async function loadModel(
   sha256: string | undefined,
   expectedBytes: number,
   onBytes: (loaded: number, total: number) => void,
+  prefix = CACHE_PREFIX,
 ): Promise<{ bytes: ArrayBuffer; fromCache: boolean }> {
-  const cacheName = `${CACHE_PREFIX}${(sha256 ?? 'unchecked').slice(0, 16)}`;
+  const cacheName = `${prefix}${(sha256 ?? 'unchecked').slice(0, 16)}`;
   let cache: Cache | null = null;
   try {
     cache = await caches.open(cacheName);
-    // drop caches of older model versions
-    for (const k of await caches.keys()) if (k.startsWith(CACHE_PREFIX) && k !== cacheName) await caches.delete(k);
+    // drop caches of older versions of this model (each model has its own prefix, models.ts)
+    for (const k of await caches.keys()) if (k.startsWith(prefix) && k !== cacheName) await caches.delete(k);
   } catch {
     cache = null; // no Cache API (private mode, opaque origin)
   }
@@ -63,7 +64,7 @@ async function loadModel(
     } catch (err) {
       throw new Error(downloadFailedMessage(expectedBytes), { cause: err });
     }
-    if (!res.ok || !res.body) throw new Error(`Could not download the piano model (HTTP ${res.status}). Try again later, or use the normal model.`);
+    if (!res.ok || !res.body) throw new Error(`Could not download the piano model (HTTP ${res.status}). Try again later.`);
     const len = Number(res.headers.get('content-length')) || 0;
     const total = urls.length === 1 && len ? len : expectedBytes;
     const reader = res.body.getReader();
@@ -115,8 +116,13 @@ async function getSession(req: RunRequest, progress: (m: Omit<ProgressMessage, '
   ort.env.wasm.numThreads = wanted;
   ort.env.wasm.proxy = false;
   progress({ stage: 'loading-model', progress: 0, loaded: 0, total: 0 });
-  const { bytes, fromCache } = await loadModel(url, req.modelParts, req.modelSha256, req.modelBytes ?? 0, (loaded, total) =>
-    progress({ stage: 'loading-model', progress: total > 0 ? 0.9 * Math.min(1, loaded / total) : 0, loaded, total }),
+  const { bytes, fromCache } = await loadModel(
+    url,
+    req.modelParts,
+    req.modelSha256,
+    req.modelBytes ?? 0,
+    (loaded, total) => progress({ stage: 'loading-model', progress: total > 0 ? 0.9 * Math.min(1, loaded / total) : 0, loaded, total }),
+    req.cachePrefix,
   );
   const t1 = performance.now();
   progress({ stage: 'loading-model', progress: 0.9 });

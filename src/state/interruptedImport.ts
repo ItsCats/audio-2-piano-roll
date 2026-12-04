@@ -42,15 +42,22 @@ export interface InterruptedNotice {
 
 /**
  * Plain-language notice for an interrupted import (no technical terms: most of these are phones).
- * For a high-accuracy piano model run, `retryWith` (importStore resumeTranscriber) says which model
- * Try again will use; for a "Full song + piano model" run, `blendAgain` (importStore resumeBlend)
+ * For a piano solo model run, `retryWith` (importStore resumeTranscriber) and `retryPiano` (importStore
+ * resumePianoModel) say which model Try again will use; for a "Full song + piano model" run, `blendAgain` (importStore resumeBlend)
  * whether Try again adds the piano model again.
  */
 export function interruptedNotice(
-  rec: Pick<PendingImport, 'title' | 'kind' | 'blob'> & { transcriber?: string; pianoBlend?: boolean; sheet?: PendingImport['sheet']; source?: { sheetReader?: unknown } },
+  rec: Pick<PendingImport, 'title' | 'kind' | 'blob'> & {
+    transcriber?: string;
+    pianoModel?: 'fast' | 'normal' | 'high';
+    pianoBlend?: boolean;
+    sheet?: PendingImport['sheet'];
+    source?: { sheetReader?: unknown };
+  },
   retryWith?: 'basic-pitch' | 'piano-specialist',
   device: DeviceInfo | undefined = pageDeviceInfo(),
   blendAgain?: boolean,
+  retryPiano?: 'fast' | 'normal' | 'high',
 ): InterruptedNotice {
   // a sheet-music reader (Accurate or Quick): a PDF or photos, read again from the kept copy
   if (rec.kind === 'score') {
@@ -103,11 +110,18 @@ export function interruptedNotice(
   }
   const kept = !!rec.blob;
   const what = isRecording(rec) ? 'Your recording was kept.' : kept ? 'Your file was kept.' : 'Choose the file again to try once more.';
+  // (records from before the small piano models: the High accuracy one)
+  const was = rec.pianoModel ?? 'high';
+  const again = retryPiano ?? was;
   const model =
     kept && rec.transcriber === 'piano-specialist' && retryWith
       ? retryWith === 'basic-pitch'
-        ? ' It was using the high-accuracy piano model, which needs a lot of memory: Try again uses the normal model.'
-        : ' Try again uses the high-accuracy piano model again; close other tabs first.'
+        ? ' It was using a piano model that stopped the page: Try again uses the basic model.'
+        : was === 'high' && again !== 'high'
+          ? ' It was using the High accuracy piano model, which needs a lot of memory: Try again uses the Normal piano model.'
+          : was === 'high'
+            ? ' Try again uses the High accuracy piano model again; close other tabs first.'
+            : ' Close other tabs first.'
       : kept && rec.pianoBlend && blendAgain !== undefined
         ? blendAgain
           ? ' Try again adds the piano model again; close other tabs first.'

@@ -1,0 +1,43 @@
+Fast and Normal piano models (piano-fast.fp16.onnx, piano-normal.fp16.onnx)
+===========================================================================
+
+These model files are licensed separately from the Piano2Vision website code. They are NOT covered by
+the GNU AGPL that covers the rest of Piano2Vision.
+
+License: Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)
+Legal code: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+Summary:    https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+You may share and adapt these files for non-commercial purposes only, you must give appropriate credit
+(below), indicate if changes were made, and distribute your adaptations under the same license.
+
+What they are
+-------------
+
+Two small neural networks made by Piano2Vision ("students"), trained to copy the answers of a larger
+piano transcription model (the "teacher") and the exact notes of the MAESTRO dataset. No weights of the
+teacher are included: the students were trained from scratch, and only their own weights are in these files.
+
+Attribution
+-----------
+
+1. Training data: the MAESTRO dataset v3.0.0 (training split only).
+   Curtis Hawthorne, Andriy Stasyuk, Adam Roberts, Ian Simon, Cheng-Zhi Anna Huang, Sander Dieleman,
+   Erich Elsen, Jesse Engel, Douglas Eck, "Enabling Factorized Piano Music Modeling and Generation with
+   the MAESTRO Dataset", ICLR 2019. https://magenta.tensorflow.org/datasets/maestro
+   Licensed under CC BY-NC-SA 4.0, which is why these weights use the same license.
+
+2. Teacher: the note model of the checkpoint "CRNN_note_F1=0.9677_pedal_F1=0.9186.pth"
+   (Zenodo record 4034264, https://zenodo.org/records/4034264, DOI 10.5281/zenodo.4034264) of
+   Qiuqiang Kong, Bochen Li, Xuchen Song, Yuan Wan, Yuxuan Wang, "High-resolution Piano Transcription with
+   Pedals by Regressing Onset and Offset Times", IEEE/ACM Transactions on Audio, Speech, and Language
+   Processing, 2021 (ByteDance). Licensed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+   Its answers on MAESTRO recordings were used as training targets.
+
+3. Network design: the students follow the teacher's layout (log-mel front end, convolution blocks,
+   bidirectional GRU, frame / onset / offset / velocity outputs), made narrower and with one shared stack.
+   The teacher's model code, piano_transcription_inference 0.0.6 and torchlibrosa 0.1.0 by Qiuqiang Kong, is
+   MIT licensed; see ../piano-specialist/LICENSE for its notice.
+
+Neither the MAESTRO authors nor the teacher's authors endorse Piano2Vision or these models. No warranties
+are given; see the license.

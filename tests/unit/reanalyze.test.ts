@@ -175,8 +175,8 @@ describe('what "Analyze again" says it replaces', () => {
 
   it('says that a version kept from an earlier run is deleted (only one is kept), with the fixes on it', () => {
     const none = { levels: [], sheet: false, pedal: [], heard: false };
-    expect(lossText({ ...none, levels: ['hard'] }, false, { label: 'Piano solo · standard model', lost: { ...none, levels: ['hard'] } })).toBe(
-      'This replaces the notes on every level. Your fixes on Hard won’t be in the new notes. They stay in the old notes, which you can switch back to afterward. Only one earlier version is kept, so the one kept now (Piano solo · standard model, with your fixes on Hard) will be deleted for good.',
+    expect(lossText({ ...none, levels: ['hard'] }, false, { label: 'Piano solo · basic model', lost: { ...none, levels: ['hard'] } })).toBe(
+      'This replaces the notes on every level. Your fixes on Hard won’t be in the new notes. They stay in the old notes, which you can switch back to afterward. Only one earlier version is kept, so the one kept now (Piano solo · basic model, with your fixes on Hard) will be deleted for good.',
     );
     expect(lossText(none, true, { label: 'Full song', lost: none })).toBe(
       'This replaces the notes on every level. You can switch back to the old notes afterward. Only one earlier version is kept, so the one kept now (Full song) will be deleted for good. Undo history is cleared.',
@@ -188,19 +188,19 @@ describe('what "Analyze again" says it replaces', () => {
 describe('what a song was analyzed with', () => {
   const custom = { ...EXTRACTION_PRESETS.piano, onsetThreshold: 0.33 };
   const table: [string, TranscriptionInfo, ReturnType<typeof presetOfInfo>, string][] = [
-    ['Basic Pitch, Piano solo', bpInfo(), 'piano', 'Piano solo · standard model'],
+    ['Basic Pitch, Piano solo', bpInfo(), 'piano', 'Piano solo · basic model'],
     ['Basic Pitch, Full song (stored before lead recovery)', bpInfo({ params: { ...EXTRACTION_PRESETS.mix, leadPass: undefined } as never }), 'mix', 'Full song'],
     ['Basic Pitch, Full song separated', bpInfo({ params: EXTRACTION_PRESETS.mix, separation: { engine: 'scnet-browser', vocals: true, ms: 1 } }), 'mix', 'Full song · vocals & drums separated'],
     ['Sensitive', bpInfo({ params: EXTRACTION_PRESETS.sensitive }), 'sensitive', 'Sensitive'],
     ['custom thresholds', bpInfo({ params: custom }), 'custom', 'Custom settings'],
-    ['the piano model', specInfo(), 'piano', 'Piano solo · high-accuracy piano model'],
+    ['the piano model', specInfo(), 'piano', 'Piano solo · High accuracy piano model'],
     [
       'the piano model with the singing and drums removed',
       specInfo({ separation: { engine: 'scnet-browser', vocals: false, pianoPart: true, singing: true, ms: 1 } }),
       'piano',
-      'Piano solo · high-accuracy piano model · singing and drums removed',
+      'Piano solo · High accuracy piano model · singing and drums removed',
     ],
-    ['Basic Pitch piano part', bpInfo({ separation: { engine: 'scnet-browser', vocals: false, pianoPart: true, ms: 1 } }), 'piano', 'Piano solo · standard model · singing and drums removed'],
+    ['Basic Pitch piano part', bpInfo({ separation: { engine: 'scnet-browser', vocals: false, pianoPart: true, ms: 1 } }), 'piano', 'Piano solo · basic model · singing and drums removed'],
     [
       'Full song + piano model',
       bpInfo({ params: EXTRACTION_PRESETS.mix, separation: { engine: 'scnet-browser', vocals: true, ms: 1 }, pianoBlend: { v: 1, status: 'ok', input: 'other', leadAdded: 1, fills: 2, riffSegments: 0, octaveFixes: 0 } }),

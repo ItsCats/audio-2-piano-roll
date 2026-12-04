@@ -2,7 +2,8 @@
 // pipeline + arrangement generator on an audio URL and returns plain JSON.
 // Preset 'specialist' = the high-accuracy piano model engine (TranscribeOptions.engine
 // 'piano-specialist': the ByteDance piano model in its own worker; Basic Pitch's detection
-// parameters do not apply, so `params` is null and there are no posteriors).
+// parameters do not apply, so `params` is null and there are no posteriors). 'specialist-normal' and
+// 'specialist-fast': the same engine with the Normal / Fast piano solo model (lib/pianoSpecialist/models.ts).
 // Preset 'mix-blend' = "Full song + piano model" (the Full song preset with TranscribeOptions.pianoBlend:
 // the piano model on the separated other stem, blended in; needs --separate). Its piano-model notes come
 // back packed (`specialistNotes`, 6 numbers each) so the harness can cache them (--specialist-notes).
@@ -11,7 +12,7 @@ import { unpackSpecNotes } from '../../src/lib/music/pianoBlend';
 import { generateAllArrangements } from '../../src/lib/music/difficulty';
 import type { Note } from '../../src/lib/music/types';
 
-type Preset = keyof typeof EXTRACTION_PRESETS | 'specialist' | 'mix-blend';
+type Preset = keyof typeof EXTRACTION_PRESETS | 'specialist' | 'specialist-normal' | 'specialist-fast' | 'mix-blend';
 
 const slim = (notes: Note[]) =>
   notes.map((n) => ({ midi: n.midi, start: +n.start.toFixed(4), dur: +n.dur.toFixed(4), vel: +n.vel.toFixed(3), hand: n.hand, ...(n.role ? { role: n.role } : {}), ...(n.src ? { src: n.src } : {}) }));
@@ -29,7 +30,8 @@ async function transcribeUrl(url: string, preset: Preset, withPosteriors = false
   const stageTimes: Record<string, number> = {};
   let last = performance.now();
   let lastStage = '';
-  const specialist = preset === 'specialist';
+  const specialist = preset === 'specialist' || preset === 'specialist-normal' || preset === 'specialist-fast';
+  const pianoModel = preset === 'specialist-normal' ? 'normal' : preset === 'specialist-fast' ? 'fast' : 'high';
   const blend = preset === 'mix-blend';
   const params = specialist ? EXTRACTION_PRESETS.piano : blend ? EXTRACTION_PRESETS.mix : EXTRACTION_PRESETS[preset];
   const t1 = performance.now();
@@ -46,7 +48,7 @@ async function transcribeUrl(url: string, preset: Preset, withPosteriors = false
     },
     undefined,
     specialist
-      ? { engine: 'piano-specialist' }
+      ? { engine: 'piano-specialist', pianoModel }
       : {
           separate,
           ...(blend ? { pianoBlend: true, ...(specialistNotes ? { specialistNotes: unpackSpecNotes(specialistNotes) } : {}), ...(pianoModelUrl ? { pianoModelUrl } : {}) } : {}),
@@ -61,6 +63,7 @@ async function transcribeUrl(url: string, preset: Preset, withPosteriors = false
   return {
     preset,
     engine: specialist ? 'piano-specialist' : 'basic-pitch',
+    ...(specialist ? { pianoModel } : {}),
     separate: specialist ? false : separate,
     params: specialist ? null : params,
     duration: res.duration,

@@ -314,7 +314,7 @@ function RecordTab({ busy }: { busy: boolean }) {
       {/* the options sit below the button, so "Start recording" stays in view on a phone; both are read at
           stop time, so a tick while recording still counts */}
       <PianoModelOption alwaysOffered className="w-full max-w-md" />
-      <SeparationOption preset="piano" pianoModel={model.transcriber === 'piano-specialist'} className="w-full max-w-md text-left" />
+      <SeparationOption preset="piano" pianoModel={model.transcriber === 'piano-specialist' && model.choice} className="w-full max-w-md text-left" />
     </div>
   );
 }
@@ -339,7 +339,7 @@ export default function ImportPage() {
   const model = usePianoModelChoice();
   const blend = usePianoBlendChoice();
   // (the piano model is only offered with Piano solo, where separation is "Remove singing and drums": both work together)
-  const pianoModel = model.transcriber === 'piano-specialist';
+  const pianoModel = model.transcriber === 'piano-specialist' ? model.choice : false;
   const separate = sep.checked;
   const busy = !!job && job.stage !== 'done' && job.stage !== 'error';
 
@@ -385,13 +385,13 @@ export default function ImportPage() {
       startedHere.current = useImport.getState().job?.id ?? 0;
       return;
     }
-    void importFile(f, { separate, transcriber: model.transcriber, pianoBlend: blend.offered && blend.checked }).then(() => {});
+    void importFile(f, { separate, transcriber: model.transcriber, pianoModel: model.choice, pianoBlend: blend.offered && blend.checked }).then(() => {});
     startedHere.current = (useImport.getState().job?.id ?? 0);
   };
   /** a video of the user playing: solo piano, no separation, the video kept with the song */
   const onHandsVideo = (f: File, keep: boolean) => {
     if (busy) return;
-    void importFile(f, { separate: false, transcriber: transcriberChoice(useImport.getState().prefs, 'piano', model.support.available), keepVideo: keep, presetId: 'piano' }).then(() => {});
+    void importFile(f, { separate: false, transcriber: transcriberChoice(useImport.getState().prefs, 'piano', model.support.available), pianoModel: model.choice, keepVideo: keep, presetId: 'piano' }).then(() => {});
     startedHere.current = useImport.getState().job?.id ?? 0;
   };
 
@@ -472,7 +472,7 @@ export default function ImportPage() {
                   </>
                 ) : (
                   <>
-                    <HandsVideoImport busy={busy} pianoModelOn={pianoModel} onVideo={onHandsVideo} />
+                    <HandsVideoImport busy={busy} pianoModelOn={model.support.available} onVideo={onHandsVideo} />
                     {detection}
                     <SeparationOption pianoModel={pianoModel} />
                     <p className="text-[12px] text-ink-400">Up to 20 minutes / 300 MB (videos of you playing: up to 4 GB). Longer files: trim first. Video files use their audio track.</p>
