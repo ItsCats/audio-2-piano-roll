@@ -5,6 +5,7 @@
 import { beatToTime, estimateTempo, regularBeats, timeToBeat, upperBound } from '../music/beats';
 import type { Note, SheetGridLock, SheetMeter, TempoInfo } from '../music/types';
 import { DIV, type TimeMap } from './types';
+import { detectSwing, detectSwingAnyPhase, unwarpQ, warpQ } from './swing';
 
 export function resolveMeter(tempo: TempoInfo): { beatsPerBar: number; beatUnit: 2 | 4 | 8; compound: boolean } {
   const bpb = Number.isInteger(tempo.beatsPerBar) && tempo.beatsPerBar >= 1 && tempo.beatsPerBar <= 16 ? tempo.beatsPerBar : 4;
@@ -40,6 +41,11 @@ export function gridFit(tempo: TempoInfo, onsets: number[]): number {
  * its beats tracked from the notes instead, like an audio transcription; anything else is kept.
  */
 export function sheetTempo(tempo: TempoInfo, notes: Note[], duration: number): TempoInfo {
+  const t = trackedTempo(tempo, notes, duration);
+  return swingOf(t, notes) ?? t;
+}
+
+function trackedTempo(tempo: TempoInfo, notes: Note[], duration: number): TempoInfo {
   if (tempo.source !== 'midi' || tempo.beats.length < 8 || notes.length < 16) return tempo;
   const ibis = tempo.beats.slice(1).map((b, i) => b - tempo.beats[i]);
   const med = median(ibis);
@@ -47,6 +53,53 @@ export function sheetTempo(tempo: TempoInfo, notes: Note[], duration: number): T
   if (gridFit(tempo, notes.map((n) => n.start)) >= 0.6) return tempo;
   const est = estimateTempo(notes, duration);
   return est.beats.length >= 4 ? est : tempo;
+}
+
+/**
+ * Swung eighths in the notes, on the beats the sheet will use (quarter-note beats only): the tempo
+ * with `swing` set, its beats moved onto the real beats when the tracker followed the off-beats.
+ */
+function swingOf(tempo: TempoInfo, notes: Note[]): TempoInfo | undefined {
+  const { beatUnit, compound } = resolveMeter(tempo);
+  if (beatUnit !== 4 || compound || tempo.beats.length < 4 || notes.length < 16) return undefined;
+  const { beats } = sheetBeats(tempo);
+  const starts = notes.map((n) => n.start);
+  const bpm = localBpm(beats, 0, beats.length);
+  const found = detectSwingAnyPhase(starts, (t) => timeToBeat(beats, t, bpm));
+  if (!found) return undefined;
+  if (!found.shift) return { ...tempo, swing: found.swing };
+  // move the beats (only when the sheet uses the tracked beats as they are: no halving or doubling)
+  if (beats.length !== tempo.beats.length) return undefined;
+  const b = tempo.beats;
+  const moved = b.map((x, i) => x + found.shift * (i + 1 < b.length ? b[i + 1] - x : x - b[i - 1]));
+  const swing = detectSwing(starts, (t) => timeToBeat(moved, t, bpm));
+  return swing ? { ...tempo, beats: moved, swing } : undefined;
+}
+
+/**
+ * Tracked beats as the sheet uses them (at least 2): an estimated tempo at ≥ 180 BPM takes every
+ * second beat (the tracker probably locked onto 8th notes); < 45 BPM adds midpoints.
+ */
+function sheetBeats(tempo: TempoInfo): { beats: number[]; db: number } {
+  let beats = tempo.beats;
+  let db = Math.max(0, Math.min(beats.length - 1, Math.round(tempo.downbeatIndex) || 0));
+  if (tempo.source === 'estimated' && beats.length >= 4) {
+    const bpm0 = localBpm(beats, 0, beats.length);
+    if (bpm0 >= 180) {
+      const s = db % 2;
+      beats = beats.filter((_, i) => i % 2 === s);
+      db = (db - s) / 2;
+    } else if (bpm0 < 45) {
+      const out: number[] = [];
+      for (let i = 0; i < beats.length; i++) {
+        out.push(beats[i]);
+        if (i + 1 < beats.length) out.push((beats[i] + beats[i + 1]) / 2);
+      }
+      beats = out;
+      db *= 2;
+    }
+  }
+  return { beats, db };
 }
 
 function median(xs: number[]): number {
@@ -85,27 +138,10 @@ export function gridParams(tempo: TempoInfo, duration: number, notes: { start: n
   let beats: number[];
   let db: number;
   if (tempo.beats.length >= 2) {
-    beats = tempo.beats;
-    db = Math.max(0, Math.min(beats.length - 1, Math.round(tempo.downbeatIndex) || 0));
+    ({ beats, db } = sheetBeats(tempo));
   } else {
     beats = regularBeats(fallbackBpm, Math.max(0, firstStart), Math.max(duration, firstStart + 1));
     db = Math.max(0, upperBound(beats, firstStart + 1e-6) - 1);
-  }
-  if (tempo.source === 'estimated' && beats.length >= 4) {
-    const bpm0 = localBpm(beats, 0, beats.length);
-    if (bpm0 >= 180) {
-      const s = db % 2;
-      beats = beats.filter((_, i) => i % 2 === s);
-      db = (db - s) / 2;
-    } else if (bpm0 < 45) {
-      const out: number[] = [];
-      for (let i = 0; i < beats.length; i++) {
-        out.push(beats[i]);
-        if (i + 1 < beats.length) out.push((beats[i] + beats[i + 1]) / 2);
-      }
-      beats = out;
-      db *= 2;
-    }
   }
   const bpmBeats = localBpm(beats, db, beatsPerBar * 2);
   const bpm = Number.isFinite(bpmBeats) ? bpmBeats : fallbackBpm;
@@ -131,7 +167,8 @@ export function gridParams(tempo: TempoInfo, duration: number, notes: { start: n
       originQ = Math.floor((minQ + tol) / measureQ) * measureQ;
     }
   }
-  return { beats, db, bpm, beatsPerBar, beatUnit, originQ, pickup: Math.round(pickupQ * DIV) };
+  const swing = tempo.swing && beatUnit === 4 && beatsPerBar % 3 !== 0 ? { swing: tempo.swing } : {};
+  return { beats, db, bpm, beatsPerBar, beatUnit, originQ, pickup: Math.round(pickupQ * DIV), ...swing };
 }
 
 /** Beat group (divisions) and compound flag of a meter. */
@@ -160,7 +197,10 @@ export function gridFromLock(lock: SheetGridLock, source: TempoInfo['source'], m
   const { beats, db, bpm, beatsPerBar, beatUnit, originQ, pickup } = lock;
   const { compound, beatLen, measureLen } = meterShape(beatsPerBar, beatUnit);
   const qPerBeat = 4 / beatUnit;
-  const toQ = (t: number) => (timeToBeat(beats, t, bpm) - db) * qPerBeat;
+  // swing (quarter-note beats only): positions are written time, seconds stay played time
+  const sw = lock.swing && beatUnit === 4 && !compound && lock.swing > 0.5 && lock.swing < 0.8 ? lock.swing : 0;
+  const toQ = sw ? (t: number) => warpQ((timeToBeat(beats, t, bpm) - db) * qPerBeat, sw) : (t: number) => (timeToBeat(beats, t, bpm) - db) * qPerBeat;
+  const fromQ = sw ? (q: number) => unwarpQ(q, sw) : (q: number) => q;
   const base = {
     beatsPerBar,
     beatUnit,
@@ -169,9 +209,10 @@ export function gridFromLock(lock: SheetGridLock, source: TempoInfo['source'], m
     measureLen,
     pickup,
     toPos: (t: number) => (toQ(t) - originQ) * DIV,
-    posToTime: (pos: number) => beatToTime(beats, (pos / DIV + originQ) / qPerBeat + db, bpm),
+    posToTime: (pos: number) => beatToTime(beats, fromQ(pos / DIV + originQ) / qPerBeat + db, bpm),
     bpm,
     source,
+    ...(sw ? { swing: sw } : {}),
   };
   if (!meters?.length) {
     // one meter: the plain formulas

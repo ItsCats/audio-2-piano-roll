@@ -109,6 +109,11 @@ export interface TempoInfo {
   /** Where the tempo came from. */
   source: 'midi' | 'estimated' | 'manual';
   /**
+   * Sheet only (lib/sheet/grid.ts sheetTempo, never stored): the swing found in the notes, see
+   * SheetGridLock.swing.
+   */
+  swing?: number;
+  /**
    * Quarter notes per minute at the start, exactly (`bpm` counts the beat unit and is rounded).
    * Set on songs from sheet music and MIDI files imported since tempo setting existed, and when the
    * tempo is set in the Studio; absent otherwise (lib/sheet/retime.ts songStartQpm works it out).
@@ -352,6 +357,11 @@ export interface SheetGridLock {
   originQ: number;
   /** Divisions of an implicit pickup measure (0 = none). */
   pickup: number;
+  /**
+   * Swung eighths (lib/sheet/swing.ts): the played off-beat point in the quarter (about 0.6–0.7),
+   * written as a plain eighth with "Swing" at the top. Absent: straight (all locks made before swing).
+   */
+  swing?: number;
 }
 
 /** Sheet-music data of a song (absent until the sheet is first edited). */

@@ -1,5 +1,5 @@
 /** Metronome click: a short pitched blip with a fast exponential decay (accented on downbeats). */
-export function scheduleClick(ctx: BaseAudioContext, dest: AudioNode, time: number, accent: boolean, volume: number): void {
+export function scheduleClick(ctx: BaseAudioContext, dest: AudioNode, time: number, accent: boolean, volume: number): OscillatorNode {
   const osc = ctx.createOscillator();
   const g = ctx.createGain();
   osc.type = 'triangle';
@@ -11,4 +11,5 @@ export function scheduleClick(ctx: BaseAudioContext, dest: AudioNode, time: numb
   osc.start(time);
   osc.stop(time + 0.08);
   osc.onended = () => g.disconnect();
+  return osc;
 }

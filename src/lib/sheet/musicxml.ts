@@ -112,7 +112,9 @@ function metronome(score: Score, bpm: number, qpm: number, mark?: { unit?: strin
     dot = mark.unit === 'q.' ? '<beat-unit-dot/>' : '';
   }
   const words = mark?.text ? `<direction-type><words font-weight="bold">${xmlEscape(mark.text)}</words></direction-type>` : '';
-  return `<direction placement="above">${words}<direction-type><metronome parentheses="no"><beat-unit>${unit}</beat-unit>${dot}<per-minute>${bpm}</per-minute></metronome></direction-type><staff>1</staff><sound tempo="${qpm}"/></direction>`;
+  // swung eighths (the opening "Swing" mark): players and notation apps swing them back
+  const swing = mark?.text === 'Swing' && t.swing ? '<swing><first>2</first><second>1</second><swing-type>eighth</swing-type></swing>' : '';
+  return `<direction placement="above">${words}<direction-type><metronome parentheses="no"><beat-unit>${unit}</beat-unit>${dot}<per-minute>${bpm}</per-minute></metronome></direction-type><staff>1</staff>${swing ? `<sound tempo="${qpm}">${swing}</sound>` : `<sound tempo="${qpm}"/>`}</direction>`;
 }
 
 /** A direction (dynamics, hairpin, words, pedal) placed in a staff's voice-1 stream at a position. */

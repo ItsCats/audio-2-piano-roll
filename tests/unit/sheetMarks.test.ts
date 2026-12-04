@@ -502,7 +502,8 @@ describe('every marking at once', () => {
 
   it('songs without markings are unchanged (no new elements)', () => {
     for (const [, make] of GOLDEN_SONGS) {
-      const xml = songMusicXml(make(), 'hard');
+      // (the only words allowed: "Swing" on the opening tempo mark of a swung performance)
+      const xml = songMusicXml(make(), 'hard').replace('<words font-weight="bold">Swing</words>', '');
       for (const tag of ['<fingering', '<slur', '<dynamics', '<wedge', '<words', '<pedal', '<articulations', '<cancel']) expect(xml).not.toContain(tag);
     }
   });

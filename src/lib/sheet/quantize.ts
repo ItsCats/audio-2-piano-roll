@@ -36,8 +36,31 @@ export interface Quantized {
 
 const snapErr = (x: number, g: number) => Math.abs(x - Math.round(x * g) / g);
 
-/** Picks the grid of one quarter from the onsets in [k − 1/8, k + 7/8) (x = offset from k, quarters). */
-export function chooseGrid(xs: number[], grids: number[]): number {
+/** Onsets closer than this (quarters) are one onset: a chord's notes, struck a hair apart. */
+const SAME_ONSET_Q = 0.04;
+
+/** One position per struck chord (the mean of notes struck together), in order. */
+export function chordOnsets(xs: number[]): number[] {
+  const s = [...xs].sort((a, b) => a - b);
+  const out: number[] = [];
+  let group: number[] = [];
+  for (const x of s) {
+    if (group.length && x - group[0] > SAME_ONSET_Q) {
+      out.push(group.reduce((a, b) => a + b, 0) / group.length);
+      group = [];
+    }
+    group.push(x);
+  }
+  if (group.length) out.push(group.reduce((a, b) => a + b, 0) / group.length);
+  return out;
+}
+
+/**
+ * Picks the grid of one quarter from the onsets in [k − 1/8, k + 7/8) (x = offset from k, quarters).
+ * A chord counts once: its notes' timing wobble alone should not ask for a finer grid.
+ */
+export function chooseGrid(notesXs: number[], grids: number[]): number {
+  const xs = chordOnsets(notesXs);
   let best = grids[0];
   let bestCost = Infinity;
   for (const g of grids) {
