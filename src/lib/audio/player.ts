@@ -5,6 +5,10 @@
  * visuals and audio stay locked even when frames are dropped. Notes are scheduled ~200 ms
  * ahead by a 25 ms timer (the "two clocks" pattern). Looping re-anchors the clock exactly at
  * the loop end, and the visual time is compensated by the device's output latency.
+ *
+ * In the background (another app or tab in front) the page's timers slow down, so the timer runs
+ * in a worker (ticker.ts) and the notes are scheduled a minute ahead: the sound keeps going even if
+ * the page gets no time for a while. Pause, seek and changes cut what was scheduled ahead.
  */
 import type { Hand, Note, PedalRange, TempoInfo } from '../music/types';
 import { PianoEngine } from './pianoEngine';
@@ -13,8 +17,12 @@ import { scheduleClick } from './metronome';
 import type { AudioSettings } from './types';
 import { audioSessionForPlayback } from './audioSession';
 import { newSyncState, syncStep, type SyncState } from './originalSync';
+import { startTicker } from './ticker';
+import { setMediaSession } from './mediaSession';
 
 const LOOKAHEAD = 0.2;
+/** seconds scheduled ahead while the page is hidden (its timers may barely run) */
+export const BACKGROUND_AHEAD = 60;
 const BOTH_HANDS: Record<Hand, boolean> = { L: true, R: true };
 const TICK_MS = 25;
 
@@ -64,7 +72,12 @@ export class PlaybackController {
   private beatIdx = 0;
   private anchors: Anchor[] = [];
   private scheduledUntil = 0; // song time
-  private timer: number | null = null;
+  private stopTimer: (() => void) | null = null;
+  /** the page is in the background: schedule far ahead */
+  private hidden = false;
+  /** metronome clicks not yet played (pause and seek cut them) */
+  private clicks: { osc: OscillatorNode; at: number }[] = [];
+  private title = '';
   private playing = false;
   private pausedAt = 0;
   private duration = 0;
@@ -100,6 +113,55 @@ export class PlaybackController {
     this.originalGain = this.ctx.createGain();
     this.originalGain.gain.value = 0;
     this.originalGain.connect(align());
+    const doc = typeof document === 'undefined' ? null : document;
+    if (doc) {
+      this.hidden = doc.visibilityState === 'hidden';
+      doc.addEventListener('visibilitychange', () => this.setHidden(doc.visibilityState === 'hidden'));
+    }
+  }
+
+  /**
+   * The page went to the background (or came back). Hidden: schedule a minute ahead right away.
+   * Back: wake the audio up if the phone paused it (a call, Siri).
+   */
+  setHidden(hidden: boolean): void {
+    this.hidden = hidden;
+    if (!this.playing) return;
+    if (hidden) this.tick();
+    else if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
+  }
+
+  /** The song's name for the lock screen and Control Center. */
+  setNowPlaying(title: string): void {
+    this.title = title;
+    this.updateMediaSession();
+  }
+
+  private updateMediaSession() {
+    setMediaSession({
+      title: this.title,
+      playing: this.playing,
+      duration: this.duration,
+      position: this.getTime(),
+      rate: this.opts.rate,
+      onPlay: () => void this.play(),
+      onPause: () => this.pause(),
+      onSeek: (t) => this.seek(t),
+      now: () => this.getTime(),
+    });
+  }
+
+  /** Scheduled ahead further than the normal look-ahead (the page was in the background). */
+  private get scheduledFarAhead(): boolean {
+    return this.playing && this.scheduledUntil - this.getTime() > (LOOKAHEAD + 0.3) * this.opts.rate;
+  }
+
+  /** Start again from here, after a change to what is scheduled (notes, hands, metronome, loop). */
+  private reschedule() {
+    if (!this.playing) return;
+    const t = this.getTime();
+    this.voice.allNotesOff(this.ctx.currentTime, false);
+    this.startFrom(t, false);
   }
 
   /** The instrument that plays the scheduled notes. */
@@ -129,6 +191,7 @@ export class PlaybackController {
     return () => this.listeners.delete(l);
   }
   private emit() {
+    this.updateMediaSession();
     for (const l of this.listeners) l();
   }
 
@@ -155,6 +218,8 @@ export class PlaybackController {
     this.notes = notes;
     this.pedal = pedal;
     this.rebuildEvents();
+    // notes scheduled a minute ahead in the background: play the changed ones
+    if (this.scheduledFarAhead) this.reschedule();
   }
 
   /** Hands that play: both while another voice plays (the guitar has no hands to mute). */
@@ -168,13 +233,18 @@ export class PlaybackController {
   }
 
   setOptions(partial: Partial<PlayerOptions>): void {
+    const prev = this.opts;
     const prevHands = this.opts.hands;
     const prevRate = this.opts.rate;
     this.opts = { ...this.opts, ...partial };
     if (partial.hands && (partial.hands.L !== prevHands.L || partial.hands.R !== prevHands.R) && !this.altVoice) {
       this.rebuildEvents();
-      if (this.playing) this.voice.allNotesOff(this.ctx.currentTime, false);
+      if (this.scheduledFarAhead) this.reschedule();
+      else if (this.playing) this.voice.allNotesOff(this.ctx.currentTime, false);
     }
+    const loopChanged = 'loop' in partial && (partial.loop?.start !== prev.loop?.start || partial.loop?.end !== prev.loop?.end);
+    const clickChanged = partial.metronome !== undefined && partial.metronome !== prev.metronome;
+    if ((loopChanged || clickChanged) && this.scheduledFarAhead && !(partial.rate !== undefined && partial.rate !== prevRate)) this.reschedule();
     if (partial.rate !== undefined && partial.rate !== prevRate && this.playing) {
       // re-anchor at the current position with the new rate
       const now = this.getTime();
@@ -300,7 +370,7 @@ export class PlaybackController {
     if (countIn && this.tempo) {
       const beat = 60 / this.tempo.bpm / rate;
       const n = this.tempo.beatsPerBar;
-      for (let i = 0; i < n; i++) scheduleClick(this.ctx, this.clickBus, ctxStart + i * beat, i === 0, this.opts.metronomeVolume);
+      for (let i = 0; i < n; i++) this.click(ctxStart + i * beat, i === 0);
       ctxStart += n * beat;
       this.countInUntilCtx = ctxStart;
     }
@@ -318,13 +388,30 @@ export class PlaybackController {
     this.beatIdx = this.tempo ? this.tempo.beats.findIndex((b) => b >= songTime) : -1;
     this.syncOriginal(ctxStart);
     this.tick();
-    this.timer = window.setInterval(() => this.tick(), TICK_MS);
+    this.stopTimer = startTicker(() => this.tick(), TICK_MS);
   }
 
+  /** Stop the scheduler; metronome clicks scheduled after now are cut (the notes: voice.allNotesOff). */
   private stopScheduling(setPlaying = true) {
-    if (this.timer !== null) clearInterval(this.timer);
-    this.timer = null;
+    this.stopTimer?.();
+    this.stopTimer = null;
+    const now = this.ctx.currentTime;
+    for (const c of this.clicks) {
+      if (c.at <= now) continue;
+      try {
+        c.osc.stop(now);
+      } catch {
+        /* already stopped */
+      }
+    }
+    this.clicks = [];
     if (setPlaying) this.playing = false;
+  }
+
+  private click(at: number, accent: boolean) {
+    const now = this.ctx.currentTime;
+    if (this.clicks.length > 64) this.clicks = this.clicks.filter((c) => c.at > now);
+    this.clicks.push({ osc: scheduleClick(this.ctx, this.clickBus, at, accent, this.opts.metronomeVolume), at });
   }
 
   private songToCtx(t: number): number {
@@ -350,13 +437,14 @@ export class PlaybackController {
   private tick() {
     if (!this.playing) return;
     const now = this.ctx.currentTime;
-    const horizonCtx = now + LOOKAHEAD;
+    const horizonCtx = now + (this.hidden ? BACKGROUND_AHEAD : LOOKAHEAD);
     const a = this.anchors[this.anchors.length - 1];
     let horizon = a.songTime + (horizonCtx - a.ctxTime) * a.rate;
     if (this.holdAt !== null) horizon = Math.min(horizon, this.holdAt);
     const loop = this.opts.loop;
 
-    if (loop && loop.end > loop.start + 0.2 && horizon >= loop.end && this.scheduledUntil < loop.end) {
+    // (several passes when scheduling far ahead in the background)
+    while (loop && loop.end > loop.start + 0.2 && horizon >= loop.end && this.scheduledUntil < loop.end) {
       this.scheduleRange(this.scheduledUntil, loop.end);
       const loopCtx = this.songToCtx(loop.end);
       this.voice.allNotesOff(loopCtx, false);
@@ -373,6 +461,7 @@ export class PlaybackController {
       }
       horizon = loop.start + (horizonCtx - loopCtx) * a.rate;
     }
+    if (this.hidden) horizon = Math.min(horizon, this.duration + 0.5);
     if (horizon > this.scheduledUntil) {
       this.scheduleRange(this.scheduledUntil, horizon);
       this.scheduledUntil = horizon;
@@ -416,7 +505,7 @@ export class PlaybackController {
         const b = beats[this.beatIdx];
         if (b >= from) {
           const accent = this.barAccent ? this.barAccent(b) : (this.beatIdx - this.tempo.downbeatIndex) % this.tempo.beatsPerBar === 0;
-          scheduleClick(this.ctx, this.clickBus, this.songToCtx(b), accent, this.opts.metronomeVolume);
+          this.click(this.songToCtx(b), accent);
         }
         this.beatIdx++;
       }

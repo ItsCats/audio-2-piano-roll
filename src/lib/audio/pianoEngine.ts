@@ -22,6 +22,8 @@ interface Voice {
   start: number;
   keyDown: boolean;
   released: boolean;
+  /** when the release starts (Infinity while held) */
+  releaseAt: number;
 }
 
 const MAX_VOICES = 96;
@@ -55,6 +57,8 @@ export class PianoEngine {
   private compressor: DynamicsCompressorNode;
   private limiter: DynamicsCompressorNode;
   private noiseBus: GainNode;
+  /** key and pedal noises until they end (allNotesOff cuts the ones that have not started yet) */
+  private noises = new Set<{ src: AudioBufferSourceNode; start: number }>();
 
   constructor(ctx: BaseAudioContext, destination: AudioNode) {
     this.ctx = ctx;
@@ -200,7 +204,7 @@ export class PianoEngine {
     }
     node.connect(gain).connect(this.voiceBus);
     src.start(t, pick.sample.offset);
-    const voice: Voice = { midi, tag, src, gain, start: t, keyDown: true, released: false };
+    const voice: Voice = { midi, tag, src, gain, start: t, keyDown: true, released: false, releaseAt: Infinity };
     src.onended = () => {
       const i = this.voices.indexOf(voice);
       if (i >= 0) this.voices.splice(i, 1);
@@ -250,9 +254,11 @@ export class PianoEngine {
     }
   }
 
-  private releaseVoice(voice: Voice, t: number, tau: number) {
-    if (voice.released) return;
+  /** `again`: also a voice whose release was scheduled after `t` (or that starts after it) is cut at `t` */
+  private releaseVoice(voice: Voice, t: number, tau: number, again = false) {
+    if (voice.released && !(again && (voice.releaseAt > t || voice.start > t))) return;
     voice.released = true;
+    voice.releaseAt = t;
     voice.keyDown = false;
     const g = voice.gain.gain;
     g.cancelScheduledValues(t);
@@ -271,7 +277,12 @@ export class PianoEngine {
     const g = this.ctx.createGain();
     g.gain.value = dbToGain(gainDb) * level * 4;
     src.connect(g).connect(this.noiseBus);
-    src.onended = () => g.disconnect();
+    const n = { src, start: t };
+    this.noises.add(n);
+    src.onended = () => {
+      this.noises.delete(n);
+      g.disconnect();
+    };
     src.start(t, sample.offset);
   }
 
@@ -283,9 +294,21 @@ export class PianoEngine {
     for (let i = 0; i <= active.length - MAX_VOICES; i++) this.releaseVoice(victims[i], t, 0.02);
   }
 
-  /** Silence everything quickly (seek / stop). */
+  /**
+   * Silence everything quickly (seek / stop), notes scheduled to start or end later included (the
+   * player schedules far ahead while the page is in the background).
+   */
   allNotesOff(time = this.ctx.currentTime, fast = true): void {
-    for (const v of this.voices) this.releaseVoice(v, time, fast ? 0.015 : 0.2);
+    for (const v of this.voices) this.releaseVoice(v, time, fast ? 0.015 : 0.2, true);
+    for (const n of this.noises) {
+      if (n.start <= time) continue;
+      try {
+        n.src.stop(time);
+      } catch {
+        /* already stopped */
+      }
+      this.noises.delete(n);
+    }
     this.pedalDown = false;
   }
 

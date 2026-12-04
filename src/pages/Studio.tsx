@@ -414,6 +414,7 @@ function usePlayerSync() {
     const a = currentArrangement(useStudio.getState())!;
     player.pause();
     player.setSong(a.notes, a.pedal, s.tempo, s.duration);
+    player.setNowPlaying(s.title);
     player.seek(0);
     player.setOriginalAudio(null);
     if (hasAudio) void getAudio(s.id).then((blob) => blob && useStudio.getState().song?.id === s.id && player.setOriginalAudio(blob));
