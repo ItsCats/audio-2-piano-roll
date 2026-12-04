@@ -21,12 +21,42 @@ const MIN_SHARE = 0.12;
 const OVER_STRAIGHT = 2.5;
 /** Triplet-feel (1/3 points) or straight 16ths (1/4 points) above this share of the swung count: no swing. */
 const MAX_OTHER = 0.35;
+/** Tracker on the off-beats: the real beats' bump holds this share of all onsets, and of those near it. */
+const MIN_TIGHT_SHARE = 0.15;
+const MIN_TIGHT_OF_WIDE = 0.6;
 
 /**
  * The played off-beat point (0.58..0.73 of a quarter) when the onsets are clearly swung, else
  * undefined. `qOf` maps a song time to quarters on the sheet's beat grid (integer = on a beat).
  */
 export function detectSwing(starts: readonly number[], qOf: (t: number) => number): number | undefined {
+  return swingOfFractions(fractions(starts, qOf));
+}
+
+/**
+ * Swing when the beat tracker followed the swung off-beats instead of the beats (it happens: the
+ * off-beat is often the louder one). Then the real beats sit about 1/3 of a beat after the tracked
+ * ones, which alone looks like triplets. Returns the played off-beat point and `shift`, how far
+ * (in beats, 0.27..0.42) the real beats are after the tracked ones; shift 0 when they are on the beat.
+ */
+export function detectSwingAnyPhase(starts: readonly number[], qOf: (t: number) => number): { swing: number; shift: number } | undefined {
+  const xs = fractions(starts, qOf);
+  const s = swingOfFractions(xs);
+  if (s) return { swing: s, shift: 0 };
+  const near = xs.filter((x) => x >= 1 - SWING_HI - 0.02 && x <= 1 - SWING_LO + 0.03).sort((a, b) => a - b);
+  if (near.length < MIN_SWUNG) return undefined;
+  const c = near[near.length >> 1];
+  if (c < 1 - SWING_HI || c > 1 - SWING_LO) return undefined;
+  // a sharp bump there, not loosely played notes spread around the beat
+  const tight = xs.filter((x) => Math.abs(x - c) <= 0.06).length;
+  const wide = xs.filter((x) => x >= 0.2 && x <= 0.55).length;
+  if (tight < MIN_TIGHT_SHARE * xs.length || tight < MIN_TIGHT_OF_WIDE * wide) return undefined;
+  const s2 = swingOfFractions(xs.map((x) => (x - c + 1) % 1));
+  return s2 ? { swing: s2, shift: Math.round(c * 1000) / 1000 } : undefined;
+}
+
+/** Where the onsets fall inside the beat (0..1), chords counted once. */
+function fractions(starts: readonly number[], qOf: (t: number) => number): number[] {
   const ts = [...starts].filter(Number.isFinite).sort((a, b) => a - b);
   const xs: number[] = [];
   let last = -Infinity;
@@ -36,6 +66,10 @@ export function detectSwing(starts: readonly number[], qOf: (t: number) => numbe
     const q = qOf(t);
     if (Number.isFinite(q)) xs.push(q - Math.floor(q));
   }
+  return xs;
+}
+
+function swingOfFractions(xs: number[]): number | undefined {
   if (!xs.length) return undefined;
   const swung = xs.filter((x) => x >= SWING_LO && x <= SWING_HI);
   const straight = xs.filter((x) => x >= 0.43 && x <= 0.55).length;

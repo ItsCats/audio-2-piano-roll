@@ -5,7 +5,7 @@
 import { beatToTime, estimateTempo, regularBeats, timeToBeat, upperBound } from '../music/beats';
 import type { Note, SheetGridLock, SheetMeter, TempoInfo } from '../music/types';
 import { DIV, type TimeMap } from './types';
-import { detectSwing, unwarpQ, warpQ } from './swing';
+import { detectSwing, detectSwingAnyPhase, unwarpQ, warpQ } from './swing';
 
 export function resolveMeter(tempo: TempoInfo): { beatsPerBar: number; beatUnit: 2 | 4 | 8; compound: boolean } {
   const bpb = Number.isInteger(tempo.beatsPerBar) && tempo.beatsPerBar >= 1 && tempo.beatsPerBar <= 16 ? tempo.beatsPerBar : 4;
@@ -42,8 +42,7 @@ export function gridFit(tempo: TempoInfo, onsets: number[]): number {
  */
 export function sheetTempo(tempo: TempoInfo, notes: Note[], duration: number): TempoInfo {
   const t = trackedTempo(tempo, notes, duration);
-  const swing = swingOf(t, notes);
-  return swing ? { ...t, swing } : t;
+  return swingOf(t, notes) ?? t;
 }
 
 function trackedTempo(tempo: TempoInfo, notes: Note[], duration: number): TempoInfo {
@@ -56,16 +55,25 @@ function trackedTempo(tempo: TempoInfo, notes: Note[], duration: number): TempoI
   return est.beats.length >= 4 ? est : tempo;
 }
 
-/** Swung eighths in the notes, on the beats the sheet will use (quarter-note beats only). */
-function swingOf(tempo: TempoInfo, notes: Note[]): number | undefined {
+/**
+ * Swung eighths in the notes, on the beats the sheet will use (quarter-note beats only): the tempo
+ * with `swing` set, its beats moved onto the real beats when the tracker followed the off-beats.
+ */
+function swingOf(tempo: TempoInfo, notes: Note[]): TempoInfo | undefined {
   const { beatUnit, compound } = resolveMeter(tempo);
   if (beatUnit !== 4 || compound || tempo.beats.length < 4 || notes.length < 16) return undefined;
   const { beats } = sheetBeats(tempo);
+  const starts = notes.map((n) => n.start);
   const bpm = localBpm(beats, 0, beats.length);
-  return detectSwing(
-    notes.map((n) => n.start),
-    (t) => timeToBeat(beats, t, bpm),
-  );
+  const found = detectSwingAnyPhase(starts, (t) => timeToBeat(beats, t, bpm));
+  if (!found) return undefined;
+  if (!found.shift) return { ...tempo, swing: found.swing };
+  // move the beats (only when the sheet uses the tracked beats as they are: no halving or doubling)
+  if (beats.length !== tempo.beats.length) return undefined;
+  const b = tempo.beats;
+  const moved = b.map((x, i) => x + found.shift * (i + 1 < b.length ? b[i + 1] - x : x - b[i - 1]));
+  const swing = detectSwing(starts, (t) => timeToBeat(moved, t, bpm));
+  return swing ? { ...tempo, beats: moved, swing } : undefined;
 }
 
 /**
