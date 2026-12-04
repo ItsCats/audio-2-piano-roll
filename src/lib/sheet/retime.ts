@@ -7,6 +7,7 @@
 import type { Note, PedalRange, SheetGridLock, SheetTempo, Song, TempoInfo, TempoUnit } from '../music/types';
 import { tempoQpm, upperBound } from '../music/beats';
 import { gridFromLock, gridParams, localBpm, resolveMeter } from './grid';
+import { unwarpQ } from './swing';
 import { songSheetTempo } from './index';
 import { ensureSheet } from './lock';
 import { TEMPO_UNIT_Q } from './score';
@@ -150,9 +151,12 @@ export function retime(song: Song, pos0In: number, qpm: number): { patch: Retime
   const later = (sheet.tempos ?? []).filter((x) => x.retimed && x.pos > pos0In).map((x) => x.pos);
   const pos1 = later.length ? Math.min(...later) : Infinity;
   const secPerDiv = 60 / qpm / DIV;
-  const T1new = Number.isFinite(pos1) ? T0 + (pos1 - pos0) * secPerDiv : Infinity;
+  // swung eighths stay swung: the new tempo spaces played time evenly (written positions on beats are the same)
+  const sw = old.swing;
+  const played = sw ? (p: number) => (unwarpQ(p / DIV + lock.originQ, sw) - lock.originQ) * DIV : (p: number) => p;
+  const T1new = Number.isFinite(pos1) ? T0 + (played(pos1) - pos0) * secPerDiv : Infinity;
   const T1old = Number.isFinite(pos1) ? old.posToTime(pos1) : Infinity;
-  const newTime = (p: number) => (p <= pos0 ? old.posToTime(p) : p <= pos1 ? T0 + (p - pos0) * secPerDiv : T1new + (old.posToTime(p) - T1old));
+  const newTime = (p: number) => (p <= pos0 ? old.posToTime(p) : p <= pos1 ? T0 + (played(p) - pos0) * secPerDiv : T1new + (old.posToTime(p) - T1old));
   const f = (t: number) => (t <= T0 ? t : newTime(old.toPos(t)));
 
   // new beats: the same beat positions at their new times (extended past the end of the song)

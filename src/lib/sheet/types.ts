@@ -126,6 +126,8 @@ export interface TimeMap {
   bpm: number;
   /** Where the beats came from. */
   source: 'midi' | 'estimated' | 'manual';
+  /** Swung eighths: the played off-beat point written at the middle of each quarter (swing.ts). */
+  swing?: number;
 }
 
 export interface TempoMark {

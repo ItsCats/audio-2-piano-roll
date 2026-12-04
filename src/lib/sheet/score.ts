@@ -55,6 +55,12 @@ function tempoMarks(time: TimeMap, measureStartTimes: number[], measureCount: nu
   return out.filter((mk, i) => i + 1 >= out.length || out[i + 1].measure !== mk.measure);
 }
 
+/** Swung eighths: "Swing" on the opening tempo mark (unless that mark already has words). */
+function swingMark(time: TimeMap, marks: TempoMark[]): TempoMark[] {
+  if (!time.swing || !marks.length || marks[0].measure !== 0 || marks[0].text) return marks;
+  return [{ ...marks[0], text: 'Swing' }, ...marks.slice(1)];
+}
+
 /** `startBpm`: the opening speed in beat units (default: the grid's). */
 function inferredTempoMarks(time: TimeMap, measureStartTimes: number[], measureCount: number, startBpm?: number): TempoMark[] {
   const qPerBeat = 4 / time.beatUnit;
@@ -183,7 +189,7 @@ export function buildScore(input: ScoreInput): Score {
     tripletQuarters: q.tripletQuarters,
     clefs,
     ottavas,
-    tempoMarks: tempoMarks(time, measureStartTimes, measureCount, input.lock ? input.tempos : undefined),
+    tempoMarks: swingMark(time, tempoMarks(time, measureStartTimes, measureCount, input.lock ? input.tempos : undefined)),
     keys,
     ...(spellKeys.size ? { spellKeys } : {}),
     ...extras(input, time, rules.level),
