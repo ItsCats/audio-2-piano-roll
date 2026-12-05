@@ -113,7 +113,9 @@ async function appMode() {
     const page = await context.newPage();
     let errors = [];
     page.on('pageerror', (e) => errors.push(`[pageerror] ${e.message}`));
-    page.on('console', (m) => m.type() === 'error' && errors.push(`[console] ${m.text().slice(0, 300)}`));
+    // an unknown address is answered with a real 404 (netlify.toml), which the browser logs: not an error of the app
+    const notFoundDoc = (m) => /status of 404/.test(m.text()) && /\/no-such-page$/.test(m.location()?.url ?? '');
+    page.on('console', (m) => m.type() === 'error' && !notFoundDoc(m) && errors.push(`[console] ${m.text().slice(0, 300)}`));
     page.on('crash', () => errors.push('[crash]'));
     const takeErrors = () => {
       const e = errors;
@@ -140,7 +142,7 @@ async function appMode() {
 
     page.on('worker', (w) => verbose && console.error(`[worker] ${w.url().slice(-60)}`));
     // 1. every route: isolation state and a clean render
-    const routes = ['/', '/import', '/import?tab=computer', '/studio', '/library', '/settings', '/accuracy', '/credits', '/privacy', '/terms', '/copyright', '/studio/does-not-exist', '/no-such-page'];
+    const routes = ['/', '/import', '/import?tab=computer', '/studio', '/library', '/settings', '/accuracy', '/credits', '/privacy', '/terms', '/copyright', '/mp3-to-midi', '/compare', '/studio/does-not-exist', '/no-such-page'];
     for (const r of onlyImport ? [] : routes) {
       await page.goto(base + r);
       await settle();

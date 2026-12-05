@@ -47,6 +47,16 @@ const ISOLATED_ROUTES = [
   /^\/privacy$/,
   /^\/terms$/,
   /^\/copyright$/,
+  // the pages written for search (src/seo/catalog.ts LANDING_PAGES)
+  /^\/audio-to-piano-roll$/,
+  /^\/piano-tutorial-video-maker$/,
+  /^\/mp3-to-midi$/,
+  /^\/audio-to-sheet-music$/,
+  /^\/sheet-music-to-midi$/,
+  /^\/midi-to-video$/,
+  /^\/audio-to-guitar-tab$/,
+  /^\/learn-piano-by-ear$/,
+  /^\/compare$/,
 ];
 
 /** whether the server sends the isolation headers for this route */

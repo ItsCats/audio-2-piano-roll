@@ -4,7 +4,8 @@
 
 Key facts:
 
-- Price: free, no account needed. Not for commercial use.
+- Price: free, no account needed, whole songs (no 30-second limit), no watermark on videos. Not for commercial use.
+- Accuracy (measured, see the Accuracy page): on recorded concert piano with an exact answer key, the Piano solo models get 94% (Fast), 96% (Normal, the default) and 98% (High accuracy) of the notes right. Full songs with singing and a band become a playable piano arrangement, not a note-for-note copy. The Accurate sheet-music reader got about 99% of notes and rhythms right on clear printed test pages.
 - Works on computers and phones (including iPhone Safari).
 - Source code: open source under the AGPL-3.0 license, at https://github.com/ItsCats/audio-2-piano-roll
 - Video tutorials: https://www.youtube.com/@Piano2Vision (2-minute demo: https://www.youtube.com/watch?v=zWu2x28aBQI)
@@ -12,8 +13,17 @@ Key facts:
 
 ## Pages
 
-- [Home](https://piano2vision.com/): what the app does and where to start
+- [Home](https://piano2vision.com/): what the app does, where to start, common questions
 - [Import](https://piano2vision.com/import): add a song file (MP3, WAV, M4A, FLAC, OGG, MP4 and other videos), a MIDI file, sheet music (MusicXML, MuseScore, PDF or photos of printed music), a microphone recording, or the sound playing on the computer
+- [Audio to piano roll](https://piano2vision.com/audio-to-piano-roll): turn a song or recording into falling piano notes
+- [Piano tutorial video maker](https://piano2vision.com/piano-tutorial-video-maker): make a Synthesia-style falling-notes MP4 from a song or MIDI file
+- [MP3 to MIDI](https://piano2vision.com/mp3-to-midi): convert audio to MIDI, with measured accuracy
+- [Audio to sheet music](https://piano2vision.com/audio-to-sheet-music): transcribe a song into piano sheet music (PDF, MusicXML)
+- [Sheet music to MIDI](https://piano2vision.com/sheet-music-to-midi): scan a PDF or photo of printed music into a piano roll, MIDI or video
+- [MIDI to video](https://piano2vision.com/midi-to-video): falling-notes MIDI visualizer with MP4 export
+- [Audio to guitar tab](https://piano2vision.com/audio-to-guitar-tab): turn a guitar recording into tabs
+- [Learn piano by ear](https://piano2vision.com/learn-piano-by-ear): learn songs without sheet music (slow down, loop, one hand, Easy versions)
+- [Compare tools](https://piano2vision.com/compare): Piano2Vision next to Songscription, Piano2Notes, AnthemScore, Basic Pitch and Synthesia
 - [Accuracy](https://piano2vision.com/accuracy): measured note accuracy of each transcription method
 - [Credits](https://piano2vision.com/credits): the AI models, piano samples and libraries used, with their licenses
 

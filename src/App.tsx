@@ -7,6 +7,7 @@ import { HomePage } from './pages/Home';
 import { useLibrary } from './state/libraryStore';
 import { requestPersistence } from './lib/storage/db';
 import { useImport } from './state/importStore';
+import { LANDING_PAGES } from './seo/catalog';
 import { COMPUTER_SOUND_IMPORT, isLegacyYouTubeImport, needsDocumentSwitch, switchDocument } from './lib/isolation';
 
 const ImportPage = lazy(() => import('./pages/Import'));
@@ -16,6 +17,8 @@ const SettingsPage = lazy(() => import('./pages/Settings'));
 const AccuracyPage = lazy(() => import('./pages/Accuracy'));
 const CreditsPage = lazy(() => import('./pages/Credits'));
 const LegalPage = lazy(() => import('./pages/Legal'));
+const LandingPage = lazy(() => import('./pages/Landing').then((m) => ({ default: m.LandingPage })));
+const NotFoundPage = lazy(() => import('./pages/NotFound'));
 
 function PageFallback() {
   return (
@@ -62,6 +65,7 @@ export function App() {
           <Route element={<AppShell />}>
             <Route element={<IsolationGate />}>
             <Route index element={<HomePage />} />
+            <Route path="index.html" element={<HomePage />} />
             <Route path="import" element={<Suspense fallback={<PageFallback />}><ImportPage /></Suspense>} />
             <Route path="import/youtube" element={<Navigate to={COMPUTER_SOUND_IMPORT} replace />} />
             <Route path="studio" element={<Suspense fallback={<PageFallback />}><StudioPage /></Suspense>} />
@@ -73,7 +77,10 @@ export function App() {
             <Route path="privacy" element={<Suspense fallback={<PageFallback />}><LegalPage page="privacy" /></Suspense>} />
             <Route path="terms" element={<Suspense fallback={<PageFallback />}><LegalPage page="terms" /></Suspense>} />
             <Route path="copyright" element={<Suspense fallback={<PageFallback />}><LegalPage page="copyright" /></Suspense>} />
-            <Route path="*" element={<HomePage />} />
+            {LANDING_PAGES.map((p) => (
+              <Route key={p.path} path={p.path.slice(1)} element={<Suspense fallback={<PageFallback />}><LandingPage /></Suspense>} />
+            ))}
+            <Route path="*" element={<Suspense fallback={<PageFallback />}><NotFoundPage /></Suspense>} />
             </Route>
           </Route>
         </Routes>
