@@ -48,9 +48,10 @@ What was changed (summary, as the AGPL asks modified versions to state):
   homr's ONNX exports, the segmentation with its weights stored as float16 and the encoder with 8-bit
   weights (see `public/models/homr/README.md`).
 - Not included: title recognition (RapidOCR), debug output, the staff-position files, homr's GPU options
-  (the segmentation runs on WebGPU where the browser has it, `worker.ts`; a run on the graphics chip
+  (the segmentation runs on WebGPU on computers whose browser has it, `worker.ts`; phones and tablets
+  stay on the CPU, which was faster on an iPhone 17 Pro, unless `?gpu=on`; a run on the graphics chip
   that sends nothing for 60 s is ended and read again on the CPU, and that device then stays on the CPU,
-  `index.ts` / `flags.ts`; `?gpu=off` / `?gpu=on` and `?debug=reader`, which shows the worker's current
+  `index.ts` / `flags.ts`; `?gpu=off` / `?gpu=on` / `?gpu=auto` and `?debug=reader`, which shows the worker's current
   step on the import card, are kept in localStorage).
 - `cv.ts` ports OpenCV's `fillPoly` / `fillConvexPoly` (outline lines and span filling, pixel for pixel)
   for the paper mask of the autocrop and the dewarping triangles.

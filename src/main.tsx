@@ -11,7 +11,7 @@ import { applyReaderUrlFlags } from './lib/omr/homr/flags';
 applySiteLook(window.location.pathname.startsWith('/studio'));
 forgetOldSkin();
 
-// ?gpu=off / ?gpu=on and ?debug=reader for the sheet-music reader, kept while moving between pages
+// ?gpu=off / ?gpu=on / ?gpu=auto and ?debug=reader for the sheet-music reader, kept while moving between pages
 applyReaderUrlFlags(window.location.search);
 
 // an open tab from before a deploy reloads once when a part of the app it needs is gone

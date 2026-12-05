@@ -1,7 +1,7 @@
 // The homr reader on a device whose graphics chip never answers (a WebGPU setup that hangs, as on a
 // phone): the job is ended after a silence, read again on the CPU, and later jobs stay on the CPU.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { applyReaderUrlFlags, gpuTurnedOff, HOMR_GPU_KEY, READER_DEBUG_KEY, readerDebug } from '../../../src/lib/omr/homr/flags';
+import { applyReaderUrlFlags, gpuForcedOn, gpuTurnedOff, HOMR_GPU_KEY, READER_DEBUG_KEY, readerDebug } from '../../../src/lib/omr/homr/flags';
 import type { RunRequest, WorkerResponse } from '../../../src/lib/omr/homr/protocol';
 
 const store = new Map<string, string>();
@@ -55,6 +55,8 @@ const page = { image: { w: 4, h: 4, d: new Uint8Array(16) } };
 describe('homr reader: a graphics chip that never answers', () => {
   it('reads again on the CPU and keeps the CPU for the next jobs', async () => {
     const { readSheetImages, homrGpuDefault } = await import('../../../src/lib/omr/homr');
+    expect(homrGpuDefault()).toBe(false); // a phone: the CPU unless ?gpu=on
+    applyReaderUrlFlags('?gpu=on');
     expect(homrGpuDefault()).toBe(true);
     const logs: string[] = [];
     const r = await readSheetImages([page], { gpuStallMs: 40, onLog: (t) => logs.push(t), model: { name: 't', segnet: { url: 's', bytes: 1 }, encoder: { url: 'e', bytes: 1 }, decoder: { url: 'd', bytes: 1 } } });
@@ -78,6 +80,9 @@ describe('homr reader: address switches', () => {
     expect(readerDebug()).toBe(true);
     applyReaderUrlFlags('?gpu=on&debug=off');
     expect(gpuTurnedOff()).toBe(false);
+    expect(gpuForcedOn()).toBe(true);
+    applyReaderUrlFlags('?gpu=auto');
+    expect(gpuForcedOn()).toBe(false);
     expect(readerDebug()).toBe(false);
     store.set(HOMR_GPU_KEY, 'stuck');
     expect(gpuTurnedOff()).toBe(true);

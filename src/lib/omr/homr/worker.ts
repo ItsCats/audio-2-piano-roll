@@ -190,6 +190,8 @@ async function createSession(name: SessionName, bytes: Uint8Array): Promise<ortW
  * shaders, a few seconds at most).
  */
 const SLOW_GPU_MS = 10_000;
+/** segmentation runs of the current job (debug log) */
+let segRuns = 0;
 
 /**
  * A WebGPU failure while segmenting (device lost, out of memory): the CPU takes over for the rest of
@@ -204,6 +206,7 @@ function gpuFallback(infer: HomrInfer, reset: () => Promise<void>): HomrInfer {
         const t0 = performance.now();
         const out = await infer.segment(windows, n);
         const ms = performance.now() - t0;
+        if (++segRuns <= 3 || ms > 2000) log(`segmentation run ${segRuns} (${onGpu ? 'graphics chip' : 'CPU'}): ${(ms / 1000).toFixed(1)} s`);
         if (onGpu && segOnGpu && ms > SLOW_GPU_MS) {
           // far slower than the CPU (a software or struggling graphics chip): the CPU for the rest
           segOnGpu = false;
@@ -368,7 +371,9 @@ async function getEngine(req: RunRequest, progress: (m: Omit<ProgressMessage, 't
     const dir = (u: string) => new URL(u, self.location.href).pathname.replace(/[^/]*$/, '');
     const keep = new Set(files.map((f) => new URL(f.url, self.location.href).href));
     const dirs = new Set(files.map((f) => dir(f.url)));
-    for (const r of await cache.keys().catch(() => [] as Request[])) if (!keep.has(r.url) && dirs.has(dir(r.url))) await cache.delete(r).catch(() => false);
+    let removed = 0;
+    for (const r of await cache.keys().catch(() => [] as Request[])) if (!keep.has(r.url) && dirs.has(dir(r.url)) && (await cache.delete(r).catch(() => false))) removed++;
+    if (removed) log(`removed ${removed} old model file${removed > 1 ? 's' : ''}`);
   }
   progress({ stage: 'loading-model', progress: 1, loaded: total, total });
   loaded = l;
@@ -398,6 +403,7 @@ function scaleQuad(q: Quad, from: PageInput, to: { w: number; h: number }): Quad
 async function run(req: RunRequest): Promise<void> {
   const { jobId } = req;
   logJob = req.debug ? jobId : null;
+  segRuns = 0;
   log(`started${loaded ? ' (networks still loaded)' : ''}`);
   const progress = (m: Omit<ProgressMessage, 'type' | 'jobId'>) => post({ type: 'progress', jobId, ...m });
   const { l, fromCache, reused, loadMs, createMs, notStored } = await getEngine(req, progress);
@@ -452,6 +458,7 @@ async function run(req: RunRequest): Promise<void> {
 const waiting = new Map<string, (p: PageInput) => void>();
 
 function nextPage(jobId: number, index: number): Promise<PageInput> {
+  log(`asking for page ${index + 1}`);
   return new Promise((resolve) => {
     waiting.set(`${jobId}:${index}`, resolve);
     post({ type: 'need-page', jobId, index });

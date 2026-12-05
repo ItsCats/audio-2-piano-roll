@@ -21,7 +21,7 @@ import { HOMR_MODELS } from './manifest';
 import { homrDownloadBytes, homrReaderSupport, MAX_PAGES, MAX_PAGES_PHONE } from './support';
 import { fitSize, MAX_INPUT_SIDE, shrinkPixels } from './page';
 import { READER_STOPPED_MESSAGE } from './protocol';
-import { gpuTurnedOff, markGpuStuck, readerDebug } from './flags';
+import { gpuForcedOn, gpuTurnedOff, markGpuStuck, readerDebug } from './flags';
 import type { HomrModelSpec, HomrPageResult, ModelFile, PageInput, Quad, RunStats, Stage, WorkerRequest, WorkerResponse } from './protocol';
 
 export type { HomrModelSpec, HomrPageResult, Quad, RunStats, Stage } from './protocol';
@@ -132,13 +132,18 @@ export function homrModelSpec(base: string): HomrModelSpec {
 // ------------------------------------------------------------------ worker
 
 /**
- * Segmentation on the graphics chip by default wherever the browser offers WebGPU (the worker still
- * checks for an adapter and falls back to the CPU if anything fails), unless turned off (flags.ts:
- * ?gpu=off, or a run on the graphics chip that got stuck on this device).
+ * Segmentation on the graphics chip by default on computers whose browser offers WebGPU (the worker
+ * still checks for an adapter and falls back to the CPU if anything fails), unless turned off (flags.ts:
+ * ?gpu=off, or a run on the graphics chip that got stuck on this device). Phones and tablets stay on the
+ * CPU unless ?gpu=on: on an iPhone 17 Pro the CPU read a page in 30-40 s, the graphics chip in ~50 s
+ * (and ~2.5 min the first time, while Safari prepared its shaders).
  */
 export function homrGpuDefault(): boolean {
   if (typeof navigator === 'undefined' || !('gpu' in navigator) || !navigator.gpu) return false;
-  return !gpuTurnedOff();
+  if (gpuTurnedOff()) return false;
+  if (gpuForcedOn()) return true;
+  const device = pageDeviceInfo();
+  return !(device && isPhoneOrTablet(device));
 }
 
 interface Warm {
@@ -359,8 +364,10 @@ function runJob(pages: HomrPage[], opts: ReadOptions, { threads, release, lowMem
       }
       if (m.type === 'need-page') {
         let px: ReturnType<typeof pagePixels>;
+        const tp = performance.now();
         try {
           px = pagePixels(pages[m.index].image);
+          log(`page ${m.index + 1} prepared here: ${px.w}×${px.h} in ${Math.round(performance.now() - tp)} ms`);
         } catch (err) {
           finish(false);
           reject(err instanceof SheetReadError ? err : new SheetReadError('This image could not be read.'));
