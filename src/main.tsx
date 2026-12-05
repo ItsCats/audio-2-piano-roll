@@ -6,7 +6,6 @@ import { installNewVersionReload } from './lib/newVersion';
 import { installAnalytics } from './lib/analytics';
 import { applySiteLook, forgetOldSkin } from './lib/siteLook';
 import { applyReaderUrlFlags } from './lib/omr/homr/flags';
-import { applyLookUrlFlag } from './lib/look';
 
 // the site's look (lib/siteLook.ts), set before the first paint; never in the Studio
 applySiteLook(window.location.pathname.startsWith('/studio'));
@@ -14,9 +13,6 @@ forgetOldSkin();
 
 // ?gpu=off / ?gpu=on / ?gpu=auto and ?debug=reader for the sheet-music reader, kept while moving between pages
 applyReaderUrlFlags(window.location.search);
-
-// ?look=new / ?look=classic: the look being tried out on Home and the search pages (lib/look.ts)
-applyLookUrlFlag(window.location.search);
 
 // an open tab from before a deploy reloads once when a part of the app it needs is gone
 installNewVersionReload();

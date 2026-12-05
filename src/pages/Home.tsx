@@ -10,14 +10,8 @@ import { toast } from '../state/toastStore';
 import { MovedBanner } from '../components/MovedBanner';
 import { HOME, LANDING_PAGES } from '../seo/catalog';
 import { Faqs } from '../components/seo/Faqs';
-import { newLookOn } from '../lib/look';
-import { HomeNew } from './HomeNew';
 
 export function HomePage() {
-  return newLookOn() ? <HomeNew /> : <HomeClassic />;
-}
-
-function HomeClassic() {
   const songs = useLibrary((s) => s.songs);
   const navigate = useNavigate();
   const importFile = useImport((s) => s.importFile);
