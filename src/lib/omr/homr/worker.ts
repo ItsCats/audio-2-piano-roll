@@ -274,7 +274,7 @@ async function getEngine(req: RunRequest, progress: (m: Omit<ProgressMessage, 't
   // `total` counts only what has to be downloaded: 0 means everything comes from the cache (the
   // import screen then says "Starting the reader" instead of "Downloading")
   const cached = await Promise.all(files.map(async (f) => !!cache && !!(await cache.match(f.url).catch(() => undefined))));
-  log(`model files: ${files.map((f, i) => `${NAMES[i]} ${cached[i] ? 'saved' : 'to download'}`).join(', ')}${cache ? '' : ' (no Cache Storage)'}`);
+  log(`model files: ${files.map((_f, i) => `${NAMES[i]} ${cached[i] ? 'saved' : 'to download'}`).join(', ')}${cache ? '' : ' (no Cache Storage)'}`);
   const total = files.reduce((a, f, i) => a + (cached[i] ? 0 : f.bytes), 0);
   const weight = files.map((f) => f.bytes / files.reduce((a, g) => a + g.bytes, 0));
   const done = [0, 0, 0];
