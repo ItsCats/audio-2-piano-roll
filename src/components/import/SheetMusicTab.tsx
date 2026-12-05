@@ -729,7 +729,8 @@ interface TempoEntry {
   reading?: boolean;
 }
 
-const NO_TEMPO: TempoEntry = { value: '', unit: 'q', found: null, edited: false };
+/** the Beat starts at the time signature's beat (a quarter in 4/4 and 3/4, a dotted quarter in 6/8), the usual meaning of a tempo mark */
+const NO_TEMPO: TempoEntry = { value: '', unit: null, found: null, edited: false };
 
 const tempoValue = (t: TempoEntry): number => parseFloat(t.value.replace(',', '.'));
 /** Empty, or a usable number. */

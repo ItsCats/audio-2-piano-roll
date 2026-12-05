@@ -479,7 +479,7 @@ try {
         const r = await readPdf(page, pdfs.mark);
         const s = await idbSong(page, r.id);
         check(`${dev} PDF with "= 72" in its text: the import screen fills in 72`, r.prefilled === '72' && /Found on the page/.test(r.note), r);
-        check(`${dev} PDF found tempo: the Beat shows what will be used (the time signature's beat when the note wasn't readable)`, (r.unit === 'meter') === /wasn’t readable/.test(r.note) && r.unit !== 'q', r);
+        check(`${dev} PDF found tempo: the Beat shows what will be used (the time signature's beat when the note wasn't readable)`, r.unit === 'meter' && /wasn’t readable/.test(r.note), r);
         check(`${dev} PDF read: plays at 72 (Hard), 26.7 s, "Read from the text on the page"`, rhPerMinute(s.arrangements.hard.notes) === 72 && Math.abs(s.duration - 80 / 3) < 0.05 && s.tempo.from === 'page', { qpm: rhPerMinute(s.arrangements.hard.notes), duration: s.duration, from: s.tempo.from, notes: s.arrangements.hard.notes.length });
         await openNotes(page);
         check(`${dev} PDF read: the Notes tab says where the tempo came from`, /Read from the text on the page/.test(await tempoText(page)));
