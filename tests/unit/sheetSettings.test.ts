@@ -20,7 +20,7 @@ describe('settings', () => {
     s.setSheet({ view: 'sheet', zoom: 0.8 });
     expect(useSettings.getState().sheet).toEqual({ ...DEFAULT_SHEET, view: 'sheet', zoom: 0.8 });
     const saved = JSON.parse(store.get('pianovision-settings')!);
-    expect(saved.version).toBe(2);
+    expect(saved.version).toBe(3);
     expect(saved.state.sheet.view).toBe('sheet');
     // a partial `sheet` from a later version merges over the defaults
     const merged = useSettings.persist.getOptions().merge!({ sheet: { follow: false } }, useSettings.getState()) as ReturnType<typeof useSettings.getState>;
