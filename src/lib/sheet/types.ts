@@ -27,7 +27,19 @@ export interface SheetLevelRules {
   clefChanges: boolean;
   /** Cap on the shortest length a note gets from its quarter's grid (compound meters: an 8th). */
   maxStep?: number;
+  /**
+   * Close gaps up to this length (divisions) after a note, past `fillGap`, when the longer note is
+   * then one plain written value (no dot, no tie): a quarter, not a dotted 8th + 16th rest.
+   */
+  plainFill?: number;
 }
+
+/**
+ * Hard on played timing (score.ts): a note's end is only known roughly (the model's note-offs, a
+ * player's release), so before a rest it is written on the 8th grid and a rest of up to an 8th
+ * goes when the note then reads as one plain value. The notes' onsets keep the 16th grid.
+ */
+export const PLAYED_HARD: Partial<SheetLevelRules> = { restGrid: 6, plainFill: 6 };
 
 export const LEVEL_RULES: Record<Difficulty, SheetLevelRules> = {
   easy: { level: 'easy', grids: [1, 2], minDur: 6, fillGap: 12, restGrid: 12, secondVoice: 'never', clefChanges: false },

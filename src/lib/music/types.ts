@@ -368,6 +368,11 @@ export interface SheetGridLock {
    * written as a plain eighth with "Swing" at the top. Absent: straight (all locks made before swing).
    */
   swing?: number;
+  /**
+   * How the sheet writes rhythm (lib/sheet/grid.ts SHEET_RHYTHM): absent in locks made before note
+   * ends of played music were tidied on Hard; those sheets keep the rules they were edited with.
+   */
+  rhythm?: number;
 }
 
 /** Sheet-music data of a song (absent until the sheet is first edited). */

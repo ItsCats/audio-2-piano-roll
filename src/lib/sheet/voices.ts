@@ -132,6 +132,8 @@ export interface VoiceContext {
   /** Whether a position is on a beat (relative to its measure). */
   isBeat: (pos: number) => boolean;
   tripletQuarters: Set<number>;
+  /** Whether a note over [on, off) is written as one plain value (rules.plainFill); absent: never. */
+  plain?: (on: number, off: number) => boolean;
 }
 
 export function assignVoices(notesIn: QNote[], _staff: Staff, rules: SheetLevelRules, ctx: VoiceContext): [Chord[], Chord[]] {
@@ -270,6 +272,12 @@ export function assignVoices(notesIn: QNote[], _staff: Staff, rules: SheetLevelR
       const gap = next - c.off;
       if (gap <= 0) continue;
       if (gap <= rules.fillGap && !ctx.isBeat(c.off)) {
+        c.off = next;
+        continue;
+      }
+      // a slightly longer gap closes too when the note then reads as one plain value (a quarter,
+      // not a dotted 8th + rest)
+      if (rules.plainFill && gap <= rules.plainFill && !ctx.isBeat(c.off) && ctx.plain?.(c.on, next)) {
         c.off = next;
         continue;
       }

@@ -29,8 +29,9 @@ export function validSheet(sheet: unknown): SongSheet | null {
     v: 1,
     grid: { beats: [...beats], db: g.db, bpm: g.bpm, beatsPerBar: g.beatsPerBar, beatUnit: g.beatUnit, originQ: g.originQ, pickup: g.pickup },
   };
-  // swung eighths (absent in older locks)
+  // swung eighths and the rhythm rules the sheet was edited with (both absent in older locks)
   if (isNum(g.swing) && g.swing > 0.5 && g.swing < 0.8) out.grid.swing = g.swing;
+  if (isInt(g.rhythm, 1, 1000)) out.grid.rhythm = g.rhythm;
   if (isInt(s.bars, 1, 10000)) out.bars = s.bars;
   const list = <T extends { pos: number }>(raw: unknown, ok: (x: Record<string, unknown>) => T | null): T[] | undefined => {
     if (!Array.isArray(raw)) return undefined;
