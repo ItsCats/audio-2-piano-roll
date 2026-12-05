@@ -59,7 +59,18 @@ export function arrangementOptions(song: { transcription: TranscriptionInfo; aut
     handsFromScore: t.handsFromScore === true || t.method === 'demo',
     autoPedal: song.autoPedal === true && isAudioSong(song),
     ...(song.noteLength === 'played' ? { easyAsHeard: true } : {}),
+    ...(fromWholeSong(t) ? { handLimits: true } : {}),
   };
+}
+
+/**
+ * Notes transcribed from a whole song (band model, or Basic Pitch after source separation), not from a
+ * piano: every instrument is in them, so Hard needs real hand limits (difficulty.ts handLimits).
+ */
+export function fromWholeSong(t: TranscriptionInfo): boolean {
+  if (!t.estimated || t.handsFromScore || t.method === 'demo') return false;
+  if (t.bandModel?.status === 'ok') return true;
+  return t.method === 'basic-pitch' && !!t.separation && !t.separation.pianoPart;
 }
 
 /**

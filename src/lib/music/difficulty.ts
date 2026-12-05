@@ -53,16 +53,30 @@ import { beatPeriodAt, beatToTime, timeToBeat } from './beats';
 import { quantizeNotes } from './quantize';
 import { newNoteId, songDuration, sortNotes } from './cleanup';
 import { fixOctaveOutliers, instrumentLine, rightHandShifts, tuneCandidates, type TuneOptions } from './melody';
-import { enforcePlayability } from './playability';
+import { enforcePlayability, LEVEL_OPTIONS, playabilityPass } from './playability';
 
 /**
  * Hand-span pass (music/playability.ts enforcePlayability): no hand holds or strikes notes further
  * apart than it can reach. On Medium, out-of-reach notes move to the other hand when it is free
  * and in range, else the least important ones (inner / doubled) go; on Hard notes are only
- * reassigned to the other hand (every note is kept).
+ * reassigned to the other hand (every note is kept), except for songs arranged from a whole band
+ * (playableBand).
  */
 function playable(notes: Note[], level: 'medium' | 'hard'): Note[] {
   return sortNotes(enforcePlayability(notes, level));
+}
+
+/**
+ * Hard for a song arranged from a whole band (ArrangementOptions.handLimits): the same reach (a ninth)
+ * and up to five notes per hand, but held notes may be let go early and doubled / inner notes dropped
+ * as on Medium, since the band model and Basic Pitch write down every instrument (bass an octave below
+ * the left hand, chords doubled in octaves). Measured on a full-song band-model transcription
+ * (3,972 notes): onsets where a hand spanned more than a ninth, left / right, 76 / 67 % → 0 / 0 %, with
+ * 22 % of the notes dropped (mostly octave doubles and inner notes); a Basic Pitch full song 7 / 12 % →
+ * 0 / 0 % with 4.5 % dropped.
+ */
+function playableBand(notes: Note[]): Note[] {
+  return sortNotes(playabilityPass(notes, { ...LEVEL_OPTIONS.hard, trimShort: true, trimLong: true, drop: true }).notes);
 }
 
 const CONSONANCE: Record<number, number> = { 3: 0.9, 4: 1, 5: 0.7, 7: 1, 8: 0.8, 9: 0.9, 12: 0.95, 15: 0.8, 16: 0.8 };
@@ -151,11 +165,19 @@ export interface ArrangementOptions {
    * bass then hold their notes instead of re-striking them.
    */
   easyAsHeard?: boolean;
+  /**
+   * The base was arranged from a whole song, not a piano (songs.ts arrangementOptions): Hard keeps
+   * every hand within reach by letting go of held notes and dropping doubled / inner ones too
+   * (playableBand), not only by moving notes to the other hand. Off: Hard keeps every note as
+   * transcribed (piano recordings: those notes were played).
+   */
+  handLimits?: boolean;
 }
 
 export function generateHard(base: Note[], opts: ArrangementOptions = {}): Note[] {
   const notes = sortNotes(base.map((n) => ({ ...n })));
-  return opts.handsFromScore ? notes : playable(notes, 'hard');
+  if (opts.handsFromScore) return notes;
+  return opts.handLimits ? playableBand(notes) : playable(notes, 'hard');
 }
 
 /**
