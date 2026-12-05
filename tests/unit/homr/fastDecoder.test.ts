@@ -91,6 +91,30 @@ describe('homr reader: rewritten decoder', () => {
   });
 });
 
+describe('homr reader: loop decoder', () => {
+  it('reads a staff in one run and leaves out the end token row', async () => {
+    const runs: { maxSteps: number; eos: number; rows: number }[] = [];
+    const decoder = {
+      inputNames: ['context', 'max_steps', 'eos'],
+      outputNames: ['ids'],
+      async run(feeds: Record<string, ort.Tensor>, fetch?: string[]) {
+        expect(fetch).toEqual(['ids']);
+        runs.push({ maxSteps: Number((feeds.max_steps.data as BigInt64Array)[0]), eos: Number((feeds.eos.data as BigInt64Array)[0]), rows: feeds.context.dims[1] });
+        const ids = BigInt64Array.from([3, 1, 2, 3, 4, 5, 4, 0, 0, 0, 0, 1, 2, 9, 9, 9, 9, 9].map(BigInt));
+        return { ids: new ort.Tensor('int64', ids, [3, 6]) };
+      },
+      release: async () => undefined,
+    } as unknown as ort.InferenceSession;
+    const sessions = { segnet: null, encoder, decoder } as unknown as HomrSessions;
+    const tokens = await ortInfer(ort, sessions).transcribe(new Float32Array(256 * 1280), 608, 2);
+    expect(runs).toEqual([{ maxSteps: 608, eos: 2, rows: LEN }]);
+    expect(tokens).toEqual([
+      [3, 1, 2, 3, 4, 5],
+      [4, 0, 0, 0, 0, 1],
+    ]);
+  });
+});
+
 describe('homr reader: WebGPU default', () => {
   it('is off without navigator.gpu (Node)', () => {
     expect(homrGpuDefault()).toBe(false);

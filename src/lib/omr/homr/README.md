@@ -47,7 +47,8 @@ What was changed (summary, as the AGPL asks modified versions to state):
 - The networks run with onnxruntime-web in a module worker (`worker.ts`, `ort.ts`); the model files are
   homr's ONNX exports, the segmentation with its weights stored as float16 and the encoder with 8-bit
   weights (see `public/models/homr/README.md`).
-- Not included: title recognition (RapidOCR), debug output, the staff-position files, GPU options.
+- Not included: title recognition (RapidOCR), debug output, the staff-position files, homr's GPU options
+  (the segmentation runs on WebGPU where the browser has it, `worker.ts`).
 - `cv.ts` ports OpenCV's `fillPoly` / `fillConvexPoly` (outline lines and span filling, pixel for pixel)
   for the paper mask of the autocrop and the dewarping triangles.
 - `subdiv2d.ts` ports OpenCV's `Subdiv2D` (3-clause BSD, `LICENSE-OpenCV.txt`) so the dewarping mesh has the same triangles in the
@@ -62,6 +63,11 @@ What was changed (summary, as the AGPL asks modified versions to state):
   chosen by where the clef and key-signature boxes sit on the staffs (at the start when upright: 17 of
   17 on a test page, at the end upside down: 13 of 13); a test page turned clockwise came back with
   MusicXML identical to the upright page's.
+- Speed, with the same result: the decoder rearranged so the cross-attention keys / values are computed
+  once per staff and the greedy steps run inside onnxruntime (an ONNX Loop; `tests/homr/fast_decoder.py`,
+  `tests/homr/loop_decoder.py`, `ort.ts` `decodeLoop`); byte-identical tokens and MusicXML on all 36 test
+  pages. `cv.ts` dilate / erode use running extrema (van Herk / Gil-Werman) instead of a loop over the
+  kernel per pixel.
 - Speed, with the same result: segmentation windows of one flat value (blank paper; 19–52 % of a clean
   page's 54 windows on the test pages, none on photos) run through the network once per value and the
   others reuse its classes (`pipeline.ts` `segment`; byte-identical MusicXML on the 18 clean test

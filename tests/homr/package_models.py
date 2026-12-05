@@ -39,6 +39,8 @@ def main() -> None:
         print(name, file, len(data), len(parts), "pieces")
     ts = os.path.join(repo, "src", "lib", "omr", "homr", "manifest.ts")
     with open(ts, "w") as fh:
+        fh.write("// SPDX-License-Identifier: AGPL-3.0-or-later\n")
+        fh.write("// Part of the homr sheet-music reader (see README.md here); written for Piano2Vision, 2026.\n")
         fh.write("// Written by tests/homr/package_models.py: the shipped model files (public/models/homr/).\n")
         fh.write("export const HOMR_MODELS = " + json.dumps(manifest, indent=2) + " as const;\n")
     print("wrote", ts)

@@ -23,15 +23,15 @@ export const HOMR_MODELS = {
     ]
   },
   "decoder": {
-    "file": "decoder.int8.onnx",
-    "bytes": 47356003,
-    "sha256": "99a6ac39770616bc1a20d6c409bb85fbbe21ba47f972984f9ef834fb5741b96f",
+    "file": "decoder.loop.onnx",
+    "bytes": 47319762,
+    "sha256": "a94030f120a83386d7466a2888b75d018f99d005548acf96df6a9e1d479d73c1",
     "parts": [
-      "models/homr/decoder.int8.part1.bin",
-      "models/homr/decoder.int8.part2.bin",
-      "models/homr/decoder.int8.part3.bin",
-      "models/homr/decoder.int8.part4.bin",
-      "models/homr/decoder.int8.part5.bin"
+      "models/homr/decoder.loop.part1.bin",
+      "models/homr/decoder.loop.part2.bin",
+      "models/homr/decoder.loop.part3.bin",
+      "models/homr/decoder.loop.part4.bin",
+      "models/homr/decoder.loop.part5.bin"
     ]
   }
 } as const;

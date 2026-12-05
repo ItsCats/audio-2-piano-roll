@@ -106,7 +106,12 @@ export function ortInfer(ort: Ort, s: HomrSessions, stats?: InferStats): HomrInf
       const t1 = performance.now();
       let out: TokenIds[];
       try {
-        out = s.decoder.inputNames.includes('cross_bias') ? await decodeFast(ort, s.decoder, context, maxSteps, eos) : await decodeOriginal(ort, s.decoder, context, maxSteps, eos);
+        const names = s.decoder.inputNames;
+        out = names.includes('max_steps')
+          ? await decodeLoop(ort, s.decoder, context, maxSteps, eos)
+          : names.includes('cross_bias')
+            ? await decodeFast(ort, s.decoder, context, maxSteps, eos)
+            : await decodeOriginal(ort, s.decoder, context, maxSteps, eos);
       } finally {
         context.dispose();
       }
@@ -182,6 +187,39 @@ const CROSS_LAYERS = DEPTH;
  * homr's export appends the context[:, :1] row once per step, so at step s it attends over s copies of
  * it; one copy with log(s) added to its score is the same attention (step 0: not attended at all).
  */
+/** steps the loop decoder can take (the length of its score-bias table, tests/homr/loop_decoder.py) */
+const LOOP_MAX_STEPS = 2048;
+
+/**
+ * The decoder of tests/homr/loop_decoder.py: decodeFast's steps inside one run (an ONNX Loop), so the
+ * keys / values and caches never leave onnxruntime. Same tokens; `ids` [steps, 6] ends with the end
+ * token's step when the loop stopped on it, which is left out as decodeFast leaves it out.
+ */
+async function decodeLoop(ort: Ort, decoder: Session, context: Tensor, maxSteps: number, eos: number): Promise<TokenIds[]> {
+  const steps = Math.min(maxSteps, LOOP_MAX_STEPS);
+  const feeds = {
+    context,
+    max_steps: new ort.Tensor('int64', BigInt64Array.from([BigInt(steps)]), []),
+    eos: new ort.Tensor('int64', BigInt64Array.from([BigInt(eos)]), []),
+  };
+  try {
+    const res = await decoder.run(feeds, ['ids']);
+    const t = res.ids;
+    const d = t.data as BigInt64Array;
+    const out: TokenIds[] = [];
+    for (let r = 0; r < t.dims[0]; r++) {
+      const ids = Array.from(d.subarray(r * 6, r * 6 + 6), Number) as TokenIds;
+      if (ids[0] === eos) break;
+      out.push(ids);
+    }
+    t.dispose();
+    return out;
+  } finally {
+    feeds.max_steps.dispose();
+    feeds.eos.dispose();
+  }
+}
+
 async function decodeFast(ort: Ort, decoder: Session, context: Tensor, maxSteps: number, eos: number): Promise<TokenIds[]> {
   const [, len, dim] = context.dims;
   const total = len + 1;
