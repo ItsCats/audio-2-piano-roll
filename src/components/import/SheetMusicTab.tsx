@@ -15,6 +15,7 @@ import { pageDeviceInfo } from '../../lib/transcription/backendChoice';
 import type { TempoUnit } from '../../lib/music/types';
 import type { ImportTempo } from '../../lib/score';
 import type { PageTempo } from '../../lib/score/pageTempo';
+import { tempoFromImage } from '../../lib/omr/tempoOcr';
 import { TEMPO_UNITS, UNIT_LABEL, UNIT_NAME, tempoNumber } from '../../lib/sheet/tempoUnits';
 
 /** Most pages read in one go from this screen (the reader takes up to 20; this keeps waits sensible). */
@@ -51,7 +52,7 @@ const loadOmr = (): Promise<Omr> =>
   }));
 
 export const isPdfFile = (f: File) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
-export const isImageFile = (f: File) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif|gif|bmp|avif)$/i.test(f.name);
+export const isImageFile = (f: File) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif|gif|bmp|avif|svg)$/i.test(f.name);
 const isHeic = (f: File) => /\.hei[cf]$/i.test(f.name) || /hei[cf]/i.test(f.type);
 
 /** A gray image as a JPEG / PNG data URL (previews and thumbnails). */
@@ -172,6 +173,17 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
     target.current = null;
   };
 
+  /** the tempo printed at the top of the first page fills the Tempo box (unless the user typed one) */
+  const readTempo = (find: () => Promise<PageTempo | null>, my: number) => {
+    setTempo((cur) => (cur.edited ? cur : { ...cur, reading: true }));
+    void find()
+      .catch(() => null)
+      .then((found) => {
+        if (session.current !== my) return;
+        setTempo((cur) => (cur.edited ? { ...cur, reading: false } : found ? { value: tempoNumber(found.bpm), unit: found.unit, found, edited: false } : { ...cur, reading: false }));
+      });
+  };
+
   /** draws thumbnails from..to (1-based) one page at a time, so the first ones show quickly */
   const drawThumbs = async (omr: Omr, doc: PdfDocument, file: File, from: number, to: number, my: number) => {
     for (let p = from; p <= to; p++) {
@@ -200,13 +212,8 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
         return;
       }
       pdfDoc.current = doc;
-      // the tempo printed on the first page, when the PDF has its text (typeset, not scanned)
-      void doc
-        .tempo(1)
-        .then((found) => {
-          if (found && session.current === my) setTempo((cur) => (cur.edited ? cur : { value: tempoNumber(found.bpm), unit: found.unit, found, edited: false }));
-        })
-        .catch(() => undefined);
+      // the tempo printed on the first page: from the PDF's text, or read from the picture of a scanned page
+      readTempo(() => doc.tempo(1), my);
       const count = doc.numPages;
       const shown = Math.min(count, THUMB_PAGES);
       setPdf({ file, count, thumbs: Array(shown).fill(null), selected: Array.from({ length: Math.min(count, maxPages) }, (_, i) => i + 1) });
@@ -268,6 +275,8 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
       return;
     }
     if (session.current !== my || !added.length) return;
+    // the first page's tempo, read from the photo (photos have no text)
+    if (!photosNow.current.length) readTempo(() => tempoFromImage(added[0].image), my);
     setPhotos((cur) => {
       const next = [...cur];
       // Retake: the new photo takes the old one's place (the old one stays until a new one arrives)
@@ -358,7 +367,7 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
         <>
           <Dropzone onFiles={onFiles} multiple accept="">
             <p className="text-[15px] font-medium text-ink-50">Drop a MIDI, sheet-music or guitar tab file, a PDF or photos</p>
-            <p className="text-[12.5px] text-ink-300">MIDI · MusicXML · MuseScore · Guitar Pro (.gp, .gpx, .gp5) · PDF · JPEG / PNG photos</p>
+            <p className="text-[12.5px] text-ink-300">MIDI · MusicXML · MuseScore · Guitar Pro (.gp, .gpx, .gp5) · PDF · JPEG / PNG / SVG pictures</p>
           </Dropzone>
           {touch && (
             <Button size="lg" icon={<Camera size={18} />} disabled={busy || !canRead} onClick={() => takePhoto()} className="w-full sm:w-auto sm:self-start">
@@ -716,9 +725,12 @@ interface TempoEntry {
   found: PageTempo | null;
   /** changed by the user (a found tempo is then theirs) */
   edited: boolean;
+  /** the top of the first page is being read for a tempo */
+  reading?: boolean;
 }
 
-const NO_TEMPO: TempoEntry = { value: '', unit: 'q', found: null, edited: false };
+/** the Beat starts at the time signature's beat (a quarter in 4/4 and 3/4, a dotted quarter in 6/8), the usual meaning of a tempo mark */
+const NO_TEMPO: TempoEntry = { value: '', unit: null, found: null, edited: false };
 
 const tempoValue = (t: TempoEntry): number => parseFloat(t.value.replace(',', '.'));
 /** Empty, or a usable number. */
@@ -778,9 +790,11 @@ function TempoField({ tempo, onChange, disabled }: { tempo: TempoEntry; onChange
       <p className="text-[11.5px] leading-snug text-ink-400" data-testid="import-tempo-note">
         {bad
           ? 'Enter a number between 20 and 400, or leave it empty.'
-          : tempo.found && !tempo.edited
+          : tempo.reading && !tempo.edited
+            ? 'Looking for the tempo printed at the top of the page…'
+            : tempo.found && !tempo.edited
             ? `Found on the page: “${tempo.found.text}”${tempo.found.unit ? '' : ' (the note before the “=” wasn’t readable, so the number counts the main beat of the time signature)'}${tempo.found.guess ? ', a guess from the tempo word' : ''}. Change it if your page says otherwise.`
-            : 'The reader reads the notes, not the tempo. Type the number next to the note at the top of your page (like ♩ = 72), or leave it empty to start at ♩ = 120. You can change it later in the Studio (Notes tab, Tempo).'}
+            : 'No tempo was found at the top of the page. Type the number next to the note there (like ♩ = 72), or leave it empty to start at ♩ = 120. You can change it later in the Studio (Notes tab, Tempo). The time signature is read with the notes.'}
       </p>
     </div>
   );

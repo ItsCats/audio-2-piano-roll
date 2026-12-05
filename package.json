@@ -38,6 +38,7 @@
     "@tensorflow/tfjs-backend-webgl": "^4.22.0",
     "@tensorflow/tfjs-converter": "^4.22.0",
     "@tensorflow/tfjs-core": "^4.22.0",
+    "@tesseract.js-data/eng": "^1.0.0",
     "@tonejs/midi": "^2.0.28",
     "fflate": "0.8.3",
     "idb": "^8.0.4",
@@ -51,6 +52,7 @@
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.5",
     "svg2pdf.js": "2.8.1",
+    "tesseract.js": "^7.0.0",
     "zustand": "^5.1.0"
   },
   "devDependencies": {

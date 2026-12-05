@@ -214,6 +214,7 @@ const TEMPO_WORDS: [RegExp, number][] = [
   [/\bandantino\b/, 84],
   [/\bandante\b/, 76],
   [/\bmoderato\b/, 104],
+  [/\bpoco moto\b/, 100],
   [/\ballegretto\b/, 112],
   [/\ballegro\b/, 132],
   [/\bvivace\b/, 160],

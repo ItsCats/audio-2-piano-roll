@@ -97,4 +97,4 @@ export function quickStaysAfterCrash(lowMemory: boolean | undefined, device: Dev
  * the default 120): shown on the import card. The Studio says it in its own words (Notes tab).
  */
 export const NO_TEMPO_READ_WARNING =
-  'The reader doesn’t read tempo marks, so this plays at ♩ = 120. Set the tempo printed on your page in the Studio: Notes tab, Tempo.';
+  'No tempo mark was found on the page, so this plays at ♩ = 120. Set the tempo printed on your page in the Studio: Notes tab, Tempo.';

@@ -6,6 +6,7 @@ import type { Plugin } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { thirdPartyLicenses } from './scripts/third-party-licenses.ts';
 import { seoPrerender } from './scripts/seo-prerender.ts';
+import { ocrAssets } from './scripts/ocr-assets.ts';
 
 // jsPDF's optional helpers, only used by features we never call (doc.html, addSvgAsImage)
 const jspdfStub = fileURLToPath(new URL('./src/lib/sheet/stub.ts', import.meta.url));
@@ -55,7 +56,7 @@ const licenses = thirdPartyLicenses({
 export default defineConfig({
   // the commit being built, for the source-code link (src/lib/credits.ts): VITE_COMMIT, else Netlify's COMMIT_REF
   define: { 'import.meta.env.VITE_COMMIT': JSON.stringify(process.env.VITE_COMMIT || process.env.COMMIT_REF || '') },
-  plugins: [react(), tailwindcss(), crossOriginIsolation(), licenses.plugin(), seoPrerender()],
+  plugins: [react(), tailwindcss(), crossOriginIsolation(), licenses.plugin(), seoPrerender(), ocrAssets()],
   worker: { format: 'es', plugins: () => [licenses.plugin()] },
   resolve: { alias: { html2canvas: jspdfStub, dompurify: jspdfStub, canvg: jspdfStub } },
   optimizeDeps: {

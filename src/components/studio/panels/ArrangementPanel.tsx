@@ -375,7 +375,7 @@ export function ArrangementPanel() {
               </p>
               {written && tempoFrom(song) === 'default' && (
                 <p className="mt-1.5 text-ink-200" data-testid="reader-tempo-note">
-                  The reader doesn’t read tempo marks, so this plays at <TempoText song={song} />, a guess.{' '}
+                  No tempo mark was found on the page, so this plays at <TempoText song={song} />, a guess.{' '}
                   <button type="button" onClick={focusTempoInput} className="focus-ring rounded text-accent-400 underline-offset-2 hover:text-accent-300 hover:underline">
                     Set the tempo printed on your page
                   </button>

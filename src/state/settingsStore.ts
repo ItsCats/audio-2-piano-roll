@@ -62,11 +62,17 @@ interface SettingsState {
 /**
  * Saved settings from older versions. v2 (2026-11-12): the default level became Hard (the closest to
  * the original), so a saved default that is still the old default, Medium, moves to Hard; Easy, picked
- * on purpose, is kept.
+ * on purpose, is kept. v3 (2026-12-05): the default sound became Soft Piano, so a saved sound that is
+ * still the old default (Concert Grand with its own hall reverb) moves to Soft Piano and its reverb; a
+ * sound picked on purpose, or a changed reverb, is kept.
  */
 export function migrateSettings(persisted: unknown, version: number): unknown {
   const p = (persisted && typeof persisted === 'object' ? { ...(persisted as Record<string, unknown>) } : {}) as Record<string, unknown>;
   if (version < 2 && (p.defaultDifficulty === 'medium' || p.defaultDifficulty === undefined)) p.defaultDifficulty = 'hard';
+  const audio = p.audio && typeof p.audio === 'object' ? (p.audio as Record<string, unknown>) : null;
+  if (version < 3 && audio && audio.presetId === 'concert-grand' && audio.reverbType === 'hall' && audio.reverbMix === 0.22) {
+    p.audio = { ...audio, presetId: DEFAULT_AUDIO_SETTINGS.presetId, reverbMix: DEFAULT_AUDIO_SETTINGS.reverbMix };
+  }
   return p;
 }
 
@@ -100,7 +106,7 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: 'pianovision-settings', // storage key predates the rename; keep so saved settings survive
-      version: 2,
+      version: 3,
       migrate: migrateSettings,
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<SettingsState>;

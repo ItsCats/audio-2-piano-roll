@@ -131,6 +131,14 @@
   for = "/models/crepe/*"
   [headers.values]
     Cache-Control = "public, max-age=2592000, stale-while-revalidate=86400"
+# OCR for the tempo mark on photos and scans (src/lib/omr/tempoOcr.ts, scripts/ocr-assets.ts). Its worker
+# script needs the page's embedder policy itself, or a cross-origin isolated page may not start it.
+[[headers]]
+  for = "/ocr/*"
+  [headers.values]
+    Cache-Control = "public, max-age=2592000, stale-while-revalidate=86400"
+    Cross-Origin-Embedder-Policy = "credentialless"
+    Cross-Origin-Opener-Policy = "same-origin"
 
 
 # Cross-origin isolation (SharedArrayBuffer → multi-threaded WASM separation) on the app routes,

@@ -382,13 +382,73 @@ export async function pictureSize(file: Blob): Promise<{ w: number; h: number } 
   }
 }
 
+/** Width an SVG page is drawn at: the width PDF pages are read at (pdf.ts), crisp at any size. */
+const SVG_PAGE_WIDTH = 2000;
+
+/** An SVG picture (sheet music saved from notation sites): by its type, or its text when the type is missing. */
+async function isSvg(file: Blob): Promise<boolean> {
+  if (file.type === 'image/svg+xml') return true;
+  if (file.type && file.type !== 'text/xml' && file.type !== 'application/xml' && file.type !== 'text/plain') return false;
+  if (typeof (file as File).name === 'string' && /\.svgz?$/i.test((file as File).name)) return true;
+  const head = await file.slice(0, 2048).text().catch(() => '');
+  return /<svg[\s>]/i.test(head);
+}
+
+/** The size an SVG asks for: its viewBox, else its width and height (any unit, for the shape), else a portrait page. */
+export function svgSize(svg: Element): { w: number; h: number } {
+  const vb = (svg.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number);
+  if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) return { w: vb[2], h: vb[3] };
+  const w = parseFloat(svg.getAttribute('width') ?? '');
+  const h = parseFloat(svg.getAttribute('height') ?? '');
+  return w > 0 && h > 0 ? { w, h } : { w: 210, h: 297 };
+}
+
 /**
- * Decodes a photo (JPEG / PNG / WebP / HEIC where the browser can), upright per its EXIF, as gray.
+ * Draws an SVG picture as gray, SVG_PAGE_WIDTH wide (never above maxSide). Drawn through an <img>, so
+ * nothing in the file runs and nothing it links to is fetched.
+ */
+async function svgToGray(file: Blob, maxSide: number): Promise<Gray> {
+  const fail = () => new SheetReadError('This SVG picture could not be opened. Save the page as a PNG or PDF and try that.');
+  if (typeof document === 'undefined' || typeof Image === 'undefined' || typeof DOMParser === 'undefined') throw fail();
+  const doc = new DOMParser().parseFromString(await file.text(), 'image/svg+xml');
+  const svg = doc.documentElement;
+  if (!svg || svg.nodeName.toLowerCase() !== 'svg' || doc.getElementsByTagName('parsererror').length) throw fail();
+  const size = svgSize(svg);
+  const scale = Math.min(SVG_PAGE_WIDTH / size.w, maxSide / Math.max(size.w, size.h));
+  const w = Math.max(1, Math.round(size.w * scale));
+  const h = Math.max(1, Math.round(size.h * scale));
+  // the picture's own size in pixels: drawn sharp at that size, the same in every browser
+  if (!svg.getAttribute('viewBox')) svg.setAttribute('viewBox', `0 0 ${size.w} ${size.h}`);
+  svg.setAttribute('width', String(w));
+  svg.setAttribute('height', String(h));
+  svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(doc)], { type: 'image/svg+xml' }));
+  try {
+    const img = new Image();
+    img.decoding = 'async';
+    const ok = await new Promise<boolean>((res) => {
+      img.onload = () => res(true);
+      img.onerror = () => res(false);
+      img.src = url;
+    });
+    if (!ok) throw fail();
+    return drawToGray(img, w, h, w, h);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/**
+ * Decodes a photo (JPEG / PNG / WebP / HEIC where the browser can, SVG), upright per its EXIF, as gray.
  * Very large photos (48 MP phone pictures are 8000 × 6000) are decoded straight at the reading size, so
  * the full-size picture (~190 MB of pixels) is never held; browsers without createImageBitmap's resize
  * options fall back to a full decode.
  */
 export async function loadPhoto(file: Blob, maxSide = PHOTO_MAX_SIDE): Promise<LoadedPhoto> {
+  if (await isSvg(file)) {
+    const image = await svgToGray(file, maxSide);
+    return { image, quad: detectPageQuad(image) };
+  }
   const size = await pictureSize(file).catch(() => null);
   let bmp: ImageBitmap | null = null;
   // only very large pictures take the resize path: up to twice the reading size (12 MP phone photos)

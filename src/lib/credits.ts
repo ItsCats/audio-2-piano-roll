@@ -146,6 +146,15 @@ export const CREDITS: CreditGroup[] = [
         note: 'homr 0.7.1, licensed under version 3 of the AGPL only. Changed by the Piano2Vision contributors in 2026: we ported its image analysis and MusicXML writer from Python to TypeScript (src/lib/omr/homr, AGPL-3.0-only, published with this app’s source) and run its three networks with ONNX Runtime Web; the segmentation weights are stored as 16-bit floats and the encoder with 8-bit weights to halve the download; title recognition (OCR) is left out. The original model files: github.com/liebharc/homr/releases/tag/onnx_checkpoints. Includes homr’s page joining, which is based on relieur by Papoteur and contributors (Apache-2.0). See src/lib/omr/homr/README.md and public/models/homr/README.md.',
       },
       {
+        name: 'Tesseract OCR (tesseract.js)',
+        use: 'Reads the tempo mark (like “♩ = 105”) at the top of a photo, screenshot or scanned PDF page, so the import screen can fill in the tempo. Downloaded only when such a page is chosen (about 7 MB) and run in your browser.',
+        author: 'Google and the Tesseract contributors (Tesseract, its English model); Jerome Wu, Balearica and the tesseract.js contributors (tesseract.js, tesseract.js-core)',
+        license: 'Apache-2.0',
+        licenseUrl: LIC.apache,
+        url: 'https://github.com/naptha/tesseract.js',
+        note: 'tesseract.js 7, its WebAssembly core (LSTM builds) and the English “best_int” model from tessdata (via @tesseract.js-data/eng), served unchanged from this site under /ocr/ (scripts/ocr-assets.ts). Only the top of the first page is read.',
+      },
+      {
         name: 'OpenCV (ported functions)',
         use: 'The image operations the sheet-music reader needs (contours, convex hulls, rotated boxes, ellipse fitting, the Subdiv2D triangulation, polygon filling, CLAHE, resizing, morphology, blurring, warping), rewritten in TypeScript with OpenCV’s algorithms so the results match homr’s.',
         author: 'Intel Corporation, Willow Garage, NVIDIA, Itseez, Advanced Micro Devices and the OpenCV contributors',
