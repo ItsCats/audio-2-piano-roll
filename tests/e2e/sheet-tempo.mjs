@@ -19,9 +19,10 @@
  * - Undo (the Tempo section's button, and Ctrl+Z in Edit mode on the computer) puts everything back
  *   in one step, Half sets half the number, and the tempo survives a reload;
  * - unless --no-read, PDFs read by the Accurate reader: one exported by the app (its text says
- *   "= 72": the import screen fills it in and the song plays at 72), a scanned copy (no text) with a
- *   tempo typed on the import screen, and on the phone the scanned copy read with nothing typed: the
- *   Studio says the reader doesn't read tempo marks, and its "Set the tempo" link leads to the field.
+ *   "= 72": the import screen fills it in and the song plays at 72), a scanned copy (no text: the 72 is
+ *   read from the picture) with 60 typed over it on the import screen, and on the phone the scanned
+ *   copy (72 read from the picture too) with the box emptied: the Studio says no tempo mark was found,
+ *   and its "Set the tempo" link leads to the field.
  * Also: the "tempo is a guess" strip and the speed menu's "Wrong tempo?" and a tap on the sheet's
  * tempo mark open the tempo field; a wrong number says why, a changed one says to tap Set tempo;
  * the sheet editor's bar-1 tempo changes the speed with no "plays a recording" message.
@@ -261,10 +262,12 @@ async function readPdf(page, file, { typed } = {}) {
   await page.locator('[role="button"] input[type="file"]').first().setInputFiles(file);
   await page.waitForSelector('[data-testid="pdf-pages"] button[aria-label^="Page "] img', { timeout: 60000 });
   await page.waitForTimeout(1500);
+  // a scanned page's tempo is read from its picture (OCR) while the pages are picked
+  await page.waitForFunction(() => !/Looking for the tempo/.test(document.querySelector('[data-testid="import-tempo-note"]')?.textContent ?? ''), null, { timeout: 90000 });
   const prefilled = await page.getByTestId('import-tempo-input').inputValue();
   const unit = await page.getByTestId('import-tempo-unit').inputValue();
   const note = await page.getByTestId('import-tempo-note').innerText();
-  if (typed) await page.getByTestId('import-tempo-input').fill(String(typed));
+  if (typed !== undefined) await page.getByTestId('import-tempo-input').fill(String(typed));
   const t0 = Date.now();
   await page.getByRole('button', { name: /^Read 1 page/ }).click();
   while (!/\/studio\//.test(page.url())) {
@@ -485,19 +488,20 @@ try {
       if (!phone && pdfs.scan) {
         const r = await readPdf(page, pdfs.scan, { typed: 60 });
         const s = await idbSong(page, r.id);
-        check(`${dev} scanned PDF: nothing found, the import screen asks for it`, r.prefilled === '' && /reads the notes, not the tempo/.test(r.note), r);
+        check(`${dev} scanned PDF: 72 read from the picture of the page`, r.prefilled === '72' && /Found on the page: “= 72”/.test(r.note), r);
         check(`${dev} scanned PDF with ♩ = 60 typed at import: plays at 60`, rhPerMinute(s.arrangements.hard.notes) === 60 && s.tempo.from === 'set' && s.tempo.qpm === 60, { qpm: rhPerMinute(s.arrangements.hard.notes), from: s.tempo.from });
       }
       if (phone && pdfs.scan) {
-        const r = await readPdf(page, pdfs.scan);
+        const r = await readPdf(page, pdfs.scan, { typed: '' });
+        check(`${dev} scanned PDF: 72 read from the picture of the page`, r.prefilled === '72' && /Found on the page: “= 72”/.test(r.note), r);
         let s = await idbSong(page, r.id);
-        check(`${dev} scanned PDF, nothing typed: plays at the default 120`, rhPerMinute(s.arrangements.hard.notes) === 120 && s.tempo.from === 'default', { qpm: rhPerMinute(s.arrangements.hard.notes), seconds: r.seconds });
+        check(`${dev} scanned PDF, tempo box emptied: plays at the default 120`, rhPerMinute(s.arrangements.hard.notes) === 120 && s.tempo.from === 'default', { qpm: rhPerMinute(s.arrangements.hard.notes), seconds: r.seconds });
         const strip = await page.getByTestId('sheet-reader-notice').innerText().catch(() => '');
         check(`${dev} reader song: the strip under the header says the tempo is a guess`, /♩ = 120 is a guess/.test(strip) && (await page.getByTestId('notice-set-tempo').count()) > 0, strip);
         await openNotes(page);
         await page.getByTestId('reader-tempo-note').scrollIntoViewIfNeeded();
         const note = await page.getByTestId('reader-tempo-note').innerText();
-        check(`${dev} reader song: the notice says the reader doesn't read tempo marks`, /doesn’t read tempo marks, so this plays at ♩ = 120/.test(note), note);
+        check(`${dev} reader song: the notice says no tempo mark was found`, /No tempo mark was found on the page, so this plays at ♩ = 120/.test(note), note);
         await shot(page, `${dev}-pdf-reader-note`);
         await page.getByRole('button', { name: 'Set the tempo printed on your page' }).click();
         await page.waitForTimeout(700);

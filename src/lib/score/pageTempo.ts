@@ -3,7 +3,7 @@
  * notation programs keep their words as text ("Andante", "♩ = 72", "q = 72"; the note itself is often
  * a music-font glyph that can't be read, then the beat is the meter's). Only the top of the page is
  * looked at (the title, the tempo, the composer): text further down is lyrics, fingering, footers.
- * Scanned pages and photos have no text layer: nothing is found and the tempo is set by hand.
+ * Scanned pages and photos have no text layer: their top is read as a picture instead (omr/tempoOcr.ts).
  */
 import { tempoFromWords, tempoNumberInText, type WrittenTempoUnit } from './ir';
 
@@ -52,7 +52,12 @@ export function topLines(items: PageTextItem[], pageHeight: number): string[] {
 
 /** The tempo printed at the top of the page: a metronome mark first, else tempo words (a guess). */
 export function tempoFromPageText(items: PageTextItem[], pageHeight: number): PageTempo | null {
-  const lines = topLines(items, pageHeight).slice(0, 40);
+  return tempoFromLines(topLines(items, pageHeight));
+}
+
+/** The tempo in the top lines of a page, top to bottom (from its text layer, or read from the picture). */
+export function tempoFromLines(all: string[]): PageTempo | null {
+  const lines = all.slice(0, 40);
   for (const line of lines) {
     const num = tempoNumberInText(line);
     if (num) return { ...num, text: line.slice(0, 60), guess: false };

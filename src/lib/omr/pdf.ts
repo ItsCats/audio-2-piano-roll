@@ -10,9 +10,14 @@
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { grayFromRGBA, type Gray } from './image';
 import { tempoFromPageText, type PageTempo, type PageTextItem } from '../score/pageTempo';
+import { tempoFromImage } from './tempoOcr';
 
 /** Width a page is rendered at (the reader straightens pages to 1654 px; a little more keeps lines crisp). */
 export const PDF_RENDER_WIDTH = 2000;
+/** a page with fewer text runs than this is a scan: its tempo is read from the picture */
+const OCR_MIN_TEXT_RUNS = 3;
+/** width a scanned page is drawn at for reading its tempo (its top is scaled again for OCR) */
+const OCR_RENDER_WIDTH = 1400;
 
 type PdfJs = typeof import('pdfjs-dist');
 let lib: Promise<PdfJs> | null = null;
@@ -62,7 +67,10 @@ export interface PdfDocument {
   numPages: number;
   /** page (1-based) as a gray image `width` pixels wide on white */
   render(page: number, width?: number): Promise<Gray>;
-  /** the tempo printed at the top of a page (1-based), from its text layer (lib/score/pageTempo.ts); null: none found */
+  /**
+   * the tempo printed at the top of a page (1-based), from its text layer (lib/score/pageTempo.ts), or
+   * for a scanned page without text from its picture (tempoOcr.ts); null: none found
+   */
   tempo(page: number): Promise<PageTempo | null>;
   close(): Promise<void>;
 }
@@ -71,31 +79,32 @@ export interface PdfDocument {
 export async function openPdf(bytes: Uint8Array): Promise<PdfDocument> {
   const { doc, task } = await open(bytes);
   let closed = false;
+  const render = async (n: number, width = PDF_RENDER_WIDTH): Promise<Gray> => {
+    if (closed) throw new DOMException('Closed', 'AbortError');
+    const page = await doc.getPage(n);
+    const v1 = page.getViewport({ scale: 1 });
+    const vp = page.getViewport({ scale: width / v1.width });
+    const w = Math.round(vp.width);
+    const h = Math.round(vp.height);
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    try {
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) throw new Error('This browser cannot draw PDF pages.');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, w, h);
+      await page.render({ canvas, canvasContext: ctx, viewport: vp, background: '#ffffff' }).promise;
+      const data = ctx.getImageData(0, 0, w, h);
+      return grayFromRGBA(data.data, w, h);
+    } finally {
+      page.cleanup();
+      canvas.width = canvas.height = 0;
+    }
+  };
   return {
     numPages: doc.numPages,
-    render: async (n, width = PDF_RENDER_WIDTH) => {
-      if (closed) throw new DOMException('Closed', 'AbortError');
-      const page = await doc.getPage(n);
-      const v1 = page.getViewport({ scale: 1 });
-      const vp = page.getViewport({ scale: width / v1.width });
-      const w = Math.round(vp.width);
-      const h = Math.round(vp.height);
-      const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
-      try {
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (!ctx) throw new Error('This browser cannot draw PDF pages.');
-        ctx.fillStyle = '#fff';
-        ctx.fillRect(0, 0, w, h);
-        await page.render({ canvas, canvasContext: ctx, viewport: vp, background: '#ffffff' }).promise;
-        const data = ctx.getImageData(0, 0, w, h);
-        return grayFromRGBA(data.data, w, h);
-      } finally {
-        page.cleanup();
-        canvas.width = canvas.height = 0;
-      }
-    },
+    render,
     tempo: async (n) => {
       if (closed) throw new DOMException('Closed', 'AbortError');
       const page = await doc.getPage(n);
@@ -107,6 +116,11 @@ export async function openPdf(bytes: Uint8Array): Promise<PdfDocument> {
           if (!('str' in it) || !it.str) continue;
           const tr = it.transform as number[];
           items.push({ str: it.str, x: tr[4], y: tr[5] - (vp.viewBox?.[1] ?? 0), h: Math.abs(it.height || tr[3] || 0) });
+        }
+        // a scanned page (no text, or only a few stray marks): read the top of its picture instead
+        if (items.filter((it) => /[a-z0-9]/i.test(it.str)).length < OCR_MIN_TEXT_RUNS) {
+          page.cleanup();
+          return await tempoFromImage(await render(n, OCR_RENDER_WIDTH));
         }
         return tempoFromPageText(items, vp.height);
       } finally {
