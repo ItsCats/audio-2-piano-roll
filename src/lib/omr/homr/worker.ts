@@ -6,13 +6,17 @@
  * AGPL-3.0, https://github.com/liebharc/homr). Loads homr's three networks (segmentation, transformer
  * encoder and decoder; public/models/homr/) on onnxruntime-web's WASM backend, multi-threaded on
  * cross-origin-isolated pages, then reads the pages one at a time and returns their MusicXML.
+ * Where the browser has WebGPU and the job asks for it, the worker loads onnxruntime-web's WebGPU build
+ * instead and runs the segmentation network on the graphics chip (the encoder and decoder stay on the
+ * CPU: their 8-bit matrix products have no WebGPU kernels); any WebGPU failure falls back to the CPU.
  *
  * The sessions are kept between jobs unless the request says `release`; in low-memory mode (phones)
  * only the networks of the current step exist (ort.ts stagedInfer). The page terminates an idle worker
  * (a WASM memory never shrinks while its worker lives).
  */
-import * as ort from 'onnxruntime-web/wasm';
+import * as ortWasm from 'onnxruntime-web/wasm';
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
+import ortGpuWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 import { expandFp16Weights } from './fp16w';
 import { ortInfer, stagedInfer, type HomrSessions, type InferStats, type SessionName } from './ort';
 import { pageImage, shrinkPixels, straighten } from './page';
@@ -24,6 +28,31 @@ import type { El } from './xml';
 declare const self: DedicatedWorkerGlobalScope;
 
 const post = (msg: WorkerResponse) => self.postMessage(msg);
+
+type Ort = typeof ortWasm;
+/** the onnxruntime-web build of this worker: the WASM one, or the WebGPU one (chosen on the first job) */
+let ort: Ort = ortWasm;
+/** the segmentation network runs on the graphics chip (until a WebGPU error turns it off) */
+let segOnGpu = false;
+let gpuError = '';
+
+/** Loads onnxruntime-web's WebGPU build if the browser offers a WebGPU adapter. */
+async function loadGpuBuild(): Promise<boolean> {
+  try {
+    const adapter = await navigator.gpu?.requestAdapter();
+    if (!adapter) {
+      gpuError = 'no WebGPU adapter';
+      return false;
+    }
+    ort = (await import('onnxruntime-web/webgpu')) as unknown as Ort;
+    ort.env.wasm.wasmPaths = { wasm: new URL(ortGpuWasmUrl, self.location.href).href };
+    return true;
+  } catch (err) {
+    gpuError = err instanceof Error ? err.message : String(err);
+    ort = ortWasm;
+    return false;
+  }
+}
 const CACHE_NAME = 'piano2vision-homr';
 
 async function sha256Hex(buf: Uint8Array): Promise<string> {
@@ -101,7 +130,7 @@ async function loadFile(file: ModelFile, cache: Cache | null, onBytes: (n: numbe
 }
 
 const NAMES = ['segnet', 'encoder', 'decoder'] as const;
-const BASE_OPTIONS: ort.InferenceSession.SessionOptions = {
+const BASE_OPTIONS: ortWasm.InferenceSession.SessionOptions = {
   executionProviders: ['wasm'],
   graphOptimizationLevel: 'all',
   // the arena and memory patterns only raise the peak WASM heap
@@ -110,11 +139,43 @@ const BASE_OPTIONS: ort.InferenceSession.SessionOptions = {
 };
 
 /** A session from the model bytes (float16-stored weights expanded first, see fp16w.ts). */
-function createSession(name: SessionName, bytes: Uint8Array): Promise<ort.InferenceSession> {
-  // the decoder steps one token at a time (tiny matrix products): extra threads only cost
-  // synchronisation there (measured: 33 s with one thread vs 41 s with three on a 5-system page)
-  const o = name === 'decoder' ? { ...BASE_OPTIONS, intraOpNumThreads: 1 } : BASE_OPTIONS;
-  return ort.InferenceSession.create(expandFp16Weights(bytes), o);
+async function createSession(name: SessionName, bytes: Uint8Array): Promise<ortWasm.InferenceSession> {
+  // the decoder steps one token at a time (small matrix products): more than two threads only cost
+  // synchronisation there (rewritten decoder, Node, 150 steps: 25 ms per step with one thread, 17 with
+  // two, 16–50 with four)
+  const o = name === 'decoder' ? { ...BASE_OPTIONS, intraOpNumThreads: Math.min(2, ort.env.wasm.numThreads ?? 1) } : BASE_OPTIONS;
+  const weights = expandFp16Weights(bytes);
+  if (name === 'segnet' && segOnGpu) {
+    try {
+      return await ort.InferenceSession.create(weights, { ...o, executionProviders: ['webgpu', 'wasm'] });
+    } catch (err) {
+      segOnGpu = false;
+      gpuError = err instanceof Error ? err.message : String(err);
+    }
+  }
+  return ort.InferenceSession.create(weights, o);
+}
+
+/**
+ * A WebGPU failure while segmenting (device lost, out of memory): the CPU takes over for the rest of
+ * the worker's life; `reset` drops the GPU session so the next segmentation creates a CPU one.
+ */
+function gpuFallback(infer: HomrInfer, reset: () => Promise<void>): HomrInfer {
+  return {
+    ...infer,
+    async segment(windows, n) {
+      const onGpu = segOnGpu;
+      try {
+        return await infer.segment(windows, n);
+      } catch (err) {
+        if (!onGpu) throw err;
+        segOnGpu = false;
+        gpuError = err instanceof Error ? err.message : String(err);
+        await reset();
+        return infer.segment(windows, n);
+      }
+    },
+  };
 }
 
 /** The networks of a job: all three kept (desktops), or created step by step (low-memory mode). */
@@ -150,7 +211,8 @@ async function getEngine(req: RunRequest, progress: (m: Omit<ProgressMessage, 't
   if (loaded && loaded.key === key) return { l: loaded, fromCache: true, reused: true, loadMs: 0, createMs: 0, notStored: false };
   await releaseSessions();
   if (ortReady === null) {
-    ort.env.wasm.wasmPaths = { wasm: new URL(ortWasmUrl, self.location.href).href };
+    segOnGpu = !!req.gpu && (await loadGpuBuild());
+    if (!segOnGpu) ort.env.wasm.wasmPaths = { wasm: new URL(ortWasmUrl, self.location.href).href };
     // onnxruntime-web reads numThreads when its WASM module first loads, so a worker keeps its first count
     ort.env.wasm.numThreads = wanted;
     ort.env.wasm.proxy = false;
@@ -207,7 +269,11 @@ async function getEngine(req: RunRequest, progress: (m: Omit<ProgressMessage, 't
     l = {
       key,
       threads: Math.max(1, ort.env.wasm.numThreads ?? wanted),
-      infer: (stats) => ortInfer(ort, all, stats),
+      infer: (stats) =>
+        gpuFallback(ortInfer(ort, all, stats), async () => {
+          await all.segnet.release().catch(() => undefined);
+          all.segnet = await createSession('segnet', (await loadFile(spec.segnet, cache, () => undefined)).bytes);
+        }),
       release: async () => {
         for (const s of Object.values(all)) await s.release().catch(() => undefined);
       },
@@ -236,8 +302,9 @@ async function getEngine(req: RunRequest, progress: (m: Omit<ProgressMessage, 't
       key,
       threads: Math.max(1, ort.env.wasm.numThreads ?? wanted),
       infer: (stats) => {
-        staged = stagedInfer(ort, async (name) => createSession(name, await bytesOf(name)), stats);
-        return staged;
+        const s = stagedInfer(ort, async (name) => createSession(name, await bytesOf(name)), stats);
+        staged = s;
+        return gpuFallback(s, () => s.release());
       },
       release: async () => {
         await staged?.release();
@@ -321,6 +388,8 @@ async function run(req: RunRequest): Promise<void> {
       threads,
       ...(notStored ? { notStored } : {}),
       ...(req.lowMemory ? { lowMemory: true } : {}),
+      ...(segOnGpu ? { gpu: true } : {}),
+      ...(req.gpu && gpuError ? { gpuError } : {}),
     },
   });
 }

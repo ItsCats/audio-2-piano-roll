@@ -83,6 +83,8 @@ export interface ReadOptions {
   lowMemory?: boolean;
   /** model files to use instead of the shipped ones (test harnesses) */
   model?: HomrModelSpec;
+  /** segmentation on the graphics chip where the browser has WebGPU (default: homrGpuDefault()) */
+  gpu?: boolean;
 }
 
 export interface ReadResult {
@@ -116,28 +118,48 @@ export function homrModelSpec(base: string): HomrModelSpec {
 
 // ------------------------------------------------------------------ worker
 
+/** Where the reader's WebGPU choice can be turned off for a comparison: ?gpu=off in the address, or this localStorage key set to 'off'. */
+export const HOMR_GPU_KEY = 'piano2vision-homr-gpu';
+
+/**
+ * Segmentation on the graphics chip by default wherever the browser offers WebGPU (the worker still
+ * checks for an adapter and falls back to the CPU if anything fails).
+ */
+export function homrGpuDefault(): boolean {
+  if (typeof navigator === 'undefined' || !('gpu' in navigator) || !navigator.gpu) return false;
+  try {
+    if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('gpu') === 'off') return false;
+    if (typeof localStorage !== 'undefined' && localStorage.getItem(HOMR_GPU_KEY) === 'off') return false;
+  } catch {
+    // storage blocked: keep the default
+  }
+  return true;
+}
+
 interface Warm {
   worker: Worker;
   threads: number;
+  gpu: boolean;
   timer: ReturnType<typeof setTimeout>;
 }
 let warm: Warm | null = null;
 let nextJob = 1;
 
-function takeWorker(threads: number): Worker {
-  if (warm && warm.threads === threads) {
+function takeWorker(threads: number, gpu: boolean): Worker {
+  if (warm && warm.threads === threads && warm.gpu === gpu) {
     clearTimeout(warm.timer);
     const w = warm.worker;
     warm = null;
     return w;
   }
-  // a warm worker with another thread count (e.g. the one-thread retry after a crash) is ended: two
+  // a warm worker with another thread count (e.g. the one-thread retry after a crash) or another
+  // WebGPU choice is ended: two
   // workers would hold the models twice
   releaseHomrReader();
   return new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'homr-reader' });
 }
 
-function parkWorker(worker: Worker, threads: number): void {
+function parkWorker(worker: Worker, threads: number, gpu: boolean): void {
   if (warm) {
     worker.terminate();
     return;
@@ -146,7 +168,7 @@ function parkWorker(worker: Worker, threads: number): void {
     if (warm?.worker === worker) warm = null;
     worker.terminate();
   }, IDLE_WORKER_MS);
-  warm = { worker, threads, timer };
+  warm = { worker, threads, gpu, timer };
 }
 
 /** End the idle worker now (frees its memory). */
@@ -246,11 +268,12 @@ async function readNow(pages: HomrPage[], opts: ReadOptions, constrained: boolea
   const threads = Math.max(1, opts.threads ?? (constrained ? 1 : wasmThreads(4)));
   const release = opts.release ?? constrained;
   const lowMemory = opts.lowMemory ?? (constrained || release);
+  const gpu = opts.gpu ?? homrGpuDefault();
   const model = opts.model ?? homrModelSpec(baseUrl());
   const jobId = nextJob++;
   const n = pages.length;
   const r = await new Promise<{ musicXml: string; pages: HomrPageResult[]; stats: RunStats }>((resolve, reject) => {
-    const worker = takeWorker(threads);
+    const worker = takeWorker(threads, gpu);
     let settled = false;
     let shown = 0;
     const show = (p: ReadProgress) => {
@@ -262,7 +285,7 @@ async function readNow(pages: HomrPage[], opts: ReadOptions, constrained: boolea
       worker.onmessage = null;
       worker.onerror = null;
       opts.signal?.removeEventListener('abort', onAbort);
-      if (keep && !release) parkWorker(worker, threads);
+      if (keep && !release) parkWorker(worker, threads, gpu);
       else worker.terminate();
     };
     const onAbort = () => {
@@ -309,7 +332,7 @@ async function readNow(pages: HomrPage[], opts: ReadOptions, constrained: boolea
       finish(false);
       reject(workerError(e.message || 'worker error', false));
     };
-    const req: WorkerRequest = { type: 'run', jobId, pageCount: n, model, threads, release, lowMemory, title: opts.title };
+    const req: WorkerRequest = { type: 'run', jobId, pageCount: n, model, threads, release, lowMemory, gpu, title: opts.title };
     worker.postMessage(req);
   });
   return assemble(r, n, performance.now() - t0);

@@ -54,6 +54,11 @@ export interface RunRequest {
    * current step in memory (segmentation, then encoder + decoder; see ort.ts stagedInfer)
    */
   lowMemory?: boolean;
+  /**
+   * try the segmentation network on the graphics chip (WebGPU; onnxruntime-web's WebGPU build, which
+   * runs the other two networks on the CPU as before). A worker keeps the choice of its first job.
+   */
+  gpu?: boolean;
   title?: string;
 }
 
@@ -115,6 +120,10 @@ export interface RunStats {
   /** the models could not be stored in the browser's Cache Storage (private mode, no space): downloaded again next time */
   notStored?: boolean;
   lowMemory?: boolean;
+  /** the segmentation ran on the graphics chip (WebGPU) */
+  gpu?: boolean;
+  /** WebGPU was tried and failed (then the CPU took over): the error */
+  gpuError?: string;
 }
 
 export interface ResultMessage {
