@@ -19,12 +19,13 @@ export interface AudioSettings {
   mechanicalNoise: boolean;
 }
 
+/** Soft Piano (felted, gentle) by default: it suits every kind of song, and is quieter than the grand. */
 export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
-  presetId: 'concert-grand',
+  presetId: 'soft',
   volume: 0.85,
   originalVolume: 0,
   reverbType: 'hall',
-  reverbMix: 0.22,
+  reverbMix: 0.3,
   chorus: 0,
   brightness: 0,
   velocitySensitivity: 0.9,
