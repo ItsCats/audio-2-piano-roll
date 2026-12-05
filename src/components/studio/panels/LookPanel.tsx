@@ -8,6 +8,7 @@ import { Button, ColorInput, Section, Segmented, Select, Slider, Toggle, cn } fr
 import { deleteMedia, listMedia, newId, saveMedia, type MediaItem } from '../../../lib/storage/db';
 import { toast } from '../../../state/toastStore';
 import { useTitleCard } from '../../../state/titleCardStore';
+import { useThumbnail } from '../../../state/thumbnailStore';
 import { useCanvasRestored } from '../useCanvasRestored';
 
 const MAX_MEDIA = 200 * 1024 * 1024;
@@ -101,7 +102,7 @@ function PatternSwatch({ id }: { id: string }) {
  * What an upload was added for. Stored as an extra field on the IndexedDB record (structured clone keeps it);
  * records without one predate decals and count as backgrounds.
  */
-export type MediaPurpose = 'background' | 'decal' | 'title';
+export type MediaPurpose = 'background' | 'decal' | 'title' | 'thumbnail';
 type PickerMedia = MediaItem & { purpose?: MediaPurpose };
 
 // Background and decal pickers share the media store; this lets each list refresh when the other changes it.
@@ -169,6 +170,7 @@ export function MediaPicker({
     if (st.visual.background.mediaId === m.id) st.setBackground({ mediaId: null });
     if (st.visual.decal.mediaId === m.id) st.setDecal({ mediaId: null });
     useTitleCard.getState().forgetMedia(m.id);
+    useThumbnail.getState().forgetMedia(m.id);
     notifyMedia();
   };
   const list = items.filter((i) => i.kind === kind && ((i.purpose ?? 'background') === purpose || i.id === selectedId));
