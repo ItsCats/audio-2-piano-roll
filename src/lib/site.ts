@@ -50,3 +50,10 @@ export const SITE_PROCESSING_HOST: string = processingHost(import.meta.env.VITE_
 
 /** Date shown as "Last updated" on the Privacy, Terms and Copyright pages. Change it whenever their text changes. */
 export const LEGAL_LAST_UPDATED = '2026-11-25';
+
+/** The site's old address, and where it moved. The old address shows a "we moved" banner on Home. */
+export const OLD_HOST = 'piano2vision.netlify.app';
+export const NEW_SITE_URL = 'https://piano2vision.com';
+
+/** True on the old address only (not on the new one, deploy previews or localhost). */
+export const isOldAddress = (host: string): boolean => host.toLowerCase() === OLD_HOST;

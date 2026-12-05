@@ -6,6 +6,7 @@ import { useLibrary } from '../state/libraryStore';
 import { useImport } from '../state/importStore';
 import { Button } from '../components/ui';
 import { toast } from '../state/toastStore';
+import { MovedBanner } from '../components/MovedBanner';
 
 export function HomePage() {
   const songs = useLibrary((s) => s.songs);
@@ -41,6 +42,7 @@ export function HomePage() {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-6xl flex-col gap-10 px-5 py-8 md:px-10 md:py-12">
+        <MovedBanner />
         <section className="grid items-center gap-8 lg:grid-cols-[1.1fr_1fr]">
           <div className="animate-fade-in">
             <p className="text-[12px] font-semibold tracking-[0.14em] text-accent-400 uppercase">Free · No sign-up</p>
