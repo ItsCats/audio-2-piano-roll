@@ -6,13 +6,16 @@
  * For a synthetic two-hand MIDI song: opens the dialog, checks the preview shows notes and the
  * title, tries every style, the "Top" position, a picture on the left and the name line, saves the
  * JPEG and checks it is 1280×720 and under 2 MB. With --out, screenshots of the dialog (desktop and
- * phone) and of each style's preview are saved there. Exits 1 on a failure.
+ * phone) and of each style's preview are saved there. Also: the Bold style (Oswald), the glow in the
+ * note color, and a hands video (tests/e2e/handcam-video.mjs, needs ffmpeg) under the notes.
+ * Exits 1 on a failure.
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createServer } from 'vite';
 import { chromium, devices } from 'playwright';
+import { makeHandsVideo, makeNotes, QUAD } from './handcam-video.mjs';
 
 const args = process.argv.slice(2);
 const opt = (n, d) => (args.includes(`--${n}`) ? args[args.indexOf(`--${n}`) + 1] : d);
@@ -151,7 +154,7 @@ try {
   // every style
   const chips = dlg.getByRole('group', { name: 'Style' }).getByRole('button');
   const n = await chips.count();
-  check('six styles to pick from', n === 6, String(n));
+  check('seven styles to pick from', n === 7, String(n));
   for (let i = 0; i < n; i++) {
     const name = (await chips.nth(i).getAttribute('aria-label')).replace(' style', '');
     await chips.nth(i).click();
@@ -212,6 +215,69 @@ try {
   await page.locator('[data-testid=thumbnail-preview]').waitFor();
   check('remembers the name', (await dlg.getByLabel('Name at the bottom').inputValue()) === 'My Channel');
   check('remembers the second line for this song', (await dlg.getByLabel('Second line').inputValue()) === 'Piano Cover');
+
+  // Bold style + glow in the note color
+  await page.getByRole('button', { name: 'Export', exact: true }).click().catch(() => {});
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await page.getByRole('menuitem', { name: /Thumbnail/ }).click();
+  await page.locator('[data-testid=thumbnail-preview]').waitFor();
+  await dlg.getByRole('radio', { name: 'None' }).or(dlg.getByRole('button', { name: 'None', exact: true })).first().click();
+  await dlg.getByRole('radio', { name: 'Middle' }).or(dlg.getByRole('button', { name: 'Middle', exact: true })).first().click();
+  await dlg.getByRole('button', { name: 'Bold style' }).click();
+  await page.waitForTimeout(1500);
+  const oswald = await page.evaluate(() => document.fonts.check('700 40px "P2V Oswald"'));
+  check('Bold: the Oswald font is loaded', oswald);
+  const satAround = () =>
+    page.evaluate(() => {
+      const c = document.querySelector('[data-testid=thumbnail-preview]');
+      const d = c.getContext('2d').getImageData(140, 150, 1000, 300).data;
+      let s = 0;
+      for (let i = 0; i < d.length; i += 4) s += Math.max(d[i], d[i + 1], d[i + 2]) - Math.min(d[i], d[i + 1], d[i + 2]);
+      return s / (d.length / 4);
+    });
+  const sat0 = await satAround();
+  if (out) await page.locator('[data-testid=thumbnail-preview]').screenshot({ path: path.join(out, 'bold.png') });
+  await dlg.getByRole('radio', { name: 'Note color' }).or(dlg.getByRole('button', { name: 'Note color', exact: true })).first().click();
+  await page.waitForTimeout(700);
+  const sat1 = await satAround();
+  check('glow: the note color shows around the title', sat1 > sat0 + 3, `color ${sat0.toFixed(1)} → ${sat1.toFixed(1)}`);
+  if (out) await page.locator('[data-testid=thumbnail-preview]').screenshot({ path: path.join(out, 'bold-glow.png') });
+  await page.keyboard.press('Escape');
+
+  // a hands video, lined up with the keys, under the notes
+  const SECONDS = 20;
+  const video = path.join(tmp, 'hands.mp4');
+  await makeHandsVideo({ out: video, notes: makeNotes(SECONDS), seconds: SECONDS });
+  const b64 = fs.readFileSync(video).toString('base64');
+  await page.evaluate(
+    async ({ b64, quad }) => {
+      const bin = atob(b64);
+      const u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      const file = new File([u], 'hands.mp4', { type: 'video/mp4' });
+      const { saveHandVideoBlob } = await import('/src/lib/storage/db.ts');
+      const { probeVideo, handVideoFrom } = await import('/src/lib/handcam/media.ts');
+      const { defaultCalibration } = await import('/src/lib/handcam/calibration.ts');
+      const { useStudio } = await import('/src/state/studioStore.ts');
+      const song = useStudio.getState().song;
+      await saveHandVideoBlob(song.id, file, file.name);
+      const probe = await probeVideo(file);
+      useStudio.getState().updateSong({ handVideo: handVideoFrom(file, probe, { store: 'handcam', offset: 0, calibration: defaultCalibration({ corners: quad }) }) });
+    },
+    { b64, quad: QUAD },
+  );
+  const keysBand = await stats(page, { x: 0, y: 600, w: 1280, h: 120 }).catch(() => null);
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await page.getByRole('menuitem', { name: /Thumbnail/ }).click();
+  await page.locator('[data-testid=thumbnail-preview]').waitFor();
+  const handsToggle = dlg.getByRole('switch', { name: /Show my hands video/ }).or(dlg.getByLabel(/Show my hands video/));
+  check('hands: the option is there', (await handsToggle.count()) > 0);
+  await page.waitForTimeout(4000); // the video's frame is decoded
+  const band = await stats(page, { x: 0, y: 560, w: 1280, h: 160 });
+  if (out) await page.locator('[data-testid=thumbnail-preview]').screenshot({ path: path.join(out, 'hands.png') });
+  // the drawn keyboard is mostly white keys; the synthetic video's band is darker
+  check('hands: the video replaces the drawn keyboard', band.mean < 150, `band mean ${band.mean.toFixed(1)}${keysBand ? '' : ''}`);
   await context.close();
 
   // phone layout

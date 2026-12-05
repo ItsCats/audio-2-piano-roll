@@ -20,7 +20,17 @@ export interface ThumbSongText {
   at: number;
 }
 
-export interface ThumbnailSettings extends ThumbOptions {
+/** Glow around the title: none, the right-hand note color, or a color picked by the user. */
+export type ThumbGlow = 'off' | 'notes' | 'custom';
+
+export interface ThumbnailSettings extends Omit<ThumbOptions, 'glow'> {
+  glow: ThumbGlow;
+  /** for glow 'custom' */
+  glowColor: string;
+  /** 0..1 */
+  glowStrength: number;
+  /** the song's hands video under the notes, when it has one set up for the video export */
+  hands: boolean;
   look: TitleLook;
   /** media id of the side picture (local only) */
   pictureId: string | null;
@@ -37,6 +47,10 @@ export const DEFAULT_THUMBNAIL: ThumbnailSettings = {
   size: 1,
   dim: 0.4,
   sparkles: false,
+  glow: 'off',
+  glowColor: '#ff3b3b',
+  glowStrength: 0.7,
+  hands: true,
   name: '',
   songs: {},
 };
@@ -71,6 +85,7 @@ export function sanitizeThumbnail(raw: unknown): ThumbnailSettings {
   }
   const size = num(r.size);
   const dim = num(r.dim);
+  const glowStrength = num(r.glowStrength);
   return {
     look: r.look === undefined ? DEFAULT_THUMBNAIL.look : sanitizeLook(r.look),
     place: (['center', 'top'] as ThumbPlace[]).includes(r.place as ThumbPlace) ? (r.place as ThumbPlace) : DEFAULT_THUMBNAIL.place,
@@ -79,6 +94,10 @@ export function sanitizeThumbnail(raw: unknown): ThumbnailSettings {
     size: size === null ? DEFAULT_THUMBNAIL.size : Math.min(MAX_SIZE, Math.max(MIN_SIZE, size)),
     dim: dim === null ? DEFAULT_THUMBNAIL.dim : Math.min(0.8, Math.max(0, dim)),
     sparkles: r.sparkles === true,
+    glow: (['off', 'notes', 'custom'] as ThumbGlow[]).includes(r.glow as ThumbGlow) ? (r.glow as ThumbGlow) : DEFAULT_THUMBNAIL.glow,
+    glowColor: typeof r.glowColor === 'string' && /^#[0-9a-f]{6}$/i.test(r.glowColor) ? r.glowColor : DEFAULT_THUMBNAIL.glowColor,
+    glowStrength: glowStrength === null ? DEFAULT_THUMBNAIL.glowStrength : Math.min(1, Math.max(0, glowStrength)),
+    hands: r.hands === undefined ? DEFAULT_THUMBNAIL.hands : r.hands === true,
     name: str(r.name) ?? '',
     songs: trim(songs),
   };
@@ -125,7 +144,7 @@ export const useThumbnail = create<ThumbnailState>()(
       name: THUMBNAIL_STORAGE_KEY,
       version: 1,
       storage: createJSONStorage(() => debouncedStorage),
-      partialize: (s) => ({ look: s.look, place: s.place, picture: s.picture, pictureId: s.pictureId, size: s.size, dim: s.dim, sparkles: s.sparkles, name: s.name, songs: s.songs }),
+      partialize: (s) => ({ look: s.look, place: s.place, picture: s.picture, pictureId: s.pictureId, size: s.size, dim: s.dim, sparkles: s.sparkles, glow: s.glow, glowColor: s.glowColor, glowStrength: s.glowStrength, hands: s.hands, name: s.name, songs: s.songs }),
       merge: (persisted, current) => ({ ...current, ...sanitizeThumbnail(persisted) }),
     },
   ),

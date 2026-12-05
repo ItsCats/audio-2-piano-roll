@@ -82,6 +82,7 @@ Google LLC) with long (Apache-2.0) and seedrandom (MIT); array-flatten (MIT).
 | Cormorant Garamond | Copyright 2015 The Cormorant Project Authors (github.com/CatharsisFonts/Cormorant) |
 | EB Garamond | Copyright 2017 The EB Garamond Project Authors (https://github.com/octaviopardo/EBGaramond12) |
 | Great Vibes | Copyright 2010 The Great Vibes Pro Project Authors (https://github.com/googlefonts/great-vibes) |
+| Oswald | Copyright 2016 The Oswald Project Authors (https://github.com/googlefonts/OswaldFont) |
 
 The site's look outside the Piano Studio (`src/styles/site.css`; Latin subsets from Fontsource 5.3.0 in
 `src/assets/fonts/`, each with its OFL text next to it as `<name>.OFL.txt`):

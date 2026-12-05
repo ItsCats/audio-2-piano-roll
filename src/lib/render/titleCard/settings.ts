@@ -19,7 +19,7 @@ import {
   type TitleText,
 } from './types';
 
-const FONTS = ['playfair', 'cinzel', 'cormorant', 'garamond', 'script', 'modern'] as const;
+const FONTS = ['playfair', 'cinzel', 'cormorant', 'garamond', 'script', 'modern', 'bold'] as const;
 const FILLS = ['solid', 'gradient', 'pattern', 'image'] as const;
 const SCOPES = ['title', 'main', 'all'] as const;
 const DIVIDERS = ['none', 'rules', 'diamond', 'vine', 'scroll'] as const;

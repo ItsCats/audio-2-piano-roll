@@ -79,3 +79,32 @@ describe('thumbnail: bold titles', () => {
     }
   });
 });
+
+describe('thumbnail settings: glow and hands', () => {
+  it('keeps good glow and hands settings', () => {
+    const s = sanitizeThumbnail({ glow: 'custom', glowColor: '#12ABef', glowStrength: 0.3, hands: false });
+    expect(s.glow).toBe('custom');
+    expect(s.glowColor).toBe('#12ABef');
+    expect(s.glowStrength).toBe(0.3);
+    expect(s.hands).toBe(false);
+    expect(sanitizeThumbnail({ glow: 'notes' }).glow).toBe('notes');
+  });
+  it('falls back for broken glow and hands settings', () => {
+    const s = sanitizeThumbnail({ glow: 'rainbow', glowColor: 'red', glowStrength: 4, hands: 'yes' });
+    expect(s.glow).toBe('off');
+    expect(s.glowColor).toBe(DEFAULT_THUMBNAIL.glowColor);
+    expect(s.glowStrength).toBe(1);
+    expect(s.hands).toBe(false);
+    expect(sanitizeThumbnail({}).hands).toBe(true);
+    expect(sanitizeThumbnail({ glowStrength: -1 }).glowStrength).toBe(0);
+  });
+});
+
+describe('thumbnail: Bold style', () => {
+  it('uses the bold condensed font for a huge title', () => {
+    const r = thumbnailLook({ ...DEFAULT_LOOK, preset: 'bold' }, false);
+    expect(r.lines.title.font).toBe('oswald');
+    expect(r.lines.title.weight).toBe(700);
+    expect(r.bg.kind).toBe('video');
+  });
+});

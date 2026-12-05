@@ -34,6 +34,8 @@ export interface ThumbOptions {
   dim: number;
   /** stars over the notes (the style's sparkle field) */
   sparkles: boolean;
+  /** a colored glow around the title (e.g. the note color), strength 0..1; null = none */
+  glow?: { color: string; strength: number } | null;
 }
 
 export const MIN_SIZE = 0.6;
@@ -106,8 +108,9 @@ export class ThumbnailCache {
   private region: { c: AnyCanvas; ctx: Ctx2D } | null = null;
   private crop: { c: AnyCanvas; ctx: Ctx2D } | null = null;
   private pic: { c: AnyCanvas; ctx: Ctx2D } | null = null;
+  private text: { c: AnyCanvas; ctx: Ctx2D } | null = null;
 
-  private get(slot: 'region' | 'crop' | 'pic', w: number, h: number): { c: AnyCanvas; ctx: Ctx2D } {
+  private get(slot: 'region' | 'crop' | 'pic' | 'text', w: number, h: number): { c: AnyCanvas; ctx: Ctx2D } {
     let s = this[slot];
     if (!s) {
       const c = makeCanvas(w, h);
@@ -131,15 +134,18 @@ export class ThumbnailCache {
   pictureCanvas(w: number, h: number) {
     return this.get('pic', w, h);
   }
+  textCanvas(w: number, h: number) {
+    return this.get('text', w, h);
+  }
   dispose(): void {
     this.title.dispose();
-    for (const s of [this.region, this.crop, this.pic]) {
+    for (const s of [this.region, this.crop, this.pic, this.text]) {
       if (s) {
         s.c.width = 1;
         s.c.height = 1;
       }
     }
-    this.region = this.crop = this.pic = null;
+    this.region = this.crop = this.pic = this.text = null;
   }
 }
 
@@ -224,6 +230,29 @@ function drawName(ctx: Ctx2D, H: number, name: string, look: ResolvedLook, hitY:
 }
 
 /**
+ * A soft colored glow around the letters in `src` (transparent outside them): only the shadow of
+ * the letters is drawn (the letters themselves are moved off the canvas), lightening what is below.
+ */
+function drawGlow(ctx: Ctx2D, src: CanvasImageSource, x: number, y: number, H: number, glow: { color: string; strength: number }): void {
+  const s = Math.max(0, Math.min(1, glow.strength));
+  const away = 100000;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.shadowColor = glow.color;
+  ctx.shadowOffsetX = away;
+  // a wide halo and a tighter, brighter one
+  for (const [blur, alpha] of [
+    [0.06, 0.55],
+    [0.022, 0.9],
+  ] as const) {
+    ctx.shadowBlur = blur * H * (0.6 + 0.6 * s);
+    ctx.globalAlpha = alpha * s;
+    ctx.drawImage(src, x - away, y);
+  }
+  ctx.restore();
+}
+
+/**
  * Draws a thumbnail: the roll frame, the picture, soft shade, the title (in the text box) and the
  * name. `hitY` is where the notes meet the keys in the roll frame.
  */
@@ -259,12 +288,17 @@ export function drawThumbnail(
     const size = Math.max(MIN_SIZE, Math.min(MAX_SIZE, o.size));
     // the layout's sizes follow the box (titleCard/layout.ts base unit): keep them relative to the whole frame
     const k = Math.min(H, 0.8 * W) / Math.min(rh, 0.8 * rw);
-    drawTitleCard(region.ctx, rw, rh, look, text, images, 3, cache.title, {
-      duration: 4,
-      reveal: true,
-      layout: { sizeMul: { title: size * k, subtitle: k, composer: k, credit: k, small: k } },
-    });
+    const layout = { sizeMul: { title: size * k, subtitle: k, composer: k, credit: k, small: k } };
+    drawTitleCard(region.ctx, rw, rh, look, text, images, 3, cache.title, { duration: 4, reveal: true, layout });
     ctx.drawImage(region.c as CanvasImageSource, r.x0, r.y0);
+    const glow = o.glow && o.glow.strength > 0 ? o.glow : null;
+    if (glow) {
+      // the letters alone, then their colored blur under a crisp copy
+      const tl = cache.textCanvas(rw, rh);
+      drawTitleCard(tl.ctx, rw, rh, look, text, images, 3, cache.title, { duration: 4, reveal: true, transparent: true, layout });
+      drawGlow(ctx, tl.c as CanvasImageSource, r.x0, r.y0, H, glow);
+      ctx.drawImage(tl.c as CanvasImageSource, r.x0, r.y0);
+    }
   }
   drawName(ctx, H, name, look, hitY, r);
   ctx.restore();

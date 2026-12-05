@@ -18,6 +18,7 @@ const FONT_NAMES: Record<FontKey, string> = {
   garamond: 'EB Garamond',
   vibes: 'Great Vibes (script)',
   inter: 'Inter (clean sans)',
+  oswald: 'Oswald (bold condensed)',
 };
 
 const POSITIONS: { value: WatermarkPosition; label: string }[] = [

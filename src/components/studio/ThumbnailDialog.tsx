@@ -7,7 +7,9 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Download, RotateCcw, Sparkles } from 'lucide-react';
-import { Button, Modal, Segmented, Slider, Toggle, cn } from '../ui';
+import { Button, ColorInput, Modal, Segmented, Slider, Toggle, cn } from '../ui';
+import { PreviewPainter } from '../handcam/previewPainter';
+import { useHandFrames, useHeldFrame, useVideoFrame } from '../handcam/hooks';
 import { MediaPicker } from './panels/LookPanel';
 import { Customize, StyleChip, useAllStyleFonts } from './TitleCardPanel';
 import { useCanvasRestored } from './useCanvasRestored';
@@ -16,7 +18,7 @@ import { useDecalImage } from './useDecalImage';
 import { useFontEpoch, useTitleFonts } from './useTitleAssets';
 import { useStudio } from '../../state/studioStore';
 import { useSettings } from '../../state/settingsStore';
-import { useThumbnail } from '../../state/thumbnailStore';
+import { useThumbnail, type ThumbGlow } from '../../state/thumbnailStore';
 import { titleCardSettings } from '../../state/titleCardStore';
 import { toast } from '../../state/toastStore';
 import { PianoRollRenderer } from '../../lib/render/renderer';
@@ -131,21 +133,57 @@ function ThumbnailMaker({ onClose }: { onClose: () => void }) {
     else roll.r.setDecalImage(null);
   }, [roll, decal]);
 
+  // the hands video under the notes (set up in Export video: it must be lined up with the keys)
+  const hv = song.handVideo ?? null;
+  const handsReady = !!hv?.calibration;
+  const handsOn = t.hands && handsReady;
+  const exportSettings = useSettings((s) => s.exportSettings);
+  const { frames } = useHandFrames(song, handsOn);
   const span = useMemo(() => Math.max(0.5, roll.r.yToTime(0, 0)), [roll]);
   const auto = useMemo(() => busiestMoment(arr.notes, span, song.duration), [arr.notes, span, song.duration]);
   const time = Math.min(song.duration, Math.max(0, songText?.time ?? auto));
+  const frame = useHeldFrame(useVideoFrame(frames, handsOn && hv ? time + hv.offset : null, 60), handsOn && hv ? `${song.id}|${hv.addedAt}|${time}` : '');
+  const painter = useMemo(() => new PreviewPainter(THUMB_W), []);
+  useEffect(() => () => painter.dispose(), [painter]);
 
   const cache = useMemo(() => new ThumbnailCache(), []);
   useEffect(() => () => cache.dispose(), [cache]);
   const ref = useRef<HTMLCanvasElement>(null);
   const restored = useCanvasRestored(ref);
-  const opts = useMemo(() => ({ place: t.place, picture: t.picture, size: t.size, dim: t.dim, sparkles: t.sparkles }), [t.place, t.picture, t.size, t.dim, t.sparkles]);
+  const glowColor = t.glow === 'notes' ? visual.rightColor : t.glow === 'custom' ? t.glowColor : null;
+  const opts = useMemo(
+    () => ({ place: t.place, picture: t.picture, size: t.size, dim: t.dim, sparkles: t.sparkles, glow: glowColor ? { color: glowColor, strength: t.glowStrength } : null }),
+    [t.place, t.picture, t.size, t.dim, t.sparkles, glowColor, t.glowStrength],
+  );
 
   const paint = (target: HTMLCanvasElement) => {
-    roll.r.render({ time });
+    let hitY: number;
+    if (handsOn && hv) {
+      // the video export's own composition: the hands video takes the keyboard's place
+      painter.paint(roll.c, {
+        song,
+        difficulty,
+        visual,
+        settings: { ...exportSettings, resolution: 720, orientation: 'landscape', showKeyboard: true },
+        time,
+        layout: 'bottom',
+        hv,
+        frame: frame?.canvas ?? null,
+        frameW: frame?.w,
+        frameH: frame?.h,
+        watermark: null,
+        bg: bgMedia.source && bgMedia.kind ? { source: bgMedia.source, kind: bgMedia.kind } : null,
+        decal: decal ? { source: decal.source, width: decal.width, height: decal.height } : null,
+      });
+      hitY = painter.lastHitY;
+    } else {
+      roll.r.resize(THUMB_W, THUMB_H);
+      roll.r.render({ time });
+      hitY = roll.r.hitY;
+    }
     const ctx = target.getContext('2d');
     if (!ctx) return;
-    drawThumbnail(ctx, THUMB_W, THUMB_H, { roll: roll.c, picture, fillImage }, look, text, t.name, opts, roll.r.hitY, cache);
+    drawThumbnail(ctx, THUMB_W, THUMB_H, { roll: roll.c, picture, fillImage }, look, text, t.name, opts, hitY, cache);
   };
 
   useEffect(() => {
@@ -163,7 +201,7 @@ function ThumbnailMaker({ onClose }: { onClose: () => void }) {
     return () => cancelAnimationFrame(id);
     // paint reads everything below
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roll, time, look, text, t.name, opts, picture, fillImage, bgMedia.source, decal, fonts, restored, arr]);
+  }, [roll, time, look, text, t.name, opts, picture, fillImage, bgMedia.source, decal, fonts, restored, arr, handsOn, frame, exportSettings]);
 
   const [saving, setSaving] = useState(false);
   const save = async () => {
@@ -277,6 +315,34 @@ function ThumbnailMaker({ onClose }: { onClose: () => void }) {
         <Slider label="Title size" min={MIN_SIZE} max={MAX_SIZE} step={0.05} value={t.size} onChange={(size) => t.set({ size })} format={(x) => `${Math.round(x * 100)}%`} />
         <Slider label="Shade behind the text" min={0} max={0.8} step={0.05} value={t.dim} onChange={(dim) => t.set({ dim })} format={(x) => `${Math.round(x * 100)}%`} />
         <Toggle label="Sparkles" checked={t.sparkles} onChange={(sparkles) => t.set({ sparkles })} />
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[12.5px] text-ink-200">Glow around the title</span>
+          <Segmented<ThumbGlow>
+            size="sm"
+            className="w-full"
+            ariaLabel="Glow around the title"
+            value={t.glow}
+            onChange={(glow) => t.set({ glow })}
+            options={[
+              { value: 'off', label: 'Off' },
+              { value: 'notes', label: 'Note color' },
+              { value: 'custom', label: 'My color' },
+            ]}
+          />
+        </div>
+        {t.glow === 'custom' && <ColorInput label="Glow color" value={t.glowColor} onChange={(glowColor) => t.set({ glowColor })} />}
+        {t.glow !== 'off' && <Slider label="Glow strength" min={0.1} max={1} step={0.05} value={t.glowStrength} onChange={(glowStrength) => t.set({ glowStrength })} format={(x) => `${Math.round(x * 100)}%`} />}
+
+        {hv && (
+          <>
+            <Heading>Hands</Heading>
+            {handsReady ? (
+              <Toggle label="Show my hands video" hint="Your hands on the keys, as in the video export" checked={t.hands} onChange={(hands) => t.set({ hands })} />
+            ) : (
+              <p className="text-[12px] text-ink-300">To show your hands, line up your hands video with the keys first: Export video → Hands video → Set up.</p>
+            )}
+          </>
+        )}
 
         <Heading>Picture</Heading>
         <Segmented<ThumbPicture>

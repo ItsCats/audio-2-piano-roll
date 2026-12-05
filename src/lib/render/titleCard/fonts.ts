@@ -32,6 +32,10 @@ import vibes400 from '@fontsource/great-vibes/files/great-vibes-latin-400-normal
 import vibes400Ext from '@fontsource/great-vibes/files/great-vibes-latin-ext-400-normal.woff2?url';
 import inter from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
 import interExt from '@fontsource-variable/inter/files/inter-latin-ext-wght-normal.woff2?url';
+import oswald500 from '@fontsource/oswald/files/oswald-latin-500-normal.woff2?url';
+import oswald500Ext from '@fontsource/oswald/files/oswald-latin-ext-500-normal.woff2?url';
+import oswald700 from '@fontsource/oswald/files/oswald-latin-700-normal.woff2?url';
+import oswald700Ext from '@fontsource/oswald/files/oswald-latin-ext-700-normal.woff2?url';
 import { bumpFontEpoch } from './fontEpoch';
 import { FAMILY, nearestWeight, type FontKey, type ResolvedLook } from './presets';
 import { TEXT_ROLES, type TitleText } from './types';
@@ -71,6 +75,10 @@ const FACES: Record<FontKey, FaceFiles[]> = {
     { weight: '400', latin: vibes400, ext: vibes400Ext },
   ],
   inter: [{ weight: '100 900', latin: inter, ext: interExt }],
+  oswald: [
+    { weight: '500', latin: oswald500, ext: oswald500Ext },
+    { weight: '700', latin: oswald700, ext: oswald700Ext },
+  ],
 };
 
 const DIGITS = /[0-9]/;

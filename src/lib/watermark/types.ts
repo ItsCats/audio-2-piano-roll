@@ -47,7 +47,7 @@ export const DEFAULT_WATERMARK: WatermarkSettings = {
 };
 
 const POSITIONS: WatermarkPosition[] = ['bc', 'bl', 'br', 'tl', 'tr'];
-const FONTS: FontKey[] = ['cinzel', 'playfair', 'cormorant', 'garamond', 'vibes', 'inter'];
+const FONTS: FontKey[] = ['cinzel', 'playfair', 'cormorant', 'garamond', 'vibes', 'inter', 'oswald'];
 const clamp = (x: unknown, a: number, b: number, d: number) => (typeof x === 'number' && Number.isFinite(x) ? Math.max(a, Math.min(b, x)) : d);
 
 /** Settings read from storage, every field checked. */
