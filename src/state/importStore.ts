@@ -1533,7 +1533,7 @@ export const useImport = create<ImportState>((set, get) => {
         const { update } = ctx;
         try {
           if (kind === 'unsupported') {
-            const sheet = /\.(pdf|jpe?g|png|heic|heif|webp)$/i.test(file.name) || /^image\/|pdf/.test(file.type);
+            const sheet = /\.(pdf|jpe?g|png|heic|heif|webp|svg)$/i.test(file.name) || /^image\/|pdf/.test(file.type);
             throw new Error(
               sheet
                 ? `To read a PDF or photo of sheet music, use the “MIDI / Sheet music” tab.`

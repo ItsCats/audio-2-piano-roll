@@ -5,6 +5,7 @@
 import { loadOsmd } from '../../src/lib/sheet/render';
 import { homrEngine, homrReaderSupport, readSheetImages } from '../../src/lib/omr/homr';
 import { importMusicXml } from '../../src/lib/score';
+import { loadPhoto } from '../../src/lib/omr';
 import { scoreNotes, type ScoreNote } from './homrScore';
 
 declare global {
@@ -219,7 +220,8 @@ window.readRaw = async (url, w, h, threads) => {
  */
 window.readUrl = async (url, o = {}) => {
   const blob = await (await fetch(url)).blob();
-  const bmp = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+  // an SVG page goes through the import's picture loader (drawn as gray), as in the app
+  const bmp = blob.type === 'image/svg+xml' ? (await loadPhoto(blob)).image : await createImageBitmap(blob, { imageOrientation: 'from-image' });
   const stages: Record<string, number> = {};
   let stage = '';
   let since = performance.now();
@@ -238,9 +240,9 @@ window.readUrl = async (url, o = {}) => {
     });
     const end = performance.now();
     if (stage) stages[stage] = (stages[stage] ?? 0) + end - since;
-    return { seconds: +((end - t0) / 1000).toFixed(1), stageSeconds: Object.fromEntries(Object.entries(stages).map(([k, v]) => [k, +(v / 1000).toFixed(1)])), w: bmp.width, h: bmp.height, staves: res.staves, lines: res.lines, warnings: res.warnings, stats: res.stats, musicXml: res.musicXml };
+    return { seconds: +((end - t0) / 1000).toFixed(1), stageSeconds: Object.fromEntries(Object.entries(stages).map(([k, v]) => [k, +(v / 1000).toFixed(1)])), w: 'w' in bmp ? bmp.w : bmp.width, h: 'h' in bmp ? bmp.h : bmp.height, staves: res.staves, lines: res.lines, warnings: res.warnings, stats: res.stats, musicXml: res.musicXml };
   } finally {
-    bmp.close();
+    if ('close' in bmp) bmp.close();
   }
 };
 

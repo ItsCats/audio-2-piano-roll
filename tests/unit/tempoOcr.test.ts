@@ -50,3 +50,13 @@ describe('tempo from a page picture', () => {
     for (const rel of Object.values(OCR_FILES)) expect(fs.existsSync(rel), rel).toBe(true);
   });
 });
+
+describe('SVG pages', () => {
+  it('takes the page shape from the viewBox, else width and height, else a portrait page', async () => {
+    const { svgSize } = await import('../../src/lib/omr');
+    const el = (attrs: Record<string, string>) => ({ getAttribute: (k: string) => attrs[k] ?? null }) as unknown as Element;
+    expect(svgSize(el({ viewBox: '0 0 612 792', width: '100%' }))).toEqual({ w: 612, h: 792 });
+    expect(svgSize(el({ width: '210mm', height: '297mm' }))).toEqual({ w: 210, h: 297 });
+    expect(svgSize(el({}))).toEqual({ w: 210, h: 297 });
+  });
+});

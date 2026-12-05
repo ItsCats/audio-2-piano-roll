@@ -52,7 +52,7 @@ const loadOmr = (): Promise<Omr> =>
   }));
 
 export const isPdfFile = (f: File) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf';
-export const isImageFile = (f: File) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif|gif|bmp|avif)$/i.test(f.name);
+export const isImageFile = (f: File) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif|gif|bmp|avif|svg)$/i.test(f.name);
 const isHeic = (f: File) => /\.hei[cf]$/i.test(f.name) || /hei[cf]/i.test(f.type);
 
 /** A gray image as a JPEG / PNG data URL (previews and thumbnails). */
@@ -367,7 +367,7 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
         <>
           <Dropzone onFiles={onFiles} multiple accept="">
             <p className="text-[15px] font-medium text-ink-50">Drop a MIDI, sheet-music or guitar tab file, a PDF or photos</p>
-            <p className="text-[12.5px] text-ink-300">MIDI · MusicXML · MuseScore · Guitar Pro (.gp, .gpx, .gp5) · PDF · JPEG / PNG photos</p>
+            <p className="text-[12.5px] text-ink-300">MIDI · MusicXML · MuseScore · Guitar Pro (.gp, .gpx, .gp5) · PDF · JPEG / PNG / SVG pictures</p>
           </Dropzone>
           {touch && (
             <Button size="lg" icon={<Camera size={18} />} disabled={busy || !canRead} onClick={() => takePhoto()} className="w-full sm:w-auto sm:self-start">
