@@ -16,8 +16,9 @@ import { tempoFromImage } from './tempoOcr';
 export const PDF_RENDER_WIDTH = 2000;
 /** a page with fewer text runs than this is a scan: its tempo is read from the picture */
 const OCR_MIN_TEXT_RUNS = 3;
-/** width a scanned page is drawn at for reading its tempo (its top is scaled again for OCR) */
-const OCR_RENDER_WIDTH = 1400;
+/** width a scanned page is drawn at for reading its tempo: the width OCR reads at (tempoOcr.ts), so small
+ *  marks like "♩ = 72" keep their detail (drawn at 1400 and scaled up, a test page's 72 was read as "n") */
+const OCR_RENDER_WIDTH = 2000;
 
 type PdfJs = typeof import('pdfjs-dist');
 let lib: Promise<PdfJs> | null = null;

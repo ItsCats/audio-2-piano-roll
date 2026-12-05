@@ -56,17 +56,26 @@ export function tempoFromPageText(items: PageTextItem[], pageHeight: number): Pa
 }
 
 /** The tempo in the top lines of a page, top to bottom (from its text layer, or read from the picture). */
-export function tempoFromLines(all: string[]): PageTempo | null {
+export function tempoFromLines(all: string[], opts: { ocr?: boolean } = {}): PageTempo | null {
   const lines = all.slice(0, 40);
   for (const line of lines) {
+    // read from a picture, staff lines and note heads can come out as "= 32=Z 0202 …" or "= == 252":
+    // a metronome mark is one "=" on a short line
+    if (opts.ocr && ((line.match(/=/g) ?? []).length !== 1 || line.split(' ').length > 8)) continue;
     const num = tempoNumberInText(line);
     if (num) return { ...num, text: line.slice(0, 60), guess: false };
   }
   for (const line of lines) {
-    // a short line only: a title like "Sonata in the style of an Allegro" is not a tempo
-    if (line.split(' ').length > 4) continue;
+    // a short line only: a title like "Sonata in the style of an Allegro" is not a tempo. Words are
+    // counted, not fingering numbers or a lone "e" ("Allegro molto e con brio" is 4 words)
+    if (wordCount(line) > 4) continue;
     const qpm = tempoFromWords(line);
     if (qpm) return { bpm: qpm, unit: 'q', text: line.slice(0, 60), guess: true };
   }
   return null;
+}
+
+/** words of two letters or more ("Allegro 5 3 3" is one word, "Allegro molto e con brio" four) */
+function wordCount(line: string): number {
+  return line.split(' ').filter((w) => (w.match(/\p{L}/gu) ?? []).length >= 2).length;
 }

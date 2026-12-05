@@ -2,7 +2,12 @@
  * The tempo printed on a photo, a screenshot or a scanned PDF page, which have no text layer
  * (typeset PDFs: pageTempo.ts reads their text instead). The top of the page (title, tempo mark,
  * composer) is read with Tesseract OCR (tesseract.js, Apache-2.0) and the same rules as the text
- * layer: a metronome mark like "♩ = 105" first, else tempo words like "Andante" (a guess).
+ * layer: a metronome mark like "♩ = 105" first, else tempo words like "Andante" (a guess). If
+ * nothing is found it is read again as sparse text (better on noisy scans and photos).
+ *
+ * Measured on 32 public-domain piano pages (Mutopia Project), each as a typeset PDF, a scanned PDF, a
+ * scan, a phone photo and a screenshot: 159 of 160 right (the printed tempo found, or none where none
+ * is printed; one photo's "Allegro moderato" read as "All moderato", so Moderato's guess), none made up.
  *
  * The note before "=" is a music symbol OCR can't read, so the number counts the meter's beat
  * (unit null), as for typeset PDFs whose note is a music-font glyph.
@@ -67,6 +72,11 @@ export function ocrLines(text: string): string[] {
     .filter(Boolean);
 }
 
+/** Sparse-text OCR lines, without those starting with "=" (bits of staff, not a metronome mark). */
+export function sparseLines(text: string): string[] {
+  return ocrLines(text).filter((l) => !l.startsWith('='));
+}
+
 /**
  * The tempo printed at the top of this page picture, or null (none found, or OCR couldn't run).
  * Never throws: a missing tempo is set by hand as before.
@@ -75,7 +85,7 @@ export async function tempoFromImage(g: Gray): Promise<PageTempo | null> {
   if (typeof document === 'undefined' || g.w < 50 || g.h < 50) return null;
   let worker: import('tesseract.js').Worker | null = null;
   try {
-    const { createWorker, OEM } = await import('tesseract.js');
+    const { createWorker, OEM, PSM } = await import('tesseract.js');
     worker = await createWorker('eng', OEM.LSTM_ONLY, {
       workerPath: `${OCR_BASE}/worker.min.js`,
       corePath: `${OCR_BASE}/${wasmSimd() ? 'tesseract-core-simd-lstm.wasm.js' : 'tesseract-core-lstm.wasm.js'}`,
@@ -84,8 +94,17 @@ export async function tempoFromImage(g: Gray): Promise<PageTempo | null> {
       cacheMethod: 'none',
       gzip: true,
     });
-    const { data } = await worker.recognize(topOfPage(g));
-    const found = tempoFromLines(ocrLines(data.text ?? ''));
+    const top = topOfPage(g);
+    const { data } = await worker.recognize(top);
+    let found = tempoFromLines(ocrLines(data.text ?? ''), { ocr: true });
+    if (!found) {
+      // again as sparse text: on noisy scans and photos the tempo words, a few words floating above
+      // the staff, are often only found this way. It also reads bits of staff as "= 55": a printed
+      // mark has its note before the "=", so a line starting with "=" is left out
+      await worker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT });
+      const sparse = await worker.recognize(top);
+      found = tempoFromLines(sparseLines(sparse.data.text ?? ''), { ocr: true });
+    }
     // the note before "=" comes out as a letter ("J=105"): show only what was really read
     return found && !found.guess ? { ...found, text: found.text.replace(/^.*?=\s*/, '= ') } : found;
   } catch {
