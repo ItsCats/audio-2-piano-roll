@@ -35,6 +35,7 @@ vi.mock('../../src/lib/omr', () => ({
 }));
 vi.mock('../../src/lib/omr/homr', () => ({
   homrReaderSupport: () => ({ available: true, recommended: true, downloadMB: 93, memoryMB: 1200, estSecondsPerPage: 45, threads: 3, phone: false, maxPages: 20 }),
+  readerDebug: () => false,
   readSheetImages: (pages: unknown, opts: unknown) => accurateRead(pages, opts),
 }));
 

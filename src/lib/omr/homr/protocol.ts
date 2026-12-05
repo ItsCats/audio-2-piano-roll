@@ -59,6 +59,8 @@ export interface RunRequest {
    * runs the other two networks on the CPU as before). A worker keeps the choice of its first job.
    */
   gpu?: boolean;
+  /** send LogMessages (what the worker is doing; ?debug=reader, flags.ts) */
+  debug?: boolean;
   title?: string;
 }
 
@@ -162,7 +164,14 @@ export interface NeedPageMessage {
   index: number;
 }
 
-export type WorkerResponse = ProgressMessage | ResultMessage | ErrorMessage | NeedPageMessage;
+/** debug only: a step the worker starts or finished (RunRequest.debug) */
+export interface LogMessage {
+  type: 'log';
+  jobId: number;
+  text: string;
+}
+
+export type WorkerResponse = ProgressMessage | ResultMessage | ErrorMessage | NeedPageMessage | LogMessage;
 
 /**
  * Plain-language error for a download that failed on the network (offline, a dropped mobile

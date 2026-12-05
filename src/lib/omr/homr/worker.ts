@@ -36,19 +36,40 @@ let ort: Ort = ortWasm;
 let segOnGpu = false;
 let gpuError = '';
 
+/** the job being logged (RunRequest.debug), or null */
+let logJob: number | null = null;
+const log = (text: string) => {
+  if (logJob !== null) post({ type: 'log', jobId: logJob, text });
+};
+
+/** `p`, or an error after `ms` (`p` keeps running; only for steps that do not enter onnxruntime's WASM) */
+function within<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`${what}: no answer after ${Math.round(ms / 1000)} s`)), ms);
+    p.then(
+      (v) => (clearTimeout(t), resolve(v)),
+      (e) => (clearTimeout(t), reject(e)),
+    );
+  });
+}
+
 /** Loads onnxruntime-web's WebGPU build if the browser offers a WebGPU adapter. */
 async function loadGpuBuild(): Promise<boolean> {
   try {
-    const adapter = await navigator.gpu?.requestAdapter();
+    log(navigator.gpu ? 'asking for a WebGPU adapter' : 'no WebGPU in this worker');
+    const adapter = await within(Promise.resolve(navigator.gpu?.requestAdapter()), 10_000, 'WebGPU adapter');
     if (!adapter) {
       gpuError = 'no WebGPU adapter';
+      log(gpuError);
       return false;
     }
-    ort = (await import('onnxruntime-web/webgpu')) as unknown as Ort;
+    log('WebGPU adapter found; loading the WebGPU build of onnxruntime');
+    ort = (await within(import('onnxruntime-web/webgpu'), 30_000, 'onnxruntime WebGPU build')) as unknown as Ort;
     ort.env.wasm.wasmPaths = { wasm: new URL(ortGpuWasmUrl, self.location.href).href };
     return true;
   } catch (err) {
     gpuError = err instanceof Error ? err.message : String(err);
+    log(`WebGPU off: ${gpuError}`);
     ort = ortWasm;
     return false;
   }
@@ -147,14 +168,28 @@ async function createSession(name: SessionName, bytes: Uint8Array): Promise<ortW
   const weights = expandFp16Weights(bytes);
   if (name === 'segnet' && segOnGpu) {
     try {
-      return await ort.InferenceSession.create(weights, { ...o, executionProviders: ['webgpu', 'wasm'] });
+      log('creating the segmentation network on the graphics chip');
+      const s = await ort.InferenceSession.create(weights, { ...o, executionProviders: ['webgpu', 'wasm'] });
+      log('segmentation network ready (graphics chip)');
+      return s;
     } catch (err) {
       segOnGpu = false;
       gpuError = err instanceof Error ? err.message : String(err);
+      log(`graphics chip failed, CPU instead: ${gpuError}`);
     }
   }
-  return ort.InferenceSession.create(weights, o);
+  log(`creating the ${name} network (CPU)`);
+  const s = await ort.InferenceSession.create(weights, o);
+  log(`${name} network ready`);
+  return s;
 }
+
+/**
+ * One segmentation run on the graphics chip that takes longer than this switches to the CPU (the CPU
+ * needs about 0.5 s per window with one thread on a phone; the first WebGPU run includes compiling its
+ * shaders, a few seconds at most).
+ */
+const SLOW_GPU_MS = 10_000;
 
 /**
  * A WebGPU failure while segmenting (device lost, out of memory): the CPU takes over for the rest of
@@ -166,7 +201,17 @@ function gpuFallback(infer: HomrInfer, reset: () => Promise<void>): HomrInfer {
     async segment(windows, n) {
       const onGpu = segOnGpu;
       try {
-        return await infer.segment(windows, n);
+        const t0 = performance.now();
+        const out = await infer.segment(windows, n);
+        const ms = performance.now() - t0;
+        if (onGpu && segOnGpu && ms > SLOW_GPU_MS) {
+          // far slower than the CPU (a software or struggling graphics chip): the CPU for the rest
+          segOnGpu = false;
+          gpuError = `the graphics chip took ${Math.round(ms / 1000)} s for ${n} window${n > 1 ? 's' : ''}`;
+          log(`${gpuError}: CPU instead`);
+          await reset();
+        }
+        return out;
       } catch (err) {
         if (!onGpu) throw err;
         segOnGpu = false;
@@ -212,6 +257,7 @@ async function getEngine(req: RunRequest, progress: (m: Omit<ProgressMessage, 't
   await releaseSessions();
   if (ortReady === null) {
     segOnGpu = !!req.gpu && (await loadGpuBuild());
+    log(`onnxruntime: ${segOnGpu ? 'WebGPU build' : 'WASM build'}, ${wanted} thread${wanted > 1 ? 's' : ''}${self.crossOriginIsolated ? '' : ' (page not isolated)'}`);
     if (!segOnGpu) ort.env.wasm.wasmPaths = { wasm: new URL(ortWasmUrl, self.location.href).href };
     // onnxruntime-web reads numThreads when its WASM module first loads, so a worker keeps its first count
     ort.env.wasm.numThreads = wanted;
@@ -228,6 +274,7 @@ async function getEngine(req: RunRequest, progress: (m: Omit<ProgressMessage, 't
   // `total` counts only what has to be downloaded: 0 means everything comes from the cache (the
   // import screen then says "Starting the reader" instead of "Downloading")
   const cached = await Promise.all(files.map(async (f) => !!cache && !!(await cache.match(f.url).catch(() => undefined))));
+  log(`model files: ${files.map((f, i) => `${NAMES[i]} ${cached[i] ? 'saved' : 'to download'}`).join(', ')}${cache ? '' : ' (no Cache Storage)'}`);
   const total = files.reduce((a, f, i) => a + (cached[i] ? 0 : f.bytes), 0);
   const weight = files.map((f) => f.bytes / files.reduce((a, g) => a + g.bytes, 0));
   const done = [0, 0, 0];
@@ -252,7 +299,9 @@ async function getEngine(req: RunRequest, progress: (m: Omit<ProgressMessage, 't
       for (let i = 0; i < files.length; i++) {
         // one file at a time: its bytes are dropped once its session exists (lower peak memory)
         const ta = performance.now();
+        log(`${cached[i] ? 'reading' : 'downloading'} the ${NAMES[i]} file`);
         const r = await loadFile(files[i], cache, (n) => ((done[i] = n), report(i, cached[i] ? 0.5 : (0.8 * n) / files[i].bytes)));
+        log(`${NAMES[i]} file ready (${Math.round(r.bytes.length / 1e6)} MB)`);
         fromCache &&= r.fromCache;
         notStored ||= !r.stored;
         const tb = performance.now();
@@ -284,7 +333,9 @@ async function getEngine(req: RunRequest, progress: (m: Omit<ProgressMessage, 't
     const kept: Partial<Record<SessionName, Uint8Array>> = {};
     for (let i = 0; i < files.length; i++) {
       const ta = performance.now();
+      log(`${cached[i] ? 'reading' : 'downloading'} the ${NAMES[i]} file`);
       const r = await loadFile(files[i], cache, (n) => ((done[i] = n), report(i, n / files[i].bytes)));
+      log(`${NAMES[i]} file ready (${Math.round(r.bytes.length / 1e6)} MB)`);
       fromCache &&= r.fromCache;
       notStored ||= !r.stored;
       if (!r.stored) kept[NAMES[i]] = r.bytes;
@@ -346,6 +397,8 @@ function scaleQuad(q: Quad, from: PageInput, to: { w: number; h: number }): Quad
 
 async function run(req: RunRequest): Promise<void> {
   const { jobId } = req;
+  logJob = req.debug ? jobId : null;
+  log(`started${loaded ? ' (networks still loaded)' : ''}`);
   const progress = (m: Omit<ProgressMessage, 'type' | 'jobId'>) => post({ type: 'progress', jobId, ...m });
   const { l, fromCache, reused, loadMs, createMs, notStored } = await getEngine(req, progress);
   const stats: InferStats = { segmentMs: 0, encodeMs: 0, decodeMs: 0, steps: 0, windows: 0, staffs: 0 };
@@ -356,6 +409,7 @@ async function run(req: RunRequest): Promise<void> {
   const segBatch = req.lowMemory ? 1 : SEG_BATCH;
   for (let i = 0; i < n; i++) {
     const input = await nextPage(jobId, i);
+    log(`page ${i + 1}: ${input.w}×${input.h}`);
     const t0 = performance.now();
     try {
       const { r, rotated } = await readOne(input, infer, segBatch, (p) => {

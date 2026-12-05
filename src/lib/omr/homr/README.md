@@ -18,7 +18,7 @@ README nor its LICENSE offers "any later version"). So:
 | `musicxml.ts` (homr's writer, and its page joining based on relieur) | `AGPL-3.0-only AND Apache-2.0` |
 | `geom.ts`, `subdiv2d.ts` (OpenCV functions homr calls) | `AGPL-3.0-only AND BSD-3-Clause` |
 | `cv.ts` (OpenCV and Pillow image operations homr calls) | `AGPL-3.0-only AND BSD-3-Clause AND Apache-2.0 AND MIT-CMU` |
-| new code written for Piano2Vision: `index.ts`, `support.ts`, `worker.ts`, `protocol.ts`, `page.ts`, `xml.ts`, `fp16w.ts`, `manifest.ts` | `AGPL-3.0-or-later` |
+| new code written for Piano2Vision: `index.ts`, `support.ts`, `worker.ts`, `protocol.ts`, `flags.ts`, `page.ts`, `xml.ts`, `fp16w.ts`, `manifest.ts` | `AGPL-3.0-or-later` |
 | the model files in `public/models/homr/` | AGPL-3.0 (homr's weights; see the README there) |
 
 Every ported file says in its first lines that it was modified (a TypeScript port of homr 0.7.1) by the
@@ -48,7 +48,10 @@ What was changed (summary, as the AGPL asks modified versions to state):
   homr's ONNX exports, the segmentation with its weights stored as float16 and the encoder with 8-bit
   weights (see `public/models/homr/README.md`).
 - Not included: title recognition (RapidOCR), debug output, the staff-position files, homr's GPU options
-  (the segmentation runs on WebGPU where the browser has it, `worker.ts`).
+  (the segmentation runs on WebGPU where the browser has it, `worker.ts`; a run on the graphics chip
+  that sends nothing for 60 s is ended and read again on the CPU, and that device then stays on the CPU,
+  `index.ts` / `flags.ts`; `?gpu=off` / `?gpu=on` and `?debug=reader`, which shows the worker's current
+  step on the import card, are kept in localStorage).
 - `cv.ts` ports OpenCV's `fillPoly` / `fillConvexPoly` (outline lines and span filling, pixel for pixel)
   for the paper mask of the autocrop and the dewarping triangles.
 - `subdiv2d.ts` ports OpenCV's `Subdiv2D` (3-clause BSD, `LICENSE-OpenCV.txt`) so the dewarping mesh has the same triangles in the
