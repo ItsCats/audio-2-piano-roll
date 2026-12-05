@@ -21,10 +21,12 @@ import { HOMR_MODELS } from './manifest';
 import { homrDownloadBytes, homrReaderSupport, MAX_PAGES, MAX_PAGES_PHONE } from './support';
 import { fitSize, MAX_INPUT_SIDE, shrinkPixels } from './page';
 import { READER_STOPPED_MESSAGE } from './protocol';
+import { gpuForcedOn, gpuTurnedOff, markGpuStuck, readerDebug } from './flags';
 import type { HomrModelSpec, HomrPageResult, ModelFile, PageInput, Quad, RunStats, Stage, WorkerRequest, WorkerResponse } from './protocol';
 
 export type { HomrModelSpec, HomrPageResult, Quad, RunStats, Stage } from './protocol';
 export { MAX_INPUT_SIDE } from './page';
+export { HOMR_GPU_KEY, READER_DEBUG_KEY, readerDebug } from './flags';
 export { estimateSecondsPerPage, HOMR_EXTRA_MB, HOMR_EXTRA_MB_LOW, homrDownloadBytes, homrReaderSupport, MAX_PAGES, MAX_PAGES_PHONE, PHONE_SLOWDOWN, type ReaderSupport } from './support';
 
 /** An 8-bit gray image (the SMT reader's Gray: w, h, d). */
@@ -83,7 +85,20 @@ export interface ReadOptions {
   lowMemory?: boolean;
   /** model files to use instead of the shipped ones (test harnesses) */
   model?: HomrModelSpec;
+  /** segmentation on the graphics chip where the browser has WebGPU (default: homrGpuDefault()) */
+  gpu?: boolean;
+  /** what the worker is doing, step by step (only with ?debug=reader, see flags.ts; or when given here) */
+  onLog?: (text: string) => void;
+  /** a run on the graphics chip that sends nothing for this long is stopped and run again on the CPU (default GPU_STALL_MS) */
+  gpuStallMs?: number;
 }
+
+/**
+ * A run on the graphics chip that stays silent this long (no download progress, no step) is taken as
+ * stuck (a WebGPU setup that never finishes): the worker is ended, the job runs again on the CPU and
+ * later jobs on this device stay on the CPU (flags.ts). Every step of a normal run reports far more often.
+ */
+export const GPU_STALL_MS = 60_000;
 
 export interface ReadResult {
   musicXml: string;
@@ -116,28 +131,45 @@ export function homrModelSpec(base: string): HomrModelSpec {
 
 // ------------------------------------------------------------------ worker
 
+/**
+ * Segmentation on the graphics chip by default on computers whose browser offers WebGPU (the worker
+ * still checks for an adapter and falls back to the CPU if anything fails), unless turned off (flags.ts:
+ * ?gpu=off, or a run on the graphics chip that got stuck on this device). Phones and tablets stay on the
+ * CPU unless ?gpu=on: on an iPhone 17 Pro the CPU read a page in 30-40 s, the graphics chip in ~50 s
+ * (and ~2.5 min the first time, while Safari prepared its shaders).
+ */
+export function homrGpuDefault(): boolean {
+  if (typeof navigator === 'undefined' || !('gpu' in navigator) || !navigator.gpu) return false;
+  if (gpuTurnedOff()) return false;
+  if (gpuForcedOn()) return true;
+  const device = pageDeviceInfo();
+  return !(device && isPhoneOrTablet(device));
+}
+
 interface Warm {
   worker: Worker;
   threads: number;
+  gpu: boolean;
   timer: ReturnType<typeof setTimeout>;
 }
 let warm: Warm | null = null;
 let nextJob = 1;
 
-function takeWorker(threads: number): Worker {
-  if (warm && warm.threads === threads) {
+function takeWorker(threads: number, gpu: boolean): Worker {
+  if (warm && warm.threads === threads && warm.gpu === gpu) {
     clearTimeout(warm.timer);
     const w = warm.worker;
     warm = null;
     return w;
   }
-  // a warm worker with another thread count (e.g. the one-thread retry after a crash) is ended: two
+  // a warm worker with another thread count (e.g. the one-thread retry after a crash) or another
+  // WebGPU choice is ended: two
   // workers would hold the models twice
   releaseHomrReader();
   return new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'homr-reader' });
 }
 
-function parkWorker(worker: Worker, threads: number): void {
+function parkWorker(worker: Worker, threads: number, gpu: boolean): void {
   if (warm) {
     worker.terminate();
     return;
@@ -146,7 +178,7 @@ function parkWorker(worker: Worker, threads: number): void {
     if (warm?.worker === worker) warm = null;
     worker.terminate();
   }, IDLE_WORKER_MS);
-  warm = { worker, threads, timer };
+  warm = { worker, threads, gpu, timer };
 }
 
 /** End the idle worker now (frees its memory). */
@@ -246,11 +278,60 @@ async function readNow(pages: HomrPage[], opts: ReadOptions, constrained: boolea
   const threads = Math.max(1, opts.threads ?? (constrained ? 1 : wasmThreads(4)));
   const release = opts.release ?? constrained;
   const lowMemory = opts.lowMemory ?? (constrained || release);
+  const gpu = opts.gpu ?? homrGpuDefault();
   const model = opts.model ?? homrModelSpec(baseUrl());
+  const n = pages.length;
+  const debug = !!opts.onLog || readerDebug();
+  const log = (text: string) => {
+    if (!debug) return;
+    console.info(`[sheet reader] ${text}`);
+    opts.onLog?.(text);
+  };
+  let r: JobResult;
+  try {
+    r = await runJob(pages, opts, { threads, release, lowMemory, gpu, model, debug, log });
+  } catch (err) {
+    if (!(err instanceof GpuStalled)) throw err;
+    // the graphics chip never answered: the CPU from now on (also for the next jobs on this device)
+    markGpuStuck();
+    log('the graphics chip did not answer: reading again on the CPU');
+    r = await runJob(pages, opts, { threads, release, lowMemory, gpu: false, model, debug, log });
+    r.stats = { ...r.stats, gpuError: r.stats.gpuError ?? `no answer for ${Math.round((opts.gpuStallMs ?? GPU_STALL_MS) / 1000)} s on the graphics chip` };
+  }
+  return assemble(r, n, performance.now() - t0);
+}
+
+type JobResult = { musicXml: string; pages: HomrPageResult[]; stats: RunStats };
+
+/** A run on the graphics chip that stopped answering (readNow runs the job again on the CPU). */
+class GpuStalled extends Error {}
+
+interface JobSetup {
+  threads: number;
+  release: boolean;
+  lowMemory: boolean;
+  gpu: boolean;
+  model: HomrModelSpec;
+  debug: boolean;
+  log: (text: string) => void;
+}
+
+function runJob(pages: HomrPage[], opts: ReadOptions, { threads, release, lowMemory, gpu, model, debug, log }: JobSetup): Promise<JobResult> {
   const jobId = nextJob++;
   const n = pages.length;
-  const r = await new Promise<{ musicXml: string; pages: HomrPageResult[]; stats: RunStats }>((resolve, reject) => {
-    const worker = takeWorker(threads);
+  return new Promise<JobResult>((resolve, reject) => {
+    const worker = takeWorker(threads, gpu);
+    log(`job ${jobId}: ${threads} thread${threads > 1 ? 's' : ''}${lowMemory ? ', low memory' : ''}, graphics chip ${gpu ? 'on' : 'off'}`);
+    // a run on the graphics chip that stops answering is ended and run again on the CPU
+    let lastHeard = performance.now();
+    const stallMs = opts.gpuStallMs ?? GPU_STALL_MS;
+    const watchdog = gpu
+      ? setInterval(() => {
+          if (settled || performance.now() - lastHeard < stallMs) return;
+          finish(false);
+          reject(new GpuStalled('the graphics chip did not answer'));
+        }, Math.min(5000, stallMs / 4))
+      : null;
     let settled = false;
     let shown = 0;
     const show = (p: ReadProgress) => {
@@ -259,10 +340,11 @@ async function readNow(pages: HomrPage[], opts: ReadOptions, constrained: boolea
     };
     const finish = (keep: boolean) => {
       settled = true;
+      if (watchdog) clearInterval(watchdog);
       worker.onmessage = null;
       worker.onerror = null;
       opts.signal?.removeEventListener('abort', onAbort);
-      if (keep && !release) parkWorker(worker, threads);
+      if (keep && !release) parkWorker(worker, threads, gpu);
       else worker.terminate();
     };
     const onAbort = () => {
@@ -275,10 +357,17 @@ async function readNow(pages: HomrPage[], opts: ReadOptions, constrained: boolea
     worker.onmessage = (e: MessageEvent<WorkerResponse>) => {
       const m = e.data;
       if (settled || m.jobId !== jobId) return;
+      lastHeard = performance.now();
+      if (m.type === 'log') {
+        log(m.text);
+        return;
+      }
       if (m.type === 'need-page') {
         let px: ReturnType<typeof pagePixels>;
+        const tp = performance.now();
         try {
           px = pagePixels(pages[m.index].image);
+          log(`page ${m.index + 1} prepared here: ${px.w}×${px.h} in ${Math.round(performance.now() - tp)} ms`);
         } catch (err) {
           finish(false);
           reject(err instanceof SheetReadError ? err : new SheetReadError('This image could not be read.'));
@@ -309,10 +398,9 @@ async function readNow(pages: HomrPage[], opts: ReadOptions, constrained: boolea
       finish(false);
       reject(workerError(e.message || 'worker error', false));
     };
-    const req: WorkerRequest = { type: 'run', jobId, pageCount: n, model, threads, release, lowMemory, title: opts.title };
+    const req: WorkerRequest = { type: 'run', jobId, pageCount: n, model, threads, release, lowMemory, gpu, title: opts.title, ...(debug ? { debug } : {}) };
     worker.postMessage(req);
   });
-  return assemble(r, n, performance.now() - t0);
 }
 
 /** Worker output → result and warnings (exported for tests). */

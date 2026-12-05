@@ -7,6 +7,9 @@ import { useStudio } from '../../../state/studioStore';
 import { isAudioSong } from '../../../lib/music/autoPedal';
 import { pedalEditedLevels, withAutoPedal } from '../../../lib/songs';
 
+/** 100% = as arranged; 0 = silent (the hand still shows) */
+const handVolume = (x: number) => (x < 0.025 ? 'off' : `${Math.round(x * 100)}%`);
+
 export function SoundPanel() {
   const a = useSettings((s) => s.audio);
   const setAudio = useSettings((s) => s.setAudio);
@@ -55,6 +58,8 @@ export function SoundPanel() {
         {hasAudio && (
           <Slider label="Original recording (A/B check)" min={0} max={1} value={a.originalVolume} onChange={(originalVolume) => setAudio({ originalVolume })} format={(x) => (x === 0 ? 'off' : `${Math.round(x * 100)}%`)} />
         )}
+        <Slider label="Left hand" min={0} max={1.5} step={0.05} value={a.leftHandVolume} onChange={(leftHandVolume) => setAudio({ leftHandVolume })} format={handVolume} />
+        <Slider label="Right hand" min={0} max={1.5} step={0.05} value={a.rightHandVolume} onChange={(rightHandVolume) => setAudio({ rightHandVolume })} format={handVolume} />
         <Slider label="Tone" min={-1} max={1} value={a.brightness} onChange={(brightness) => setAudio({ brightness })} format={(x) => (Math.abs(x) < 0.01 ? 'neutral' : x > 0 ? `bright +${Math.round(x * 100)}` : `dark ${Math.round(x * 100)}`)} />
         <Slider label="Dynamics (velocity sensitivity)" min={0} max={1} value={a.velocitySensitivity} onChange={(velocitySensitivity) => setAudio({ velocitySensitivity })} format={(x) => `${Math.round(x * 100)}%`} />
       </Section>

@@ -1663,10 +1663,25 @@ export const useImport = create<ImportState>((set, get) => {
         // 2. read them
         const mb = homr ? homr.homrReaderSupport().downloadMB : omr.sheetReaderSupport(input.kind).downloadMB;
         let last = '';
+        // ?debug=reader (homr flags.ts): the card also shows the reader's current step and how long it has taken
+        const debug = !!homr && homr.readerDebug();
+        let step = '';
+        let stepAt = performance.now();
+        let shown: Parameters<typeof update>[0] = {};
+        const say = (patch: Parameters<typeof update>[0]) => {
+          shown = { ...shown, ...patch };
+          update(debug && step ? { ...patch, detail: `${shown.detail ?? ''} [${step}, ${Math.round((performance.now() - stepAt) / 1000)} s]` } : patch);
+        };
+        const ticker = debug ? setInterval(() => say({}), 1000) : null;
+        const onLog = (text: string) => {
+          step = text;
+          stepAt = performance.now();
+          say({});
+        };
         const onProgress = (p: ReadProgress) => {
           if (p.stage === 'loading-model') {
             const downloading = !!p.total && (p.loaded ?? 0) < p.total;
-            update({
+            say({
               stage: 'loading-model',
               progress: p.total ? Math.min(1, (p.loaded ?? 0) / p.total) : null,
               detail: downloading ? `Downloading the ${READER_NAME[reader]} (once, ${mb} MB)` : `Starting the ${READER_NAME[reader]}`,
@@ -1674,22 +1689,24 @@ export const useImport = create<ImportState>((set, get) => {
           } else if (p.stage === 'finding-lines') {
             const pg = p.page !== undefined && (p.pages ?? 1) > 1 ? ` on page ${p.page + 1} of ${p.pages}` : '';
             // the accurate reader finds the lines page by page (the bar keeps going over the whole job)
-            update({ stage: 'analyzing', progress: homr ? Math.max(0, Math.min(1, (p.progress - 0.2) / 0.8)) : 0, detail: `Finding the lines of music${pg}` });
+            say({ stage: 'analyzing', progress: homr ? Math.max(0, Math.min(1, (p.progress - 0.2) / 0.8)) : 0, detail: `Finding the lines of music${pg}` });
           } else {
             if (p.page !== undefined && p.pageLine !== undefined) {
               const pg = (p.pages ?? 1) > 1 ? `Reading page ${p.page + 1} of ${p.pages}, ` : 'Reading ';
               last = `${pg}line ${p.pageLine} of ${p.pageLines}`;
             }
-            update({ stage: 'analyzing', progress: Math.max(0, Math.min(1, (p.progress - 0.2) / 0.8)), detail: last || 'Reading the music' });
+            say({ stage: 'analyzing', progress: Math.max(0, Math.min(1, (p.progress - 0.2) / 0.8)), detail: last || 'Reading the music' });
           }
         };
         // after a crash: one WASM thread (about half the memory) and the model freed right after
         const low = opts.lowMemory ? { threads: 1, release: true } : {};
         const result = homr
-          ? await homr.readSheetImages(
-              pages.map((p) => ({ image: p.image, quad: p.quad })),
-              { signal, title, onProgress, ...low },
-            )
+          ? await homr
+              .readSheetImages(
+                pages.map((p) => ({ image: p.image, quad: p.quad })),
+                { signal, title, onProgress, ...(debug ? { onLog } : {}), ...low },
+              )
+              .finally(() => ticker && clearInterval(ticker))
           : await omr.readSheetImages(pages as { image: Gray; quad?: Quad | null }[], { kind: input.kind, signal, title, onProgress, ...low });
         pages.length = 0;
         if (signal.aborted) return null;

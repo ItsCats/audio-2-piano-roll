@@ -345,45 +345,221 @@ export function structuringElement(shape: 'ellipse' | 'rect', w: number, h: numb
   return { w, h, m };
 }
 
+/** columns handled together by the vertical passes (their rows stay in the cache) */
+const STRIP = 64;
+
+/** horizontal running Max over [x + a, x + b) of every row (outside the row: not counted) */
+function hMax(src: Uint8Array, dst: Uint8Array, w: number, h: number, a: number, b: number, combine: boolean): void {
+  const k = b - a;
+  const pad = k + Math.abs(a);
+  const n = w + 2 * pad;
+  const line = new Uint8Array(n).fill(0);
+  const g = new Uint8Array(n);
+  const r = new Uint8Array(n);
+  for (let y = 0; y < h; y++) {
+    line.set(src.subarray(y * w, y * w + w), pad);
+    for (let s = 0; s < n; s += k) {
+      const e = Math.min(s + k, n);
+      let m = line[s];
+      g[s] = m;
+      for (let p = s + 1; p < e; p++) {
+        const v = line[p];
+        if (v > m) m = v;
+        g[p] = m;
+      }
+      m = line[e - 1];
+      r[e - 1] = m;
+      for (let p = e - 2; p >= s; p--) {
+        const v = line[p];
+        if (v > m) m = v;
+        r[p] = m;
+      }
+    }
+    const o = y * w;
+    const off = a + pad;
+    for (let x = 0; x < w; x++) {
+      const u = r[x + off];
+      const v = g[x + off + k - 1];
+      let m = u > v ? u : v;
+      if (combine && dst[o + x] > m) m = dst[o + x];
+      dst[o + x] = m;
+    }
+  }
+}
+
+/** vertical running Max over rows [y + a, y + b), STRIP columns at a time (outside: not counted) */
+function vMax(src: Uint8Array, dst: Uint8Array, w: number, h: number, a: number, b: number, combine: boolean): void {
+  const k = b - a;
+  const pad = k + Math.abs(a);
+  const n = h + 2 * pad;
+  const W = STRIP;
+  const line = new Uint8Array(n * W);
+  const g = new Uint8Array(n * W);
+  const r = new Uint8Array(n * W);
+  for (let x0 = 0; x0 < w; x0 += W) {
+    const sw = Math.min(W, w - x0);
+    line.fill(0);
+    for (let q = 0; q < h; q++) line.set(src.subarray(q * w + x0, q * w + x0 + sw), (q + pad) * W);
+    for (let s = 0; s < n; s += k) {
+      const e = Math.min(s + k, n);
+      g.set(line.subarray(s * W, s * W + W), s * W);
+      for (let p = s + 1; p < e; p++) {
+        const o = p * W;
+        for (let j = 0; j < sw; j++) {
+          const v = line[o + j];
+          const u = g[o - W + j];
+          g[o + j] = v > u ? v : u;
+        }
+      }
+      r.set(line.subarray((e - 1) * W, e * W), (e - 1) * W);
+      for (let p = e - 2; p >= s; p--) {
+        const o = p * W;
+        for (let j = 0; j < sw; j++) {
+          const v = line[o + j];
+          const u = r[o + W + j];
+          r[o + j] = v > u ? v : u;
+        }
+      }
+    }
+    for (let y = 0; y < h; y++) {
+      const ro = (y + a + pad) * W;
+      const go = ro + (k - 1) * W;
+      const o = y * w + x0;
+      if (combine) {
+        for (let j = 0; j < sw; j++) {
+          const u = r[ro + j];
+          const v = g[go + j];
+          let m = u > v ? u : v;
+          const d = dst[o + j];
+          if (d > m) m = d;
+          dst[o + j] = m;
+        }
+      } else {
+        for (let j = 0; j < sw; j++) {
+          const u = r[ro + j];
+          const v = g[go + j];
+          dst[o + j] = u > v ? u : v;
+        }
+      }
+    }
+  }
+}
+
+/** horizontal running Min over [x + a, x + b) of every row (outside the row: not counted) */
+function hMin(src: Uint8Array, dst: Uint8Array, w: number, h: number, a: number, b: number, combine: boolean): void {
+  const k = b - a;
+  const pad = k + Math.abs(a);
+  const n = w + 2 * pad;
+  const line = new Uint8Array(n).fill(255);
+  const g = new Uint8Array(n);
+  const r = new Uint8Array(n);
+  for (let y = 0; y < h; y++) {
+    line.set(src.subarray(y * w, y * w + w), pad);
+    for (let s = 0; s < n; s += k) {
+      const e = Math.min(s + k, n);
+      let m = line[s];
+      g[s] = m;
+      for (let p = s + 1; p < e; p++) {
+        const v = line[p];
+        if (v < m) m = v;
+        g[p] = m;
+      }
+      m = line[e - 1];
+      r[e - 1] = m;
+      for (let p = e - 2; p >= s; p--) {
+        const v = line[p];
+        if (v < m) m = v;
+        r[p] = m;
+      }
+    }
+    const o = y * w;
+    const off = a + pad;
+    for (let x = 0; x < w; x++) {
+      const u = r[x + off];
+      const v = g[x + off + k - 1];
+      let m = u < v ? u : v;
+      if (combine && dst[o + x] < m) m = dst[o + x];
+      dst[o + x] = m;
+    }
+  }
+}
+
+/** vertical running Min over rows [y + a, y + b), STRIP columns at a time (outside: not counted) */
+function vMin(src: Uint8Array, dst: Uint8Array, w: number, h: number, a: number, b: number, combine: boolean): void {
+  const k = b - a;
+  const pad = k + Math.abs(a);
+  const n = h + 2 * pad;
+  const W = STRIP;
+  const line = new Uint8Array(n * W);
+  const g = new Uint8Array(n * W);
+  const r = new Uint8Array(n * W);
+  for (let x0 = 0; x0 < w; x0 += W) {
+    const sw = Math.min(W, w - x0);
+    line.fill(255);
+    for (let q = 0; q < h; q++) line.set(src.subarray(q * w + x0, q * w + x0 + sw), (q + pad) * W);
+    for (let s = 0; s < n; s += k) {
+      const e = Math.min(s + k, n);
+      g.set(line.subarray(s * W, s * W + W), s * W);
+      for (let p = s + 1; p < e; p++) {
+        const o = p * W;
+        for (let j = 0; j < sw; j++) {
+          const v = line[o + j];
+          const u = g[o - W + j];
+          g[o + j] = v < u ? v : u;
+        }
+      }
+      r.set(line.subarray((e - 1) * W, e * W), (e - 1) * W);
+      for (let p = e - 2; p >= s; p--) {
+        const o = p * W;
+        for (let j = 0; j < sw; j++) {
+          const v = line[o + j];
+          const u = r[o + W + j];
+          r[o + j] = v < u ? v : u;
+        }
+      }
+    }
+    for (let y = 0; y < h; y++) {
+      const ro = (y + a + pad) * W;
+      const go = ro + (k - 1) * W;
+      const o = y * w + x0;
+      if (combine) {
+        for (let j = 0; j < sw; j++) {
+          const u = r[ro + j];
+          const v = g[go + j];
+          let m = u < v ? u : v;
+          const d = dst[o + j];
+          if (d < m) m = d;
+          dst[o + j] = m;
+        }
+      } else {
+        for (let j = 0; j < sw; j++) {
+          const u = r[ro + j];
+          const v = g[go + j];
+          dst[o + j] = u < v ? u : v;
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Running maximum (dilate) or minimum (erode) along rows (horizontal) or columns (vertical) of a
+ * w × h image; values outside the image do not count (OpenCV's default border). van Herk /
+ * Gil-Werman: blocks of k = b - a values with a running extremum from each block's start (g) and to
+ * its end (r); a window is then r at its first and g at its last value, about three comparisons per
+ * value whatever k is. `combine`: into what `dst` holds.
+ */
+function slideAll(src: Uint8Array, dst: Uint8Array, w: number, h: number, vertical: boolean, a: number, b: number, max: boolean, combine: boolean): void {
+  const f = vertical ? (max ? vMax : vMin) : max ? hMax : hMin;
+  f(src, dst, w, h, a, b, combine);
+}
+
 function morph(src: Img, k: Kernel, dilate: boolean): Img {
   const { w, h } = src;
   const ax = Math.trunc(k.w / 2);
   const ay = Math.trunc(k.h / 2);
-  const offs: [number, number][] = [];
-  for (let i = 0; i < k.h; i++) for (let j = 0; j < k.w; j++) if (k.m[i * k.w + j]) offs.push([j - ax, i - ay]);
   const out = img(w, h);
-  const s = src.d;
-  // separable when the kernel is a full rectangle
-  const full = offs.length === k.w * k.h;
-  if (full) {
-    const tmp = new Uint8Array(w * h);
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        let v = dilate ? 0 : 255;
-        for (let j = 0; j < k.w; j++) {
-          const xx = x + j - ax;
-          if (xx < 0 || xx >= w) continue;
-          const p = s[y * w + xx];
-          v = dilate ? (p > v ? p : v) : p < v ? p : v;
-        }
-        tmp[y * w + x] = v;
-      }
-    }
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        let v = dilate ? 0 : 255;
-        for (let i = 0; i < k.h; i++) {
-          const yy = y + i - ay;
-          if (yy < 0 || yy >= h) continue;
-          const p = tmp[yy * w + x];
-          v = dilate ? (p > v ? p : v) : p < v ? p : v;
-        }
-        out.d[y * w + x] = v;
-      }
-    }
-    return out;
-  }
-  // row runs of the kernel: for each kernel row, the [j0, j1) columns (ellipse rows are runs)
+  // the kernel's rows as runs [a, b) of columns (a full rectangle or an ellipse: one run per row)
   const runs: [number, number, number][] = [];
   for (let i = 0; i < k.h; i++) {
     let j0 = -1;
@@ -391,39 +567,25 @@ function morph(src: Img, k: Kernel, dilate: boolean): Img {
     for (let j = 0; j < k.w; j++) if (k.m[i * k.w + j]) (j0 = j0 < 0 ? j : j0), (j1 = j + 1);
     if (j0 >= 0) runs.push([i - ay, j0 - ax, j1 - ax]);
   }
-  // per run width: horizontal running max/min, then combine rows
-  const cache = new Map<string, Uint8Array>();
-  const horiz = (a: number, b: number): Uint8Array => {
-    const key = `${a},${b}`;
-    let r = cache.get(key);
-    if (r) return r;
-    r = new Uint8Array(w * h);
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        let v = dilate ? 0 : 255;
-        const x0 = Math.max(0, x + a);
-        const x1 = Math.min(w, x + b);
-        for (let xx = x0; xx < x1; xx++) {
-          const p = s[y * w + xx];
-          v = dilate ? (p > v ? p : v) : p < v ? p : v;
-        }
-        r[y * w + x] = v;
-      }
-    }
-    cache.set(key, r);
-    return r;
-  };
   out.d.fill(dilate ? 0 : 255);
+  if (!runs.length) return out;
+  // per run: the horizontal extremum once, then the vertical one over each block of consecutive kernel
+  // rows with that run (max / min are order-free, so this is the same as row by row)
+  const horiz = new Map<string, { a: number; b: number; dys: number[] }>();
   for (const [dy, a, b] of runs) {
-    const r = horiz(a, b);
-    for (let y = 0; y < h; y++) {
-      const yy = y + dy;
-      if (yy < 0 || yy >= h) continue;
-      for (let x = 0; x < w; x++) {
-        const p = r[yy * w + x];
-        const o = y * w + x;
-        if (dilate ? p > out.d[o] : p < out.d[o]) out.d[o] = p;
-      }
+    const key = `${a},${b}`;
+    const e = horiz.get(key) ?? { a, b, dys: [] };
+    e.dys.push(dy);
+    horiz.set(key, e);
+  }
+  const tmp = new Uint8Array(w * h);
+  for (const { a, b, dys } of horiz.values()) {
+    slideAll(src.d, tmp, w, h, false, a, b, dilate, false);
+    for (let i = 0; i < dys.length; ) {
+      let j = i;
+      while (j + 1 < dys.length && dys[j + 1] === dys[j] + 1) j++;
+      slideAll(tmp, out.d, w, h, true, dys[i], dys[j] + 1, dilate, true);
+      i = j + 1;
     }
   }
   return out;

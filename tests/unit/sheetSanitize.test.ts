@@ -43,6 +43,17 @@ describe('sheet data sanitizer', () => {
     expect(copy.arrangements.hard.notes[0].pin).toEqual(song.arrangements.hard.notes[0].pin);
   });
 
+  it("keeps an edited swung song's swing (a damaged swing value goes, the lock stays)", () => {
+    const s = straightSong();
+    const grid = ensureSheet(s, 'hard').grid;
+    const swung = { ...structuredClone(s), sheet: { v: 1 as const, grid: { ...grid, swing: 0.66 } } };
+    sanitizeSheetData(swung);
+    expect(swung.sheet.grid.swing).toBe(0.66);
+    const bad = { ...structuredClone(s), sheet: { v: 1 as const, grid: { ...grid, swing: 3 } } };
+    sanitizeSheetData(bad);
+    expect(bad.sheet.grid).toEqual(grid);
+  });
+
   it('drops a damaged lock with every pin; an old song is untouched', () => {
     const s = straightSong();
     const old = structuredClone(s);

@@ -1,12 +1,13 @@
 /** Builds the notation Score of an arrangement: grid → quantize → voices → clefs/octave marks → tempo marks. */
 import type { Difficulty, KeyInfo, Note, PedalRange, SheetGridLock, SheetKey, SheetMark, SheetMeter, SheetTempo, TempoInfo, TempoUnit } from '../music/types';
 import { chooseClefs, findOttavas } from './clefs';
-import { buildGrid, gridFromLock } from './grid';
+import { buildGrid, gridFromLock, SHEET_RHYTHM } from './grid';
 import { quantize, type RawNote } from './quantize';
 import { keyFifths } from './spelling';
 import { keyAt, minorTonicOf } from './keys';
 import { autoKeySections, spellingKeys } from './keyPlan';
-import { DIV, LEVEL_RULES, type ClefSign, type KeySig, type NoteMarks, type Score, type StaffVoices, type TempoMark, type TimeMap } from './types';
+import { decompose } from './rhythm';
+import { DIV, LEVEL_RULES, PLAYED_HARD, type ClefSign, type KeySig, type NoteMarks, type Score, type StaffVoices, type TempoMark, type TimeMap } from './types';
 import { assignVoices } from './voices';
 
 export interface ScoreInput {
@@ -93,11 +94,24 @@ function inferredTempoMarks(time: TimeMap, measureStartTimes: number[], measureC
   return marks;
 }
 
+/** Whether [on, off) is written as one undotted, untied, non-triplet note (inside one measure). */
+function plainValue(time: TimeMap, triplets: Set<number>, on: number, off: number): boolean {
+  const m = time.measureOf(on);
+  if (off <= on || time.measureOf(off - 1) !== m) return false;
+  const mt = time.meterAt(m);
+  const ctx = { measureStart: time.measureStart(m), measureLen: time.measureLenAt(m), beatLen: mt.beatLen, compound: mt.compound, isTriplet: (k: number) => triplets.has(k) };
+  const p = decompose(on, off, ctx);
+  return p.length === 1 && !p[0].dots && !p[0].triplet;
+}
+
 export function buildScore(input: ScoreInput): Score {
   const { tempo, duration, level } = input;
   const notes = input.notes.filter((n) => Number.isFinite(n.start) && Number.isFinite(n.dur) && n.midi >= 0 && n.midi <= 127);
   const time = input.lock ? gridFromLock(input.lock, tempo.source, input.meters) : buildGrid(tempo, duration, notes);
-  const base = LEVEL_RULES[level];
+  // played timing (an audio transcription, a played-in MIDI file): Hard writes note ends before
+  // rests on the 8th grid, unless the sheet was edited before that rule (its lock keeps the old look)
+  const played = level === 'hard' && time.source !== 'midi' && (input.lock ? (input.lock.rhythm ?? 0) : SHEET_RHYTHM) >= 1;
+  const base = played ? { ...LEVEL_RULES[level], ...PLAYED_HARD } : LEVEL_RULES[level];
   // compound meters (6/8 …): no triplets, rests on the dotted-quarter beat (Easy) or 8ths, and a
   // lone 8th stays an 8th (the quarter grid is not a unit there)
   const rules = time.compound
@@ -121,6 +135,7 @@ export function buildScore(input: ScoreInput): Score {
         }
       : (pos: number) => (pos - time.measureStart(time.measureOf(pos))) % time.beatLen === 0,
     tripletQuarters: q.tripletQuarters,
+    plain: (on: number, off: number) => plainValue(time, q.tripletQuarters, on, off),
   };
   const staves = ([1, 2] as const).map(
     (s): StaffVoices => ({ staff: s, voices: assignVoices(q.notes.filter((n) => n.staff === s), s, rules, vctx) }),

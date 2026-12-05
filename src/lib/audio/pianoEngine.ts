@@ -13,6 +13,7 @@ import { SampleLibrary } from './sampleLibrary';
 import { getPreset, type PianoPreset } from './presets';
 import { Chorus, impulseResponse } from './effects';
 import { DEFAULT_AUDIO_SETTINGS, type AudioSettings } from './types';
+import type { Hand } from '../music/types';
 
 interface Voice {
   midi: number;
@@ -162,11 +163,18 @@ export class PianoEngine {
     return this.settings;
   }
 
+  /** The per-hand volume (1 for live playing and for settings saved before it existed). */
+  private handGain(hand: Hand | undefined): number {
+    const v = hand === 'L' ? this.settings.leftHandVolume : hand === 'R' ? this.settings.rightHandVolume : 1;
+    return Number.isFinite(v) ? Math.max(0, Math.min(1.5, v)) : 1;
+  }
+
   /**
    * Start a note. `velocity` is 0..1. `tag` identifies the note so its note-off releases
-   * exactly this voice even when same-pitch notes overlap.
+   * exactly this voice even when same-pitch notes overlap. `hand`: the note's hand, for the
+   * per-hand volume (live playing has none).
    */
-  noteOn(midi: number, velocity: number, time: number, tag = -1): void {
+  noteOn(midi: number, velocity: number, time: number, tag = -1, hand?: Hand): void {
     const lib = this.library;
     if (!lib) return;
     const t = Math.max(time, this.ctx.currentTime);
@@ -189,7 +197,7 @@ export class PianoEngine {
     const gain = this.ctx.createGain();
     // within-layer level adjustment, then a gentle overall dynamic curve
     const layerRatio = Math.pow(v127 / pick.layerVel, 1.1);
-    const level = Math.min(1.8, Math.max(0.35, layerRatio)) * (0.55 + 0.45 * shaped);
+    const level = Math.min(1.8, Math.max(0.35, layerRatio)) * (0.55 + 0.45 * shaped) * this.handGain(hand);
     gain.gain.setValueAtTime(level, t);
     let node: AudioNode = src;
     if (this.preset.velocityFilter) {

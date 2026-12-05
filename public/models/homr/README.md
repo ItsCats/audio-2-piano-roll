@@ -16,7 +16,7 @@ Cache API (`src/lib/omr/homr/worker.ts`, sha256-checked).
 |---|---|---|---|
 | Segmentation (staff lines, noteheads, stems, clefs, other symbols) | `segnet.fp16w.onnx`, 28,682,926 bytes, 4 pieces | `segnet_308-3296ccd40960f90ca6ab9c035cca945675d30a0f.onnx` (57,311,361 bytes) | weights stored as float16 and cast to float32 inside the graph |
 | Transformer encoder | `encoder.int8.onnx`, 17,142,614 bytes, 2 pieces | `encoder_pytorch_model_509-2293bba14bfea47d9d28411339362af15fce4c31.onnx` (52,861,122 bytes) | onnxruntime dynamic quantisation of MatMul / Gemm weights to int8 |
-| Transformer decoder (with key/value cache) | `decoder.int8.onnx`, 47,356,003 bytes, 5 pieces | `decoder_pytorch_model_509-2293bba14bfea47d9d28411339362af15fce4c31.onnx` | none (homr ships it with int8 weights already) |
+| Transformer decoder | `decoder.loop.onnx`, 47,319,762 bytes, 5 pieces | `decoder_pytorch_model_509-2293bba14bfea47d9d28411339362af15fce4c31.onnx` (int8 weights already) | rearranged, same weights and tokens: the cross-attention keys / values are computed once per staff, and the greedy steps run inside the graph (an ONNX Loop); see below |
 
 **Where the originals come from:** homr's release `onnx_checkpoints`,
 https://github.com/liebharc/homr/releases/tag/onnx_checkpoints (the files homr 0.7.1 downloads on first
@@ -25,7 +25,7 @@ run, from `https://github.com/liebharc/homr/releases/download/onnx_checkpoints/`
 https://github.com/liebharc/homr). homr licenses them under the AGPL version 3 only (`AGPL-3.0` in its
 `pyproject.toml`, no "or any later version").
 
-Total download 93.2 MB. Each piece (`*.partN.bin`) is under Netlify's 10 MB per file; the sizes and
+Total download 93.1 MB. Each piece (`*.partN.bin`) is under Netlify's 10 MB per file; the sizes and
 sha256 of the joined files are in `src/lib/omr/homr/manifest.ts`. Made with `tests/homr/convert_models.py`
 and `tests/homr/package_models.py` (onnx 1.23.2, onnxruntime 1.31.1); these scripts are part of the
 corresponding source of the converted files. In the browser the float16 weights are expanded back to
@@ -98,7 +98,34 @@ intermediate results on two generated pages.
 corners first, `src/lib/omr/homr/page.ts`, then homr's own steps run): notes F1 0.985 on the synthetic photos
 (one page lost part of a staff; 1.000 uncropped) and 0.993 on the real photos (0.987 uncropped).
 
-**Speed** (headless Chromium, `tests/e2e/homr-bench.mjs`, models from the cache, on a 4-core machine that
+**The decoder, rearranged** (`tests/homr/fast_decoder.py`, then `tests/homr/loop_decoder.py`). homr's export
+re-sends the encoder output at the first step and then appends the projection of its first row to the
+cross-attention cache once per step, so the website copied about 42 MB of keys / values and all 32 caches
+into and out of WebAssembly at every step (8–13 ms of a 26–31 ms step). The rewrite computes the keys /
+values of the whole context once, plus the first row's as one extra row whose score gets log(step) added
+(the same softmax as that row s times; -1e9 at step 0, from a float32 table the website code wrote), and
+an ONNX Loop takes the greedy steps (ArgMax, the first of equal maxima as before; stop at the end token),
+so a staff is one `run()`. Tokens and MusicXML are byte-identical to the original decoder on all 36 test
+pages (Node, and 4 checked in Chromium); the decoder's time fell from 7.6 s per staff to about 0.5–1 s.
+Also with the same result: segmentation windows of one flat value (blank paper) run once per value
+(19–52 % of a clean page's windows; none on photos), and `cv.ts` dilate / erode use running extrema
+(2–2.5 times faster).
+
+**Speed since 2026-12-05** (headless Chromium, `tests/e2e/homr-bench.mjs`, models from the cache, CPU only
+(no WebGPU adapter), 4-core machine, mostly quiet):
+
+| page | systems | 3 threads | 1 thread |
+|---|---|---|---|
+| clean (made-up) | 2 | 15 s | 24 s |
+| real engraved, Bach chorale | 3 | 19 s | 38 s |
+| real engraved, étude | 5 | 24 s | 48 s |
+| real photo, Bach chorale | 3 | 25 s | – |
+| real photo, étude | 5 | 25 s | – |
+
+Segmentation is now most of it (7–16 s with 3 threads); where the browser has WebGPU it runs there
+(`worker.ts`, falls back to the CPU), which this machine could not time.
+
+**Speed before that** (headless Chromium, `tests/e2e/homr-bench.mjs`, models from the cache, on a 4-core machine that
 another browser job was using at the same time, so these are upper bounds):
 
 | page | systems | 3 threads (cross-origin isolated) | 1 thread |
