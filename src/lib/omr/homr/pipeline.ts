@@ -88,25 +88,66 @@ function checkAbort(signal?: AbortSignal) {
   if (signal?.aborted) throw new DOMException('Sheet-music reading cancelled', 'AbortError');
 }
 
-/** Segmentation of the CLAHE page, window by window (homr inference_segnet.inference). */
-async function segment(pre: Img, infer: HomrInfer, opts: ReadPageOptions): Promise<Predictions> {
+/** the value of a window whose pixels are all the same (blank paper after CLAHE), else -1 */
+function uniformValue(win: Float32Array): number {
+  const v = win[0];
+  for (let i = 1; i < win.length; i++) if (win[i] !== v) return -1;
+  return v;
+}
+
+/**
+ * Segmentation of the CLAHE page, window by window (homr inference_segnet.inference). A window of
+ * one flat value (blank paper; up to half of a clean page) has the same classes wherever it is, so
+ * the network runs once per value and the other such windows reuse its classes: the same result.
+ */
+export async function segment(pre: Img, infer: HomrInfer, opts: ReadPageOptions): Promise<Predictions> {
   const origins = patchOrigins(pre.w, pre.h);
   const merger = new PatchMerger(pre.w, pre.h);
   const plane = 3 * WIN * WIN;
-  const cls = new Uint8Array(WIN * WIN);
   const batchSize = Math.max(1, opts.segBatch ?? SEG_BATCH);
-  for (let i = 0; i < origins.length; i += batchSize) {
-    checkAbort(opts.signal);
-    const n = Math.min(batchSize, origins.length - i);
-    const batch = new Float32Array(n * plane);
-    for (let k = 0; k < n; k++) extractPatch(pre, origins[i + k][0], origins[i + k][1], batch.subarray(k * plane, (k + 1) * plane));
-    const logits = await infer.segment(batch, n);
+  const flat = new Map<number, Uint8Array>();
+  /** windows waiting for the network: origin index, flat value (-1: none) */
+  let queue: { i: number; v: number }[] = [];
+  let batch = new Float32Array(batchSize * plane);
+  let done = 0;
+  const run = async () => {
+    const n = queue.length;
+    const logits = await infer.segment(n === batchSize ? batch : batch.slice(0, n * plane), n);
     for (let k = 0; k < n; k++) {
+      const cls = new Uint8Array(WIN * WIN);
       argmaxClasses(logits, k * 6 * WIN * WIN, cls);
-      merger.add(origins[i + k][0], origins[i + k][1], cls);
+      const { i, v } = queue[k];
+      merger.add(origins[i][0], origins[i][1], cls);
+      if (v >= 0) flat.set(v, cls);
     }
-    opts.onProgress?.({ stage: 'segmenting', progress: (i + n) / origins.length });
+    done += n;
+    queue = [];
+    batch = new Float32Array(batchSize * plane);
+    opts.onProgress?.({ stage: 'segmenting', progress: done / origins.length });
+  };
+  /** flat windows waiting for their value's first run */
+  const later: { i: number; v: number }[] = [];
+  for (let i = 0; i < origins.length; i++) {
+    checkAbort(opts.signal);
+    const k = queue.length;
+    const win = batch.subarray(k * plane, (k + 1) * plane);
+    extractPatch(pre, origins[i][0], origins[i][1], win);
+    const v = uniformValue(win);
+    if (v >= 0 && (flat.has(v) || queue.some((q) => q.v === v))) {
+      const cls = flat.get(v);
+      if (cls) {
+        merger.add(origins[i][0], origins[i][1], cls);
+        done++;
+      } else later.push({ i, v });
+      continue;
+    }
+    queue.push({ i, v });
+    if (queue.length === batchSize) await run();
   }
+  if (queue.length) await run();
+  for (const { i, v } of later) merger.add(origins[i][0], origins[i][1], flat.get(v)!);
+  done += later.length;
+  opts.onProgress?.({ stage: 'segmenting', progress: 1 });
   const classes = merger.classes();
   if (opts.dump) opts.dump.classes = classes;
   return masksFromClasses(classes, pre.w, pre.h);

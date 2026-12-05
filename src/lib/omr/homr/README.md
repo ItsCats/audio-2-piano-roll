@@ -62,6 +62,10 @@ What was changed (summary, as the AGPL asks modified versions to state):
   chosen by where the clef and key-signature boxes sit on the staffs (at the start when upright: 17 of
   17 on a test page, at the end upside down: 13 of 13); a test page turned clockwise came back with
   MusicXML identical to the upright page's.
+- Speed, with the same result: segmentation windows of one flat value (blank paper; 19–52 % of a clean
+  page's 54 windows on the test pages, none on photos) run through the network once per value and the
+  others reuse its classes (`pipeline.ts` `segment`; byte-identical MusicXML on the 18 clean test
+  pages).
 
 Known differences from Python homr (measured, see `public/models/homr/README.md`):
 
