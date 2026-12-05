@@ -12,6 +12,9 @@ export interface AudioSettings {
   brightness: number; // -1..1 tone tilt on top of the preset
   /** 0 = every note at the same loudness, 1 = full dynamics from the arrangement */
   velocitySensitivity: number;
+  /** loudness of the left / right hand's notes, 1 = as arranged (0..1.5) */
+  leftHandVolume: number;
+  rightHandVolume: number;
   pedalEnabled: boolean;
   mechanicalNoise: boolean;
 }
@@ -25,6 +28,8 @@ export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
   chorus: 0,
   brightness: 0,
   velocitySensitivity: 0.9,
+  leftHandVolume: 1,
+  rightHandVolume: 1,
   pedalEnabled: true,
   mechanicalNoise: true,
 };

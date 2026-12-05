@@ -53,7 +53,7 @@ noises ─┘                                                            └─�
 | Upright Piano | Upright KW | woody, velocity filter, room |
 | Soft Piano | Salamander | layer bias −, dark low-pass, more reverb |
 
-User controls: volume, tone (brightness), dynamics (velocity sensitivity), reverb type and amount, chorus, pedal on/off, mechanical noise on/off, and a separate level for the original recording (A/B comparison with the transcription).
+User controls: volume, a level for each hand (0–150 %, applied per note, also in WAV and video exports), tone (brightness), dynamics (velocity sensitivity), reverb type and amount, chorus, pedal on/off, mechanical noise on/off, and a separate level for the original recording (A/B comparison with the transcription).
 
 ## Live scheduling
 
