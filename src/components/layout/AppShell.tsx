@@ -1,6 +1,7 @@
 import { useLayoutEffect } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { Home, Upload, Piano, Guitar, Library, Settings as SettingsIcon, Gauge, Heart, Code } from 'lucide-react';
+import { Home, Upload, Piano, Guitar, Library, Settings as SettingsIcon, Gauge, Heart, Code, MonitorPlay } from 'lucide-react';
+import { YOUTUBE_CHANNEL_URL } from '../../lib/social';
 import { SOURCE_CODE_LABEL, SOURCE_CODE_URL } from '../../lib/credits';
 import { cn } from '../ui';
 import { Toaster } from './Toaster';
@@ -98,6 +99,14 @@ export function AppShell() {
             >
               <Gauge size={14} /> How accurate is it?
             </NavLink>
+            <a
+              href={YOUTUBE_CHANNEL_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="focus-ring mt-0.5 flex items-center gap-2 rounded-lg px-2 py-1.5 text-[12px] text-ink-300 hover:text-ink-100"
+            >
+              <MonitorPlay size={14} /> Tutorials on YouTube
+            </a>
             <NavLink
               to="/credits"
               className={({ isActive }) =>

@@ -1,5 +1,6 @@
 import { useNavigate, Link } from 'react-router-dom';
-import { PlayCircle, MonitorSpeaker, Music2, Keyboard, ArrowRight, Upload, Gauge, Film } from 'lucide-react';
+import { PlayCircle, MonitorSpeaker, Music2, Keyboard, ArrowRight, Upload, Gauge, Film, MonitorPlay } from 'lucide-react';
+import { YOUTUBE_CHANNEL_URL, YOUTUBE_DEMO_URL } from '../lib/social';
 import { Dropzone } from '../components/import/Dropzone';
 import { SongCard } from '../components/SongCard';
 import { useLibrary } from '../state/libraryStore';
@@ -67,6 +68,16 @@ export function HomePage() {
               <span className="flex items-center gap-1.5"><Music2 size={14} className="text-accent-400" /> Easy · Medium · Hard</span>
               <span className="flex items-center gap-1.5"><Film size={14} className="text-accent-400" /> Save it as a 1080p video</span>
             </div>
+            <p className="mt-4 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-ink-300">
+              <MonitorPlay size={15} className="text-accent-400" />
+              <a href={YOUTUBE_DEMO_URL} target="_blank" rel="noopener noreferrer" className="focus-ring rounded text-accent-400 hover:text-accent-300">
+                Watch the 2-minute demo
+              </a>
+              <span aria-hidden="true">·</span>
+              <a href={YOUTUBE_CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="focus-ring rounded text-accent-400 hover:text-accent-300">
+                Tutorials on YouTube
+              </a>
+            </p>
           </div>
           <Dropzone onFile={onFile} />
         </section>
