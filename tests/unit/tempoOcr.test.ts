@@ -1,7 +1,7 @@
 // Tempo read from a page picture (src/lib/omr/tempoOcr.ts): what is read, and the files it needs.
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { ocrCropSize, ocrLines, sparseLines } from '../../src/lib/omr/tempoOcr';
+import { firstStaffTop, ocrCropSize, ocrLines, sparseLines } from '../../src/lib/omr/tempoOcr';
 import { tempoFromLines } from '../../src/lib/score/pageTempo';
 import { OCR_FILES } from '../../scripts/ocr-assets';
 
@@ -28,10 +28,23 @@ describe('tempo from a page picture', () => {
     expect(tempoFromLines(['Allegro, molto agitato (J = 96)'], { ocr: true })).toMatchObject({ bpm: 96, guess: false });
     expect(tempoFromLines(sparseLines('Sinfonia\n= 55\nJ =72'), { ocr: true })).toMatchObject({ bpm: 72 });
   });
-  it('reads the top of the page at about 2000 px wide (never more than 2x)', () => {
+  it('reads the top of the page at about 2000 px wide (a small picture enlarged up to 4x)', () => {
     expect(ocrCropSize(1275, 1650)).toMatchObject({ srcH: 660, outW: 2000 });
-    expect(ocrCropSize(800, 1000).scale).toBe(2);
+    expect(ocrCropSize(500, 660)).toMatchObject({ scale: 4, outW: 2000, srcH: 264 });
+    expect(ocrCropSize(500, 660, 88)).toMatchObject({ srcH: 88, outH: 352 });
+    expect(ocrCropSize(300, 400).scale).toBe(4);
     expect(ocrCropSize(4000, 3000)).toMatchObject({ srcH: 1200, outW: 2000, outH: 600 });
+  });
+  it('finds the first staff (five evenly spaced long lines), below the title and tempo mark', () => {
+    const w = 400;
+    const h = 600;
+    const d = new Uint8Array(w * h).fill(255);
+    const row = (y: number, x0 = 20, x1 = 380) => d.fill(0, y * w + x0, y * w + x1);
+    row(30, 100, 300); // the title: short, not a staff line
+    row(60); // a lone rule under the title
+    for (const y of [100, 108, 116, 124, 132]) row(y);
+    expect(firstStaffTop({ w, h, d })).toBe(100);
+    expect(firstStaffTop({ w, h, d: new Uint8Array(w * h).fill(255) })).toBeNull();
   });
   it('the OCR files come from installed packages (served under /ocr/, nothing from a CDN)', () => {
     for (const rel of Object.values(OCR_FILES)) expect(fs.existsSync(rel), rel).toBe(true);

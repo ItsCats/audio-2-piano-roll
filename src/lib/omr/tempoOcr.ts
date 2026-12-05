@@ -34,15 +34,46 @@ function wasmSimd(): boolean {
   }
 }
 
-/** The size the top of the page is read at: the top share of the page, OCR_WIDTH wide (never above 2x). */
-export function ocrCropSize(w: number, h: number): { srcH: number; scale: number; outW: number; outH: number } {
-  const srcH = Math.max(1, Math.round(h * OCR_TOP_SHARE));
-  const scale = Math.min(2, OCR_WIDTH / Math.max(1, w));
+/**
+ * The size the top of the page is read at: from the top down to `srcH` (the first staff, else the top
+ * share of the page), OCR_WIDTH wide. A small picture is enlarged up to 4x: in a 500 px screenshot a
+ * tempo mark is about 7 px tall.
+ */
+export function ocrCropSize(w: number, h: number, srcH = Math.round(h * OCR_TOP_SHARE)): { srcH: number; scale: number; outW: number; outH: number } {
+  srcH = Math.max(1, Math.min(h, srcH));
+  const scale = Math.min(4, OCR_WIDTH / Math.max(1, w));
   return { srcH, scale, outW: Math.max(1, Math.round(w * scale)), outH: Math.max(1, Math.round(srcH * scale)) };
 }
 
+/**
+ * The top of the first staff (its top line's row), or null when no staff is found in the top share of
+ * the page (a tilted scan or photo: its lines don't fill a row). Above it are the title, the composer and
+ * the tempo mark: reading only that part keeps staff lines and notes from drowning out a small mark.
+ * A staff: five long dark lines, evenly spaced.
+ */
+export function firstStaffTop(g: Gray): number | null {
+  const maxY = Math.round(g.h * OCR_TOP_SHARE);
+  const lines: { y0: number; y1: number }[] = [];
+  for (let y = 0; y < maxY; y++) {
+    let dark = 0;
+    for (let x = 0, i = y * g.w; x < g.w; x++, i++) if (g.d[i] < 192) dark++; // gray too: thin lines in a small picture
+    if (dark < g.w * 0.45) continue;
+    const last = lines[lines.length - 1];
+    if (last && y - last.y1 <= 1) last.y1 = y;
+    else lines.push({ y0: y, y1: y });
+  }
+  const mid = (l: { y0: number; y1: number }) => (l.y0 + l.y1) / 2;
+  for (let i = 0; i + 4 < lines.length; i++) {
+    const gaps = [1, 2, 3, 4].map((k) => mid(lines[i + k]) - mid(lines[i + k - 1]));
+    const avg = gaps.reduce((a, b) => a + b, 0) / 4;
+    if (avg >= 3 && avg <= g.w * 0.04 && gaps.every((d) => Math.abs(d - avg) <= Math.max(1.5, avg * 0.25))) return lines[i].y0;
+  }
+  return null;
+}
+
 function topOfPage(g: Gray): HTMLCanvasElement {
-  const { srcH, outW, outH } = ocrCropSize(g.w, g.h);
+  const staff = firstStaffTop(g);
+  const { srcH, outW, outH } = ocrCropSize(g.w, g.h, staff !== null && staff > g.h * 0.03 ? staff : undefined);
   const src = document.createElement('canvas');
   src.width = g.w;
   src.height = srcH;
