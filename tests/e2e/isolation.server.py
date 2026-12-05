@@ -5,9 +5,10 @@
 Netlify semantics reproduced (checked against the live site: a missing /assets/x.js that falls back
 to index.html still gets the /assets/* Cache-Control, so rules match the *requested* path, and
 different header names from several matching rules are merged):
-  - existing files are served as-is (the [[redirects]] rules have no `force`: files shadow them);
+  - existing files are served as-is (the [[redirects]] rules have no `force`: files shadow them),
+    and /name is served from name.html when that file exists (the prerendered public pages);
   - anything else takes the first matching [[redirects]] rule: a rewrite to a file (the SPA rule
-    to /index.html, status 200), a 301/302 redirect (with `force`, before any file check), or to
+    to /app.html, status 200, or with status 404 for unknown addresses), a 301/302 redirect (with `force`, before any file check), or to
     /.netlify/functions/not-found, which answers like
     netlify/functions/not-found.ts (404, no-store) WITHOUT the [[headers]] rules (Netlify does not
     apply them to function responses); no matching rule is a plain 404;
@@ -87,6 +88,14 @@ class H(http.server.SimpleHTTPRequestHandler):
             return None
         if os.path.isfile(self.translate_path(self.path)):
             return super().send_head()
+        # a folder's index.html ('/' → index.html), and /import from import.html (the prerendered public pages)
+        if path0.endswith('/') and os.path.isfile(self.translate_path(path0 + 'index.html')):
+            self.path = path0 + 'index.html'
+            return super().send_head()
+        # Netlify serves /import from import.html (the prerendered public pages)
+        if path0 != '/' and not path0.endswith('/') and '.' not in path0.rsplit('/', 1)[-1] and os.path.isfile(self.translate_path(path0 + '.html')):
+            self.path = path0 + '.html'
+            return super().send_head()
         path = self.path.split('?', 1)[0].split('#', 1)[0]
         rule = next((r for rx, r in redirects if rx.match(path)), None)
         if rule and rule['to'] == NOT_FOUND_FN:
@@ -102,6 +111,14 @@ class H(http.server.SimpleHTTPRequestHandler):
         if rule and int(rule.get('status', 301)) == 200 and os.path.isfile(self.translate_path(rule['to'])):
             self.path = rule['to']
             return super().send_head()
+        if rule and int(rule.get('status', 301)) == 404 and os.path.isfile(self.translate_path(rule['to'])):
+            # a rewrite with a 404 status: the file's content, answered as "not found"
+            body = open(self.translate_path(rule['to']), 'rb').read()
+            self.send_response(404)
+            self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            return __import__('io').BytesIO(body)
         self.send_error(404)
         return None
 

@@ -5,6 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 import type { Plugin } from 'vite';
 import { fileURLToPath } from 'node:url';
 import { thirdPartyLicenses } from './scripts/third-party-licenses.ts';
+import { seoPrerender } from './scripts/seo-prerender.ts';
 
 // jsPDF's optional helpers, only used by features we never call (doc.html, addSvgAsImage)
 const jspdfStub = fileURLToPath(new URL('./src/lib/sheet/stub.ts', import.meta.url));
@@ -15,7 +16,7 @@ const jspdfStub = fileURLToPath(new URL('./src/lib/sheet/stub.ts', import.meta.u
  * credentialless; unknown paths don't (src/lib/isolation.ts). Test harness pages under /tests/ stay non-isolated (their measurements
  * are single-threaded baselines) unless opened with ?coi=1.
  */
-const ISOLATED_ROUTES = [/^\/$/, /^\/import$/, /^\/studio$/, /^\/studio\/[^/]+$/, /^\/library$/, /^\/settings$/, /^\/accuracy$/, /^\/credits$/, /^\/privacy$/, /^\/terms$/, /^\/copyright$/, /^\/index\.html$/];
+const ISOLATED_ROUTES = [/^\/$/, /^\/import$/, /^\/studio$/, /^\/studio\/[^/]+$/, /^\/library$/, /^\/settings$/, /^\/accuracy$/, /^\/credits$/, /^\/privacy$/, /^\/terms$/, /^\/copyright$/, /^\/index\.html$/, /^\/audio-to-piano-roll$/, /^\/piano-tutorial-video-maker$/, /^\/mp3-to-midi$/, /^\/audio-to-sheet-music$/, /^\/sheet-music-to-midi$/, /^\/midi-to-video$/, /^\/audio-to-guitar-tab$/, /^\/learn-piano-by-ear$/, /^\/compare$/];
 function crossOriginIsolation(): Plugin {
   const apply = (req: { url?: string; headers: Record<string, string | string[] | undefined> }, res: { setHeader(k: string, v: string): unknown }) => {
     const url = new URL(req.url ?? '/', 'http://x');
@@ -54,7 +55,7 @@ const licenses = thirdPartyLicenses({
 export default defineConfig({
   // the commit being built, for the source-code link (src/lib/credits.ts): VITE_COMMIT, else Netlify's COMMIT_REF
   define: { 'import.meta.env.VITE_COMMIT': JSON.stringify(process.env.VITE_COMMIT || process.env.COMMIT_REF || '') },
-  plugins: [react(), tailwindcss(), crossOriginIsolation(), licenses.plugin()],
+  plugins: [react(), tailwindcss(), crossOriginIsolation(), licenses.plugin(), seoPrerender()],
   worker: { format: 'es', plugins: () => [licenses.plugin()] },
   resolve: { alias: { html2canvas: jspdfStub, dompurify: jspdfStub, canvg: jspdfStub } },
   optimizeDeps: {

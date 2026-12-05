@@ -14,6 +14,7 @@ import { applySiteLook } from '../../lib/siteLook';
 import { useGuitarUi } from '../../state/guitarUi';
 import { useImport } from '../../state/importStore';
 import { hasGuitarPart } from '../../lib/guitar/sanitize';
+import { RouteHead } from '../../seo/RouteHead';
 
 export function Logo({ compact }: { compact?: boolean }) {
   return (
@@ -157,6 +158,7 @@ export function AppShell() {
       </nav>
       <Toaster />
       <InterruptedImportNotice />
+      <RouteHead />
     </div>
   );
 }

@@ -36,11 +36,30 @@
   status = 301
   force = true
 
-# Single-page app routing
+# Single-page app routing. Public pages are their own files, built with their text in them
+# (scripts/seo-prerender.ts: index.html, import.html, mp3-to-midi.html, ...), and Netlify serves
+# /import from import.html. The app-only pages get the bare app (app.html, kept out of search);
+# any other address gets it too, but with a real 404 status so search engines drop it.
+[[redirects]]
+  from = "/studio"
+  to = "/app.html"
+  status = 200
+[[redirects]]
+  from = "/studio/*"
+  to = "/app.html"
+  status = 200
+[[redirects]]
+  from = "/library"
+  to = "/app.html"
+  status = 200
+[[redirects]]
+  from = "/settings"
+  to = "/app.html"
+  status = 200
 [[redirects]]
   from = "/*"
-  to = "/index.html"
-  status = 200
+  to = "/app.html"
+  status = 404
 
 # Fingerprinted build assets never change. COEP here too: a worker script's own COEP decides
 # whether the worker (SCNet separation, Basic Pitch, CREPE) is cross-origin isolated.
@@ -179,6 +198,52 @@
     Cross-Origin-Embedder-Policy = "credentialless"
 [[headers]]
   for = "/copyright"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Embedder-Policy = "credentialless"
+# the pages written for search (src/seo/catalog.ts LANDING_PAGES)
+[[headers]]
+  for = "/audio-to-piano-roll"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Embedder-Policy = "credentialless"
+[[headers]]
+  for = "/piano-tutorial-video-maker"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Embedder-Policy = "credentialless"
+[[headers]]
+  for = "/mp3-to-midi"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Embedder-Policy = "credentialless"
+[[headers]]
+  for = "/audio-to-sheet-music"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Embedder-Policy = "credentialless"
+[[headers]]
+  for = "/sheet-music-to-midi"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Embedder-Policy = "credentialless"
+[[headers]]
+  for = "/midi-to-video"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Embedder-Policy = "credentialless"
+[[headers]]
+  for = "/audio-to-guitar-tab"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Embedder-Policy = "credentialless"
+[[headers]]
+  for = "/learn-piano-by-ear"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Embedder-Policy = "credentialless"
+[[headers]]
+  for = "/compare"
   [headers.values]
     Cross-Origin-Opener-Policy = "same-origin"
     Cross-Origin-Embedder-Policy = "credentialless"

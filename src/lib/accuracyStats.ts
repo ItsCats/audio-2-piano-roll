@@ -21,7 +21,7 @@
  * train split only (public/models/piano-student/README.md), so the same 5 test pieces are fair for them too.
  * "Basic model" = Basic Pitch, which "Piano solo" used before (and still uses where the piano models can't run).
  */
-export const ACCURACY_UPDATED = '2026-12-04';
+export const ACCURACY_UPDATED = '2026-12-05';
 
 export interface GlanceCard {
   icon: 'piano' | 'mic' | 'bass' | 'timer';
@@ -524,7 +524,7 @@ export const SHEET_READER = {
   metric:
     '“Notes right” counts notes found with the right pitch in the right order (missed and extra notes both count against it); a note still counts when it comes at the wrong time. “Rhythm right” also needs the time since the previous note to be right. Rows marked “not measured” have not been tested with that reader yet. On the 12 pages the Quick reader was tuned on it scored 93% / 84% (the Accurate reader: 100% / 100%); those are left out above because they flatter it.',
   speed:
-    'Accurate reader: 32–73 seconds per page on a computer in our tests (on a shared test machine, so these are upper bounds); on a phone we estimate 2–4.5 minutes per page. It needs about 1 GB of extra memory while it reads, which is close to what iPhone Safari allows one tab, so it may not work on a phone (if the page reloads, use the Quick reader). Quick reader: 20–35 seconds per page on a computer, about 50 seconds on a phone (estimated), and 0.5–1 GB of memory. Neither has been measured on a real phone yet; a phone reads up to 3 pages at a time. Each reader is downloaded once, the first time it is used.',
+    'Accurate reader: 32–73 seconds per page on a computer in our tests (on a shared test machine, so these are upper bounds); on an iPhone 17 Pro one page took about 35 seconds (one test, December 2026); older phones will be slower. It needs about 1 GB of extra memory while it reads, which is close to what iPhone Safari allows one tab, so on phones with less memory it may not work (if the page reloads, use the Quick reader). Quick reader: 20–35 seconds per page on a computer, about 50 seconds on a phone (estimated), and 0.5–1 GB of memory. The Quick reader has not been measured on a real phone yet; a phone reads up to 3 pages at a time. Each reader is downloaded once, the first time it is used.',
   limits: [
     { title: 'Printed music only', body: 'Both readers were measured on printed piano music and songs written on two staves. The Quick reader is made for two-stave piano music: a vocal line, more than two staves, or band and orchestra scores come out wrong.' },
     { title: 'Lay the page flat', body: 'A curved page, a blurry or dim photo comes out mostly wrong with the Quick reader, even with the corners set (not yet measured for the Accurate reader). Lay the page flat, light it evenly and hold the phone straight above it.' },

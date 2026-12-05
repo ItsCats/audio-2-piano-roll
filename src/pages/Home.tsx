@@ -8,6 +8,8 @@ import { useImport } from '../state/importStore';
 import { Button } from '../components/ui';
 import { toast } from '../state/toastStore';
 import { MovedBanner } from '../components/MovedBanner';
+import { HOME, LANDING_PAGES } from '../seo/catalog';
+import { Faqs } from '../components/seo/Faqs';
 
 export function HomePage() {
   const songs = useLibrary((s) => s.songs);
@@ -48,12 +50,12 @@ export function HomePage() {
           <div className="animate-fade-in">
             <p className="text-[12px] font-semibold tracking-[0.14em] text-accent-400 uppercase">Free · No sign-up</p>
             <h1 className="mt-3 text-[34px] leading-[1.1] font-semibold tracking-tight text-ink-50 md:text-[44px]">
-              Turn a song into <span className="text-ink-300">notes you can play.</span>
+              Turn any song into <span className="text-ink-300">piano notes you can play.</span>
             </h1>
             <p className="mt-4 max-w-lg text-[15px] leading-relaxed text-ink-300">
-              Drop in a song and Piano2Vision works out the notes, then shows them falling onto a keyboard so you can learn it by
-              watching. You also get a real grand piano sound, Easy, Medium and Hard versions, editing, practice tools and video
-              export.
+              Drop in a song (MP3, WAV or a video) and Piano2Vision works out the piano notes, then shows them falling onto a keyboard,
+              Synthesia-style, so you can learn it by watching. You also get a real grand piano sound, Easy, Medium and Hard versions,
+              editing, practice tools, and MIDI, sheet music and video export. Whole songs, no sign-up, and nothing is uploaded.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Button variant="primary" size="lg" onClick={() => navigate('/import')} icon={<Upload size={18} />}>
@@ -120,6 +122,28 @@ export function HomePage() {
             </div>
           )}
         </section>
+
+        <section>
+          <h2 className="mb-3 text-[13px] font-semibold tracking-wide text-ink-200">{HOME.guidesTitle}</h2>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {LANDING_PAGES.map((p) => (
+              <Link
+                key={p.path}
+                to={p.path}
+                className="focus-ring group flex flex-col gap-1.5 rounded-xl border border-ink-800 bg-ink-900/50 p-4 transition-colors hover:border-ink-600 hover:bg-ink-800"
+              >
+                <span className="flex items-center gap-1.5 text-[14px] font-medium text-ink-50">
+                  {p.nav} <ArrowRight size={14} className="text-ink-400 transition-transform group-hover:translate-x-0.5" />
+                </span>
+                <span className="text-[12.5px] leading-relaxed text-ink-300">{p.description}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        <div className="max-w-3xl">
+          <Faqs faqs={HOME.faqs} />
+        </div>
       </div>
     </div>
   );
