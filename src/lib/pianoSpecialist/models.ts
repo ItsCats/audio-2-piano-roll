@@ -15,10 +15,16 @@
  */
 export type PianoModelId = 'fast' | 'normal' | 'high';
 
+/**
+ * Every model the piano worker can run: the three piano solo models and the band model ('band': the Normal
+ * model trained further on band songs, used by "Full song"; never offered as a piano solo choice).
+ */
+export type ModelKey = PianoModelId | 'band';
+
 export const PIANO_MODEL_IDS: readonly PianoModelId[] = ['fast', 'normal', 'high'];
 
 export interface PianoModelInfo {
-  id: PianoModelId;
+  id: ModelKey;
   /** UI name */
   label: string;
   /** Cache API key (and the file's URL when it is not split) */
@@ -104,6 +110,34 @@ export const PIANO_MODELS: Record<PianoModelId, PianoModelInfo> = {
     thresholds: SMALL_THRESHOLDS,
   },
 };
+
+/**
+ * The band model ("Full song"): the Normal piano model (same network, 2.5 M numbers) trained further on 1,269
+ * band songs of Slakh2100 (CC BY 4.0; rendered from MIDI, every instrument's notes known), learning to write every
+ * pitched instrument except the drums as piano notes, at the octave it sounds in. 20% of what it heard was still
+ * solo piano (MAESTRO), so its weights stay CC BY-NC-SA 4.0. Measured 2026-12-05 on the 19 Slakh songs the site's
+ * band tests use (Track00001-00020, never trained on; note F1, onset within 50 ms, Python): 0.654 on the full mix,
+ * 0.658 on the separated accompaniment (no singing, no drums), against 0.501 for the Normal piano model and 0.426 /
+ * 0.480 for the Basic Pitch Full song result without / with the piano-model blend (through the app). Thresholds:
+ * the Normal model's (picked again on 21 Slakh validation songs: 0.3 was best for both).
+ */
+export const BAND_MODEL: PianoModelInfo = {
+  id: 'band',
+  label: 'Band model',
+  path: 'models/piano-student/piano-band.fp16.onnx',
+  sha256: 'edeeedd78ca55e66be8a98e7c89ded452b88104302386059175cca87b2a12624',
+  bytes: 6_083_863,
+  cachePrefix: 'piano2vision-piano-band-',
+  // the same network as Normal: the same speed and memory
+  secondsPerMinute: [15, 15, 9, 6, 6],
+  memBaseMB: 330,
+  memPerSecondMB: 0.25,
+  license: 'CC BY-NC-SA 4.0',
+  thresholds: SMALL_THRESHOLDS,
+};
+
+/** Every model by key (the piano solo ones and the band model). */
+export const MODELS: Record<ModelKey, PianoModelInfo> = { ...PIANO_MODELS, band: BAND_MODEL };
 
 /** Any stored value -> a model id ('normal' unless it is one of the three). */
 export function asPianoModelId(v: unknown): PianoModelId {

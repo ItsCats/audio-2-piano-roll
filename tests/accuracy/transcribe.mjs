@@ -29,6 +29,7 @@
  * the desktop speed (WASM threads); one run at a time. --presets specialist-normal / specialist-fast: the same
  * with the Normal / Fast piano solo model (src/lib/pianoSpecialist/models.ts).
  *
+ * --presets mix-band runs "Full song" with the band model (TranscribeOptions.bandModel; use with --separate).
  * --presets mix-blend runs "Full song + piano model" (TranscribeOptions.pianoBlend: the piano model on the
  * separated other stem, blended into the Full song result; use with --separate). With
  * --specialist-notes DIR the piano model's notes are cached there (DIR/<basename>.spec.f32, 6 float32
@@ -240,7 +241,7 @@ try {
       }
       const cacheFile = specCache && preset === 'mix-blend' ? path.join(specCache, `${name}.spec.f32`) : null;
       const cached = cacheFile && fs.existsSync(cacheFile) ? Array.from(new Float32Array(new Uint8Array(fs.readFileSync(cacheFile)).buffer)) : null;
-      if (separate || preset.startsWith('specialist') || preset === 'mix-blend') {
+      if (separate || preset.startsWith('specialist') || preset === 'mix-blend' || preset === 'mix-band') {
         // a fresh tab per separated / specialist run: per-song memory peaks, no heap carried over
         await page.close().catch(() => {});
         await openPage();

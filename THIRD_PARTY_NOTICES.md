@@ -110,6 +110,7 @@ root response and `/api/health` link to its source code (`SOURCE_CODE_URL`).
 | Work | License | Note |
 | --- | --- | --- |
 | [MAESTRO v3](https://magenta.tensorflow.org/datasets/maestro) (Google Magenta) | CC BY-NC-SA 4.0 | concert performances with exact MIDI; numbers on the Accuracy page come from them. No MAESTRO files are in this repository. |
+| [Slakh2100-redux](https://zenodo.org/records/4599666) (Manilow et al. 2019) | CC BY 4.0 | band songs with exact notes: Track00001–Track00020 are the band test set (Accuracy page). Its training split also trained the band model (`public/models/piano-student/`, see its LICENSE). No Slakh files are in this repository. |
 | [ASAP dataset](https://github.com/fosfrancesco/asap-dataset) | CC BY-NC-SA 4.0 | an aligned score, used for an earlier measurement |
 | [Musopen](https://musopen.org) | CC0 | one public-domain solo piano recording |
 | High-resolution Piano Transcription (PyTorch package `piano_transcription_inference`) | MIT; weights CC BY 4.0 | reference runs |

@@ -7,12 +7,13 @@
 // Preset 'mix-blend' = "Full song + piano model" (the Full song preset with TranscribeOptions.pianoBlend:
 // the piano model on the separated other stem, blended in; needs --separate). Its piano-model notes come
 // back packed (`specialistNotes`, 6 numbers each) so the harness can cache them (--specialist-notes).
+// Preset 'mix-band' = "Full song" with the band model (TranscribeOptions.bandModel; use with --separate as the app does).
 import { transcribeAudio, EXTRACTION_PRESETS } from '../../src/lib/transcription/pipeline';
 import { unpackSpecNotes } from '../../src/lib/music/pianoBlend';
 import { generateAllArrangements } from '../../src/lib/music/difficulty';
 import type { Note } from '../../src/lib/music/types';
 
-type Preset = keyof typeof EXTRACTION_PRESETS | 'specialist' | 'specialist-normal' | 'specialist-fast' | 'mix-blend';
+type Preset = keyof typeof EXTRACTION_PRESETS | 'specialist' | 'specialist-normal' | 'specialist-fast' | 'mix-blend' | 'mix-band';
 
 const slim = (notes: Note[]) =>
   notes.map((n) => ({ midi: n.midi, start: +n.start.toFixed(4), dur: +n.dur.toFixed(4), vel: +n.vel.toFixed(3), hand: n.hand, ...(n.role ? { role: n.role } : {}), ...(n.src ? { src: n.src } : {}) }));
@@ -33,7 +34,8 @@ async function transcribeUrl(url: string, preset: Preset, withPosteriors = false
   const specialist = preset === 'specialist' || preset === 'specialist-normal' || preset === 'specialist-fast';
   const pianoModel = preset === 'specialist-normal' ? 'normal' : preset === 'specialist-fast' ? 'fast' : 'high';
   const blend = preset === 'mix-blend';
-  const params = specialist ? EXTRACTION_PRESETS.piano : blend ? EXTRACTION_PRESETS.mix : EXTRACTION_PRESETS[preset];
+  const band = preset === 'mix-band';
+  const params = specialist ? EXTRACTION_PRESETS.piano : blend || band ? EXTRACTION_PRESETS.mix : EXTRACTION_PRESETS[preset];
   const t1 = performance.now();
   const res = await transcribeAudio(
     blob,
@@ -51,6 +53,7 @@ async function transcribeUrl(url: string, preset: Preset, withPosteriors = false
       ? { engine: 'piano-specialist', pianoModel }
       : {
           separate,
+          ...(band ? { bandModel: true } : {}),
           ...(blend ? { pianoBlend: true, ...(specialistNotes ? { specialistNotes: unpackSpecNotes(specialistNotes) } : {}), ...(pianoModelUrl ? { pianoModelUrl } : {}) } : {}),
         },
   );

@@ -45,7 +45,7 @@ import { gapCue, pitchContinues, pitchHeldEnd, pitchSupport, storedPitch, type S
 import { isMemoryConstrained, pageDeviceInfo } from './backendChoice';
 import { BROWSER_SEPARATION_MAX_SECONDS, DRUM_ENV_FPS, PIANO_PART_OLD_SERVER, longReason, pianoPartStem, separateStems, separationSupport, stemsFromBlobs, type SeparationResult } from '../separation';
 import { regressionToNotes, type RegressionOutputs } from '../pianoSpecialist/postprocess';
-import { PIANO_MODELS, type PianoModelId } from '../pianoSpecialist/models';
+import { MODELS, type ModelKey, type PianoModelId } from '../pianoSpecialist/models';
 import { watchWorker } from '../newVersion';
 // (protocol.ts is pure: the specialist's runtime itself is only loaded when it is used)
 
@@ -258,6 +258,16 @@ export interface TranscribeOptions {
   /** the piano model's file, instead of the shipped pieces (tests) */
   pianoModelUrl?: string;
   /**
+   * "Full song" with the band model (pianoSpecialist/models.ts BAND_MODEL): the instruments' notes come from
+   * the band model (on the separated accompaniment, or the whole recording when it was not separated) instead
+   * of Basic Pitch; the sung line is found and merged on top as before. No posteriors are stored (re-detection
+   * is not offered). A failure falls back to the Basic Pitch Full song result. Ignored with `pianoPart` and
+   * engine 'piano-specialist'; replaces `pianoBlend`.
+   */
+  bandModel?: boolean;
+  /** the band model's file, instead of the shipped one (tests) */
+  bandModelUrl?: string;
+  /**
    * Which piano solo model engine 'piano-specialist' runs (pianoSpecialist/models.ts): 'fast', 'normal' (small
    * students of the high-accuracy model) or 'high' (default). The "Full song + piano model" blend always uses 'high'.
    */
@@ -271,9 +281,11 @@ export interface TranscribeOptions {
    * 'piano-blend': right before the piano model starts (the import moves its crash marker there);
    * 'piano-blend-skipped': the blend was asked for but does not run for this song (a sung line, too
    * long, no separated stems; a warning says why);
-   * 'piano-model': `pianoPart` with the piano model: separation is over and the model starts next
+   * 'piano-model': `pianoPart` with the piano model: separation is over and the model starts next;
+   * 'band-model': `bandModel`: separation (and the sung line) are done and the band model starts next;
+   * 'band-model-done': it finished or failed (a failure: the Basic Pitch passes follow)
    */
-  onPhase?: (phase: 'piano-blend' | 'piano-blend-skipped' | 'piano-model') => void;
+  onPhase?: (phase: 'piano-blend' | 'piano-blend-skipped' | 'piano-model' | 'band-model' | 'band-model-done') => void;
 }
 
 /**
@@ -1037,6 +1049,21 @@ async function transcribeAudioOnce(
   }
   normalise(audio);
 
+  // ---- "Full song" with the band model: the instruments from the band model, the sung line on top
+  if (opts.bandModel) {
+    opts.onPhase?.('band-model');
+    try {
+      const band = await runBandModel(audio, duration, onProgress, signal, opts.bandModelUrl);
+      opts.onPhase?.('band-model-done');
+      return bandResult(band, melody, duration, params, warnings, t0, sep, vocalsBack, vocal, separationFailure);
+    } catch (err) {
+      if (signal?.aborted || (err as Error)?.name === 'AbortError') throw aborted();
+      console.warn('[transcription] band model failed', specialistFailureMessage(err, 'band'), err);
+      warnings.push(BAND_MODEL_FAILED);
+      opts.onPhase?.('band-model-done');
+    }
+  }
+
   // ---- accompaniment (or the full mix)
   const what = sep ? step('Finding notes: accompaniment') : 'Finding notes';
   const result = await runModel(audio, params, onProgress, signal, what);
@@ -1328,6 +1355,113 @@ async function transcribePianoPart(
   };
 }
 
+// ---------------------------------------------------------------- "Full song" with the band model
+
+/** Shown when the band model could not run (the song gets the Basic Pitch Full song result). */
+export const BAND_MODEL_FAILED = 'The band model could not run, so this song uses the older Full song method.';
+
+/**
+ * Left-hand notes of a band-model song are played this much softer (velocity factor), so the tune on top
+ * stands out: the band model writes every instrument, and the low ones (bass, chords, pads) otherwise cover
+ * it. The owner's listening test on a band song, 2026-12-05: the right hand "almost perfect", the left hand
+ * too loud; 0.6 (about 3 dB quieter below middle C) was the version kept.
+ */
+export const BAND_LEFT_HAND_VELOCITY = 0.6;
+
+/** Progress text of the band model run. */
+export function bandDetail(e: { stage: 'loading-model' | 'analyzing'; loaded?: number; total?: number; done?: number; segments?: number }): string {
+  if (e.stage === 'loading-model') {
+    if (e.total && e.loaded !== undefined && e.loaded < e.total) return `Downloading the band model, once (${Math.round(e.loaded / 1e6)} of ${Math.round(e.total / 1e6)} MB)`;
+    return 'Loading the band model';
+  }
+  return e.segments ? `Listening to the band (part ${Math.min(e.segments, (e.done ?? 0) + 1)} of ${e.segments})` : 'Listening to the band';
+}
+
+/** The band model on `audio` (at BP_SAMPLE_RATE, not changed), its notes; the worker is released afterwards. */
+async function runBandModel(
+  audio: Float32Array,
+  duration: number,
+  onProgress: (e: ProgressEvent) => void,
+  signal: AbortSignal | undefined,
+  modelUrl?: string,
+): Promise<{ notes: Note[]; threads: number }> {
+  onProgress({ stage: 'analyzing', progress: null, detail: 'Loading the band model' });
+  let runPianoSpecialist: typeof import('../pianoSpecialist').runPianoSpecialist;
+  try {
+    ({ runPianoSpecialist } = await import('../pianoSpecialist'));
+  } catch (err) {
+    throw new Error(SPECIALIST_CODE_FAILED, { cause: err });
+  }
+  const a16 = await resampleToAsync(audio, BP_SAMPLE_RATE, SPECIALIST_SAMPLE_RATE, { signal });
+  if (signal?.aborted) throw aborted();
+  const run = await runPianoSpecialist(
+    a16,
+    // one stage for download and listening: the plan's "analyzing" step (the vocal pass may have used it already)
+    (e) => onProgress({ stage: 'analyzing', progress: e.stage === 'analyzing' ? e.progress : null, detail: bandDetail(e) }),
+    signal,
+    { release: true, transfer: true, model: 'band', ...(modelUrl ? { modelUrl } : {}) },
+  );
+  return { notes: specialistNotes(run, duration, 'band'), threads: run.threads };
+}
+
+/**
+ * The band model's notes (and the sung line, when there is one) → the import's result: the sung line merged
+ * on top with its collisions removed and the hands assigned as for Basic Pitch's accompaniment (mergeMelody),
+ * the left hand played softer (BAND_LEFT_HAND_VELOCITY), the tempo from the band model's notes.
+ */
+export function bandNotes(band: Note[], melody: Note[], duration: number): Note[] {
+  return mergeMelody(band, melody, duration).map((n) =>
+    n.hand === 'L' && n.role !== 'melody' && n.vel !== undefined ? { ...n, vel: Math.round(n.vel * BAND_LEFT_HAND_VELOCITY * 1000) / 1000 } : n,
+  );
+}
+
+function bandResult(
+  band: { notes: Note[]; threads: number },
+  melody: Note[],
+  duration: number,
+  params: ExtractionParams,
+  warnings: string[],
+  t0: number,
+  sep: SeparationResult | null,
+  vocalsBack: boolean,
+  vocal: ModelRun | null,
+  separationFailure: TranscriptionResult['separationFailure'],
+): TranscriptionResult {
+  const notes = bandNotes(band.notes, melody, duration);
+  if (vocal && !melody.length) warnings.push('Singing was detected but no clear melody line could be extracted from it.');
+  if (notes.length === 0) warnings.push('No notes were detected.');
+  const tempo = transcriptionTempo(band.notes, notes, duration);
+  if (tempo.confidence < 0.15) warnings.push('Tempo could not be detected reliably; the beat grid and quantization may be off.');
+  return {
+    notes,
+    duration,
+    tempo,
+    key: detectKey(notes),
+    info: {
+      method: 'basic-pitch',
+      estimated: true,
+      params,
+      backend: band.threads > 1 ? `wasm (${band.threads} threads)` : 'wasm',
+      processingMs: Math.round(performance.now() - t0),
+      bandModel: { v: 1, status: 'ok' },
+      ...(sep
+        ? {
+            separated: true,
+            separation: {
+              engine: sep.engine,
+              vocals: melody.length > 0,
+              ...(vocalsBack ? { vocalsInAccomp: true } : {}),
+              ms: Math.round(sep.ms),
+              ...(sep.threads ? { threads: sep.threads } : {}),
+            },
+          }
+        : {}),
+      warnings,
+    },
+    ...(separationFailure ? { separationFailure } : {}),
+  };
+}
+
 // ---------------------------------------------------------------- "Full song + piano model"
 
 /** Shown when the blend's piano model could not run (the song gets the standard Full song result). */
@@ -1393,8 +1527,8 @@ type SpecialistRun = RegressionOutputs & { ms: number; threads: number };
  * none 0.970 / 0.965 / 0.991; the short-quiet filter drops correct soft notes (Mozart 0.991 →
  * 0.936); harmonic suppression changes nothing beyond ±0.001. Only notes past the end are dropped.
  */
-export function specialistNotes(run: RegressionOutputs, duration: number, model: PianoModelId = 'high'): Note[] {
-  return regressionToNotes(run, PIANO_MODELS[model].thresholds).filter((n) => n.start < duration);
+export function specialistNotes(run: RegressionOutputs, duration: number, model: ModelKey = 'high'): Note[] {
+  return regressionToNotes(run, MODELS[model].thresholds).filter((n) => n.start < duration);
 }
 
 /** Progress text for the piano specialist: real download bytes, then the 10 s parts done. */
@@ -1413,7 +1547,7 @@ export function specialistDetail(e: { stage: 'loading-model' | 'analyzing'; load
  * V8 (or a worker that died without a message) get plain advice instead of the engine's text; the
  * worker's own download / checksum errors are already plain and are kept.
  */
-export function specialistFailureMessage(err: unknown, model: PianoModelId = 'high'): string {
+export function specialistFailureMessage(err: unknown, model: ModelKey = 'high'): string {
   const e = err as Error | undefined;
   const msg = e?.message ?? String(err);
   if (MEMORY_ERROR.test(`${e?.name ?? ''} ${msg}`)) {

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { cn, Segmented } from '../ui';
 import { useSettings } from '../../state/settingsStore';
-import { pageBlendEnv, pianoBlendAvailability, pianoBlendChoice, pianoModelChoice, transcriberChoice, useImport, type PianoBlendAvailability, type PresetId } from '../../state/importStore';
+import { bandModelAvailable, bandModelChoice, pageBlendEnv, pianoBlendAvailability, pianoBlendChoice, pianoModelChoice, transcriberChoice, useImport, type PianoBlendAvailability, type PresetId } from '../../state/importStore';
 import { useSeparationChoice } from './SeparationOption';
 import { PIANO_MODEL_IDS, PIANO_MODELS, pianoSpecialistSupport, type PianoModelId, type PianoSpecialistSupport } from '../../lib/pianoSpecialist';
 import type { TranscriptionEngine } from '../../lib/transcription/pipeline';
@@ -83,6 +83,70 @@ export function blendTimeText(estSecondsPerMinute: number): string {
   return `about ${Math.floor(halves / 2)}${halves % 2 ? '½' : ''} minutes`;
 }
 
+/**
+ * "Use the band model" for the "Full song" preset (transcription/pipeline.ts bandModel): on by default where the
+ * piano worker runs; remembered in the import prefs (importStore `bandModel`, BAND_MODEL_DEFAULT).
+ */
+export function useBandModelChoice(opts: { preset?: PresetId } = {}): {
+  offered: boolean;
+  checked: boolean;
+  setChecked: (v: boolean) => void;
+  available: boolean;
+  downloadMB: number;
+  estSecondsPerMinute: number;
+} {
+  const global = useSettings((s) => s.detectionPreset) as PresetId;
+  const preset = opts.preset ?? global;
+  const prefs = useImport((s) => s.prefs);
+  const setPref = useImport((s) => s.setBandModelPref);
+  const support = useMemo(() => pianoSpecialistSupport(undefined, undefined, undefined, 'band'), []);
+  const available = useMemo(() => bandModelAvailable(), []);
+  return {
+    offered: preset === 'mix',
+    checked: bandModelChoice(prefs, preset, available),
+    setChecked: setPref,
+    available,
+    downloadMB: support.downloadMB,
+    estSecondsPerMinute: support.estSecondsPerMinute,
+  };
+}
+
+export function BandModelOption({ className, preset }: { className?: string; preset?: PresetId }) {
+  const { checked, setChecked, available, downloadMB, estSecondsPerMinute } = useBandModelChoice({ preset });
+  return (
+    <label
+      className={cn(
+        'flex items-start gap-2.5 rounded-lg border p-3 transition-colors',
+        checked ? 'border-accent-500/60 bg-accent-500/[0.07]' : 'border-ink-700 bg-ink-900/60',
+        available ? 'cursor-pointer hover:border-ink-600' : 'cursor-not-allowed opacity-50',
+        className,
+      )}
+    >
+      <input
+        type="checkbox"
+        checked={checked}
+        disabled={!available}
+        onChange={(e) => setChecked(e.target.checked)}
+        className="mt-[3px] h-4 w-4 shrink-0 accent-[var(--color-accent-500)]"
+        aria-describedby="band-model-hint"
+      />
+      <span className="flex min-w-0 flex-col gap-1">
+        <span className="text-[13px] font-medium text-ink-50">Use the band model (recommended)</span>
+        <span id="band-model-hint" className="flex flex-col gap-0.5 text-[12px] leading-relaxed text-ink-300">
+          <span>
+            {`Turns guitars, bass, keys and strings into piano notes, with the singer’s tune on top. Gets about 65% of notes right on our band test songs (older method: about 43%). Adds ${perMinuteText(estSecondsPerMinute)} per minute of song; downloads ${downloadMB} MB once.`}
+          </span>
+          {available ? (
+            <span className="text-ink-400">Untick to use the older Full song method.</span>
+          ) : (
+            <span className="text-ink-400">Not available in this browser.</span>
+          )}
+        </span>
+      </span>
+    </label>
+  );
+}
+
 export function PianoBlendOption({ className, preset, seconds }: { className?: string; preset?: PresetId; seconds?: number }) {
   const { checked, setChecked, avail, downloadMB, estSecondsPerMinute } = usePianoBlendChoice({ preset, seconds });
   const unavailable = !avail.available;
@@ -124,8 +188,19 @@ export function PianoBlendOption({ className, preset, seconds }: { className?: s
 export function PianoModelOption({ className, alwaysOffered = false, preset: presetOverride, seconds }: { className?: string; alwaysOffered?: boolean; preset?: PresetId; seconds?: number }) {
   const global = useSettings((s) => s.detectionPreset) as PresetId;
   const preset = presetOverride ?? global;
-  if (preset === 'mix' && !alwaysOffered) return <PianoBlendOption className={className} preset={presetOverride} seconds={seconds} />;
+  if (preset === 'mix' && !alwaysOffered) return <FullSongOptions className={className} preset={presetOverride} seconds={seconds} />;
   return <SoloPianoModelOption className={className} alwaysOffered={alwaysOffered} preset={presetOverride} seconds={seconds} />;
+}
+
+/** "Full song": the band model, and the older method's piano-model blend when it is turned off. */
+function FullSongOptions({ className, preset, seconds }: { className?: string; preset?: PresetId; seconds?: number }) {
+  const band = useBandModelChoice({ preset });
+  return (
+    <div className={cn('flex flex-col gap-2', className)}>
+      <BandModelOption preset={preset} />
+      {!band.checked && <PianoBlendOption preset={preset} seconds={seconds} />}
+    </div>
+  );
 }
 
 /** The warning under "High accuracy" where it is not recommended (`seconds`: the recording's length, when known). */

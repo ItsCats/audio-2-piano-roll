@@ -92,6 +92,15 @@ export const CREDITS: CreditGroup[] = [
         note: 'We designed two small networks after the teacher’s layout (log-mel input, convolution blocks, a two-way GRU, separate note start, end, key-down and loudness outputs) and trained them from scratch on MAESTRO’s training recordings: half on the teacher’s answers, half on MAESTRO’s exact notes, with room echo, phone-microphone sound and background noise added to what they hear. No weights of the teacher are included. Because MAESTRO is CC BY-NC-SA 4.0, the weights are too (non-commercial, share alike): they are licensed separately from this app’s AGPL code (public/models/piano-student/LICENSE). They use the teacher’s note post-processing (above).',
       },
       {
+        name: 'Band model (our own)',
+        use: 'The band model for Full song: our Normal piano model, trained further on band songs so it turns guitars, bass, keys and strings into piano notes. The singer’s tune is still found separately and put on top. Downloaded only when you use it.',
+        author: 'The Piano2Vision contributors. Trained on Slakh2100 (Ethan Manilow, Gordon Wichern, Prem Seetharaman, Jonathan Le Roux, “Cutting Music Source Separation Some Slakh”, IEEE WASPAA 2019; CC BY 4.0) and the MAESTRO dataset v3 (CC BY-NC-SA 4.0)',
+        license: 'CC BY-NC-SA 4.0 (model weights, non-commercial)',
+        licenseUrl: LIC.ccbyncsa4,
+        url: 'https://zenodo.org/records/4599666',
+        note: 'Changed: we turned Slakh’s MIDI notes into piano answer keys (every pitched instrument, no drums, each at the octave it really sounds in) and trained the Normal piano model further on 1,269 of its training songs, with some MAESTRO solo piano mixed in. No Slakh audio or notes are included. Licensed separately from this app’s AGPL code (public/models/piano-student/LICENSE).',
+      },
+      {
         name: 'Guitab (our guitar models are based on it)',
         use: 'The Guitar option on the Import page: listens to a guitar recording (or the guitar part of a song, after the singing, drums and bass are removed) and finds each note’s string and fret. Downloaded only when you import a song as guitar.',
         author: 'Daniele Morotti (Guitab: model design, code and the original weights); fine-tuned by the Piano2Vision contributors',

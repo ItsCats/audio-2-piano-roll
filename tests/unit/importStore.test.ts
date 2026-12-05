@@ -65,6 +65,10 @@ const {
   BLEND_RUNNING_KEY,
   checkCrashedBlend,
   resumeBlend,
+  BAND_RUNNING_KEY,
+  BAND_MODEL_DEFAULT,
+  bandModelChoice,
+  checkCrashedBand,
   STAGE_LABELS,
   separationCrashNotice,
   stageLabel,
@@ -92,6 +96,8 @@ beforeEach(() => {
   support.value = { ok: true, recommended: true, estSecondsPerMinute: 60, maxSeconds: 600 };
   // a fresh server URL per test: nothing from the health cache leaks between tests
   useSettings.setState({ backendUrl: `http://server-${++url}.test`, detectionPreset: 'mix' });
+  // the tests below were written for the Basic Pitch Full song result; the band model has its own tests
+  useImport.setState({ prefs: { ...useImport.getState().prefs, bandModel: false } });
   vi.mocked(client.health).mockResolvedValue(healthy);
   vi.mocked(client.createYouTubeJob).mockResolvedValue({ id: 'job1', status: 'queued', stage: 'queued', progress: null });
   vi.mocked(client.getJobAudio).mockImplementation(async (_u, _id, stem) => new Blob([stem ?? 'audio'], { type: 'audio/mp4' }));
@@ -755,7 +761,8 @@ describe('"Full song + piano model" (piano-model blend)', () => {
     for (const f of [db.savePending, db.saveSong, db.savePosteriors]) vi.mocked(f).mockClear();
     useSettings.setState({ backendUrl: '', detectionPreset: 'mix' });
     specialist.available = true;
-    useImport.setState({ prefs: { separate: {} } });
+    // (written for the Basic Pitch Full song result; the band model has its own tests)
+    useImport.setState({ prefs: { separate: {}, bandModel: false } });
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -921,7 +928,8 @@ describe('"Remove singing and drums" (Piano solo with separation)', () => {
     for (const f of [db.savePending, db.saveSong, db.savePosteriors]) vi.mocked(f).mockClear();
     useSettings.setState({ backendUrl: '', detectionPreset: 'piano' });
     specialist.available = true;
-    useImport.setState({ prefs: { separate: {} } });
+    // (written for the Basic Pitch Full song result; the band model has its own tests)
+    useImport.setState({ prefs: { separate: {}, bandModel: false } });
   });
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -1091,5 +1099,114 @@ describe('"Remove singing and drums" (Piano solo with separation)', () => {
     // a phone: a "yes" given while the server separated does not carry over to the phone's browser
     const phone = separationAvailability(false, { ok: true, recommended: false, estSecondsPerMinute: 120, maxSeconds: 600 });
     expect(separationChoice({ separate: { piano: true }, engine: { piano: 'server' } }, 'piano', phone)).toBe(false);
+  });
+});
+
+describe('"Full song" with the band model', () => {
+  let store: Map<string, string>;
+  let held: Set<string>;
+  beforeEach(() => {
+    store = new Map();
+    held = new Set();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    });
+    vi.stubGlobal('navigator', {
+      userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Chrome/140',
+      maxTouchPoints: 0,
+      deviceMemory: 16,
+      locks: {
+        request: (name: string, cb: () => Promise<void>) => {
+          held.add(name);
+          return Promise.resolve(cb()).finally(() => held.delete(name));
+        },
+        query: async () => ({ held: [...held].map((name) => ({ name })) }),
+      },
+    });
+    for (const f of [db.savePending, db.saveSong, db.savePosteriors]) vi.mocked(f).mockClear();
+    useSettings.setState({ backendUrl: '', detectionPreset: 'mix' });
+    specialist.available = true;
+    useImport.setState({ prefs: { separate: {} } });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    useImport.setState({ prefs: { separate: {} } });
+  });
+  const file = () => new File([new Uint8Array(16)], 'band.mp3', { type: 'audio/mpeg' });
+
+  it('is on by default for Full song only, where the piano worker runs; the choice is remembered', () => {
+    expect(BAND_MODEL_DEFAULT).toBe(true);
+    expect(bandModelChoice({ separate: {} }, 'mix', true)).toBe(true);
+    expect(bandModelChoice({ separate: {}, bandModel: false }, 'mix', true)).toBe(false);
+    expect(bandModelChoice({ separate: {} }, 'mix', false)).toBe(false);
+    for (const p of ['piano', 'sensitive', 'custom'] as const) expect(bandModelChoice({ separate: {} }, p, true)).toBe(false);
+    useImport.getState().setBandModelPref(false);
+    expect(JSON.parse(store.get('piano2vision-import-prefs')!).bandModel).toBe(false);
+    expect(parsePrefs('{"separate":{},"bandModel":false}').bandModel).toBe(false);
+    expect(parsePrefs('{"separate":{},"bandModel":1}')).not.toHaveProperty('bandModel');
+  });
+
+  it('Full song asks the pipeline for the band model, with or without separation, and never for the blend', async () => {
+    useImport.getState().setPianoBlendPref(true);
+    vi.mocked(pipeline.transcribeAudio).mockResolvedValue(result());
+    await useImport.getState().importFile(file(), { separate: true });
+    const opts = vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]!;
+    expect(opts).toMatchObject({ separate: true, bandModel: true });
+    expect(opts).not.toHaveProperty('pianoBlend');
+    expect(typeof opts.onPhase).toBe('function');
+    expect(useImport.getState().job!.plan).not.toContain('piano-model');
+    expect(vi.mocked(db.savePending).mock.calls[0][0]).not.toHaveProperty('pianoBlend');
+    vi.mocked(pipeline.transcribeAudio).mockClear();
+    await useImport.getState().importFile(file(), { separate: false });
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).toMatchObject({ bandModel: true });
+  });
+
+  it('not with Piano solo, nor where the piano worker cannot run, nor when turned off', async () => {
+    vi.mocked(pipeline.transcribeAudio).mockResolvedValue(result());
+    useSettings.setState({ detectionPreset: 'piano' });
+    await useImport.getState().importFile(file(), { separate: true });
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).not.toHaveProperty('bandModel');
+    useSettings.setState({ detectionPreset: 'mix' });
+    specialist.available = false;
+    vi.mocked(pipeline.transcribeAudio).mockClear();
+    await useImport.getState().importFile(file(), { separate: true });
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).toEqual({ separate: true });
+    specialist.available = true;
+    useImport.getState().setBandModelPref(false);
+    vi.mocked(pipeline.transcribeAudio).mockClear();
+    await useImport.getState().importFile(file(), { separate: true });
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).toEqual({ separate: true });
+  });
+
+  it('the crash marker moves from separation to the band model and goes when it is done; a dead tab turns it off', async () => {
+    let atSeparation: string | undefined;
+    let atBand: string | undefined;
+    let separationAtBand: string | undefined;
+    let bandAfterDone: boolean | undefined;
+    vi.mocked(pipeline.transcribeAudio).mockImplementationOnce(async (_b, _p, _o, _s, opts) => {
+      atSeparation = store.get('piano2vision-separating');
+      opts!.onPhase!('band-model');
+      atBand = store.get(BAND_RUNNING_KEY);
+      separationAtBand = store.get('piano2vision-separating');
+      opts!.onPhase!('band-model-done');
+      bandAfterDone = store.has(BAND_RUNNING_KEY);
+      return result();
+    });
+    await useImport.getState().importFile(file(), { separate: true });
+    const pendingId = vi.mocked(db.savePending).mock.calls[0][0].id;
+    expect(atSeparation).toBeDefined();
+    expect(JSON.parse(atBand!)).toMatchObject({ pendingId });
+    expect(separationAtBand).toBeUndefined();
+    expect(bandAfterDone).toBe(false);
+    expect(store.has(BAND_RUNNING_KEY)).toBe(false);
+
+    store.set(BAND_RUNNING_KEY, JSON.stringify({ pendingId: 'crashed', at: Date.now() - 30_000 }));
+    const turnOff = vi.fn(() => useImport.getState().setBandModelPref(false));
+    expect(await checkCrashedBand(turnOff)).toBe(true);
+    expect(turnOff).toHaveBeenCalled();
+    expect(useImport.getState().prefs.bandModel).toBe(false);
+    expect(await checkCrashedBand(turnOff)).toBe(false);
   });
 });
