@@ -260,6 +260,12 @@ export interface TranscriptionInfo {
    * asked for (and on every song imported before it existed).
    */
   pianoBlend?: PianoBlendInfo;
+  /**
+   * "Full song" with the band model (pipeline.ts, pianoSpecialist/models.ts BAND_MODEL): the instruments'
+   * notes came from the band model instead of Basic Pitch ('ok'). Absent: Basic Pitch (and every song imported
+   * before the band model existed).
+   */
+  bandModel?: { v: 1; status: 'ok' };
   warnings: string[];
   /** Rough 0..1 indicator of how clean the model output was (mean peak note confidence). */
   confidence?: number;

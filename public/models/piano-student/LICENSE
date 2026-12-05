@@ -1,5 +1,5 @@
-Fast and Normal piano models (piano-fast.fp16.onnx, piano-normal.fp16.onnx)
-===========================================================================
+Fast, Normal and band piano models (piano-fast.fp16.onnx, piano-normal.fp16.onnx, piano-band.fp16.onnx)
+=======================================================================================================
 
 These model files are licensed separately from the Piano2Vision website code. They are NOT covered by
 the GNU AGPL that covers the rest of Piano2Vision.
@@ -41,3 +41,12 @@ Attribution
 
 Neither the MAESTRO authors nor the teacher's authors endorse Piano2Vision or these models. No warranties
 are given; see the license.
+
+4. Band model (piano-band.fp16.onnx): the Normal model above, trained further on band songs of
+   Slakh2100-redux (Zenodo record 4599666, https://zenodo.org/records/4599666, training split only).
+   Ethan Manilow, Gordon Wichern, Prem Seetharaman, Jonathan Le Roux, "Cutting Music Source Separation Some
+   Slakh: A Dataset to Study the Impact of Training Data Quality and Quantity", IEEE WASPAA 2019.
+   Licensed under CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+   Changes: the songs' MIDI notes were turned into piano answer keys (no drums, each instrument at the octave
+   it sounds in). No Slakh audio or MIDI is included in this repository. Because the band model starts from
+   the Normal model and also learned from MAESTRO, it is CC BY-NC-SA 4.0 like the other two.

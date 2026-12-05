@@ -1,4 +1,4 @@
-# Fast and Normal piano models (ONNX, float16 weights)
+# Fast, Normal and band piano models (ONNX, float16 weights)
 
 Two small piano transcription models made for Piano2Vision. They are "students" of the High accuracy piano model
 (ByteDance's note model, `../piano-specialist/`): trained to copy its answers and MAESTRO's exact notes, at a
@@ -90,8 +90,48 @@ output, thresholded agreement ≥ 0.99997 (float16 rounding of the weights).
 
 Not yet timed on a phone.
 
+## Band model (`piano-band.fp16.onnx`)
+
+The Normal model, trained further on band songs, for **Full song** (`models.ts` `BAND_MODEL`, used by
+`transcription/pipeline.ts` `runBandModel`; on by default, "Use the band model" on the Import page). It turns a
+band's instruments (guitars, bass, keys, strings, synths…) into piano notes; the sung tune line is still found
+from the separated vocals and put on top (`bandNotes`), with the left hand played at 0.6× loudness so the tune
+stands out. Same network, size, speed and memory as Normal.
+
+| | |
+|---|---|
+| Size | 6,083,863 bytes |
+| SHA-256 | `edeeedd78ca55e66be8a98e7c89ded452b88104302386059175cca87b2a12624` |
+| Network | `l` (as Normal), ≈ 2.5 M numbers |
+| Note thresholds | `SMALL_THRESHOLDS` (onset 0.3, offset 0.2, frame 0.3); the onset threshold 0.3 was the best on the check songs |
+| License | CC BY-NC-SA 4.0, see [LICENSE](LICENSE) |
+
+**How it was made** (2026-12-04, the owner's RTX 4090 laptop, 8 hours, 116,279 steps; the kit is not in this
+repository):
+
+- **Start**: the Normal model's weights.
+- **Data**: Slakh2100-redux (Manilow et al. 2019, CC BY 4.0; 2,100 band songs rendered from MIDI, so every
+  instrument's notes are known), Slakh's training split **without Track00001–Track00020** (the app's band test songs):
+  1,269 songs, 87.6 hours. Answer key: every pitched instrument's notes (no drums or sound effects), each moved to
+  the octave it really sounds in (measured on its own recording), folded onto the 88 keys. 20% of the crops were
+  MAESTRO training pieces (solo piano), so it keeps what it knew. The same room / phone / noise changes as Normal.
+- **Choosing**: the averaged (EMA) weights were scored every 45 minutes on 21 check songs from Slakh's validation
+  split; the best (6 hours) was kept. 30 songs of Slakh's test split were scored once at the end.
+
+**Measurements.** Note F1 (pitch exact, onset within 50 ms) against all the band's pitched notes:
+
+| | Normal (start) | band model |
+|---|---|---|
+| Slakh test split, 30 songs, clean / phone | 0.565 / 0.566 | 0.690 / 0.685 |
+| the app's band test songs (Track00001–Track00020, 19 scored), through the app | Full song 0.426, Full song + piano blend 0.480, Normal 0.501 | **0.654** (better than the blend on 19 of 19 songs) |
+| solo piano (6 MAESTRO validation pieces) | 0.929 | 0.905 |
+
+The ONNX file against the PyTorch weights: max abs difference ≤ 7.3e-4 on every output.
+
 ## Citation
 
 Training data: Curtis Hawthorne et al., "Enabling Factorized Piano Music Modeling and Generation with the MAESTRO
 Dataset", ICLR 2019. Teacher: Qiuqiang Kong et al., "High-resolution Piano Transcription with Pedals by Regressing
-Onset and Offset Times", IEEE/ACM TASLP 2021. Full attribution in [LICENSE](LICENSE).
+Onset and Offset Times", IEEE/ACM TASLP 2021. Band model: Ethan Manilow et al., "Cutting Music Source Separation Some
+Slakh: A Dataset to Study the Impact of Training Data Quality and Quantity", IEEE WASPAA 2019. Full attribution in
+[LICENSE](LICENSE).

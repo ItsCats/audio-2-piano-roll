@@ -134,6 +134,8 @@ export interface ReanalyzeOptions {
   /** which piano solo model, when `transcriber` is 'piano-specialist' (default: the user's choice) */
   pianoModel?: PianoModelId;
   pianoBlend: boolean;
+  /** "Use the band model" as the dialog shows it (the import itself reads the same remembered choice) */
+  bandModel?: boolean;
 }
 
 /**
@@ -206,6 +208,8 @@ export interface ImportPrefs {
    * user last set it (absent: PIANO_BLEND_DEFAULT)
    */
   pianoBlend?: boolean;
+  /** "Use the band model" for the "Full song" preset, as the user last set it (absent: BAND_MODEL_DEFAULT) */
+  bandModel?: boolean;
   /** the sheet-music reader picked on the "MIDI / Sheet music" tab (absent: the device default, src/lib/omr/readers.ts) */
   sheetReader?: SheetReaderId;
   /**
@@ -230,6 +234,8 @@ interface ImportState {
   setPianoModelChoice: (value: PianoModelId) => void;
   /** remember the "Full song + piano model" choice */
   setPianoBlendPref: (value: boolean) => void;
+  /** remember the "Use the band model" choice (Full song) */
+  setBandModelPref: (value: boolean) => void;
   /** remember the sheet-music reader picked */
   setSheetReaderPref: (value: SheetReaderId) => void;
   /** remember the Guitar choices */
@@ -341,6 +347,7 @@ export function parsePrefs(raw: string | null): ImportPrefs {
       engine,
       ...(p.pianoModel === true ? { pianoModel: true } : p.pianoFast === true ? { pianoFast: true } : {}),
       ...(typeof p.pianoBlend === 'boolean' ? { pianoBlend: p.pianoBlend } : {}),
+      ...(typeof p.bandModel === 'boolean' ? { bandModel: p.bandModel } : {}),
       ...(isSheetReaderId(p.sheetReader) ? { sheetReader: p.sheetReader } : {}),
       ...(p.guitar && typeof p.guitar === 'object'
         ? {
@@ -521,6 +528,28 @@ export function pianoBlendAvailability(env: { specialist: boolean; constrained: 
 export function pianoBlendChoice(prefs: ImportPrefs, preset: PresetId, avail: PianoBlendAvailability): boolean {
   if (preset !== 'mix' || !avail.available) return false;
   return prefs.pianoBlend ?? PIANO_BLEND_DEFAULT;
+}
+
+/**
+ * "Full song" uses the band model unless turned off: on the site's 19 band test songs it scored 0.654-0.658
+ * against 0.426 (0.480 with the piano-model blend) for the older Basic Pitch Full song result
+ * (pianoSpecialist/models.ts BAND_MODEL).
+ */
+export const BAND_MODEL_DEFAULT = true;
+
+/**
+ * The band model's checkbox for `preset`: only "Full song", only where the piano worker runs (Web Workers and
+ * WebAssembly SIMD: pianoSpecialistSupport); the user's last choice, else BAND_MODEL_DEFAULT. It is the Normal
+ * piano model's size, so it also runs on phones.
+ */
+export function bandModelChoice(prefs: ImportPrefs, preset: PresetId, available: boolean): boolean {
+  if (preset !== 'mix' || !available) return false;
+  return prefs.bandModel ?? BAND_MODEL_DEFAULT;
+}
+
+/** Whether the band model can run in this browser. */
+export function bandModelAvailable(): boolean {
+  return pianoSpecialistSupport(undefined, undefined, undefined, 'band').available;
 }
 
 /** The device facts pianoBlendAvailability needs, for the page this runs in. */
@@ -707,6 +736,37 @@ const BLEND_RUNNING_LOCK = 'piano2vision-piano-blend-running';
 
 function markBlend(pendingId: string | undefined, re?: { songId: string; title: string }): () => void {
   return setCrashMarker(BLEND_RUNNING_KEY, BLEND_RUNNING_LOCK, { ...(pendingId ? { pendingId } : {}), ...reMark(re) });
+}
+
+/** the band model's marker: { pendingId?, at } (set when the import moves from separation to the band model) */
+export const BAND_RUNNING_KEY = 'piano2vision-band-model-running';
+const BAND_RUNNING_LOCK = 'piano2vision-band-model-running';
+
+function markBand(pendingId: string | undefined, re?: { songId: string; title: string }): () => void {
+  return setCrashMarker(BAND_RUNNING_KEY, BAND_RUNNING_LOCK, { ...(pendingId ? { pendingId } : {}), ...reMark(re) });
+}
+
+/** The notice after a tab died while the band model ran. */
+export const BAND_CRASH_NOTICE =
+  'The band model was turned off after the last import closed unexpectedly, so Full song uses the older method. You can turn it back on with “Use the band model” under Full song on the Import page.';
+
+/** The same notice after the band model took down an "Analyze again" of `title`. */
+export function bandReanalyzeCrashNotice(title: string): string {
+  return `The page most likely ran out of memory while analyzing “${title}” again. Your song wasn’t changed. “Use the band model” is now off; you can tick it again under Full song in Analyze again.`;
+}
+
+/**
+ * A tab that died while the band model ran: the band model is turned off (the pref; interrupted imports
+ * resumed after this use the older Full song method) and a toast says why.
+ */
+export async function checkCrashedBand(turnOff: () => void): Promise<boolean> {
+  const m = await takeCrashMarker(BAND_RUNNING_KEY, BAND_RUNNING_LOCK);
+  if (!m) return false;
+  turnOff();
+  const re = reanalyzeOf(m);
+  if (re) toast.warn('The band model stopped the page', bandReanalyzeCrashNotice(re.title), openSongAction(re));
+  else toast.warn('The band model stopped the page', BAND_CRASH_NOTICE);
+  return true;
 }
 
 /** interrupted-import records whose piano-model blend took the tab down (resumed without it) */
@@ -942,6 +1002,8 @@ interface Ctx {
   pianoModel: PianoModelId;
   /** "Full song + piano model" asked for (used only where the pipeline can run it: pianoBlendRuns) */
   blend: boolean;
+  /** "Full song" with the band model (replaces the blend) */
+  band: boolean;
   /** warnings from before transcription (kept in the song's warnings) */
   early: string[];
   signal: AbortSignal;
@@ -989,7 +1051,7 @@ export const useImport = create<ImportState>((set, get) => {
     preset?: PresetId,
     transcriber?: TranscriptionEngine,
     blendAsked?: boolean,
-    extra?: { reanalyze?: { songId: string }; pianoModel?: PianoModelId },
+    extra?: { reanalyze?: { songId: string }; pianoModel?: PianoModelId; band?: boolean },
   ): Ctx => {
     get().controller?.abort();
     void current?.unpend?.();
@@ -1020,17 +1082,17 @@ export const useImport = create<ImportState>((set, get) => {
     const update = (patch: Partial<ImportJob>) => {
       if (!controller.signal.aborted) apply(id, patch);
     };
-    // the blend: Basic Pitch audio imports of the "Full song" preset only (the default: the user's choice)
-    const blend =
-      model === 'basic-pitch' && presetId === 'mix' && kind !== 'midi' && kind !== 'demo' && kind !== 'score'
-        ? (blendAsked ?? pianoBlendChoice(get().prefs, presetId, pianoBlendAvailability(pageBlendEnv(true))))
-        : false;
+    // the band model, else the blend: Basic Pitch audio imports of the "Full song" preset only (the default: the user's choice)
+    const fullSong = model === 'basic-pitch' && presetId === 'mix' && kind !== 'midi' && kind !== 'demo' && kind !== 'score';
+    const band = fullSong && (extra?.band ?? bandModelChoice(get().prefs, presetId, true)) && bandModelAvailable();
+    const blend = fullSong && !band ? (blendAsked ?? pianoBlendChoice(get().prefs, presetId, pianoBlendAvailability(pageBlendEnv(true)))) : false;
     const ctx: Ctx = {
       id,
       preset: presetId,
       transcriber: model,
       pianoModel,
       blend,
+      band,
       early: [],
       signal: controller.signal,
       update,
@@ -1290,6 +1352,22 @@ export const useImport = create<ImportState>((set, get) => {
         },
       };
     }
+    if (ctx.band && !pianoPart && opts.engine !== 'piano-specialist') {
+      // the band model runs after separation and the sung line: the crash marker moves to it, and goes once it is done
+      opts = {
+        ...opts,
+        bandModel: true,
+        onPhase: (phase) => {
+          if (phase === 'band-model') {
+            unmark();
+            unmark = markBand(ctx.pendingId, re);
+          } else if (phase === 'band-model-done') {
+            unmark();
+            unmark = () => {};
+          }
+        },
+      };
+    }
     let result: Awaited<ReturnType<typeof transcribeAudio>>;
     try {
       result = await transcribeAudio(original, params, progress, signal, opts);
@@ -1389,6 +1467,12 @@ export const useImport = create<ImportState>((set, get) => {
 
     setPianoBlendPref: (value) => {
       const prefs: ImportPrefs = { ...get().prefs, pianoBlend: value };
+      set({ prefs });
+      savePrefs(prefs);
+    },
+
+    setBandModelPref: (value) => {
+      const prefs: ImportPrefs = { ...get().prefs, bandModel: value };
       set({ prefs });
       savePrefs(prefs);
     },
@@ -1924,6 +2008,7 @@ export const useImport = create<ImportState>((set, get) => {
       const ctx = start(title, kind, planFor(kind, undefined), undefined, opts.presetId, opts.transcriber, opts.pianoBlend, {
         reanalyze: { songId },
         pianoModel: opts.pianoModel,
+        band: opts.bandModel,
       });
       ctx.update({ songId });
       const unmarkRun = markReanalyzing({ songId, title });
@@ -1931,7 +2016,7 @@ export const useImport = create<ImportState>((set, get) => {
       /** the new analysis, once done (a storage-full card saves it without the old notes) */
       let analyzed: Awaited<ReturnType<typeof transcribeAudio>> | null = null;
       const again = (transcriber: TranscriptionEngine, pianoModel?: PianoModelId) => () =>
-        get().reanalyze(songId, { ...opts, transcriber, pianoModel, pianoBlend: ctx.blend });
+        get().reanalyze(songId, { ...opts, transcriber, pianoModel, pianoBlend: ctx.blend, bandModel: ctx.band });
       const commit = async (keepOther: boolean): Promise<string | null> => {
         const result = analyzed!;
         // the song as it is now (edited, renamed or given a hands video meanwhile, also while a
@@ -2076,6 +2161,7 @@ if (typeof window !== 'undefined') {
         checkCrashedSeparation((preset) => useImport.getState().setSeparatePref(preset, false, 'browser')),
         checkCrashedSpecialist(() => useImport.getState().setPianoModelChoice('normal')),
         checkCrashedBlend(() => useImport.getState().setPianoBlendPref(false)),
+        checkCrashedBand(() => useImport.getState().setBandModelPref(false)),
         checkCrashedGuitar(() => useImport.getState().setGuitarPref({ model: 'normal' })),
       ])
         // (after them: a crash during "Analyze again" has said it already)

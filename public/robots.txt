@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://piano2vision.com/sitemap.xml

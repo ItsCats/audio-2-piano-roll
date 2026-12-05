@@ -7,7 +7,7 @@ import { useSettings } from '../../state/settingsStore';
 import { importBusy, useImport, type PresetId, type ReanalyzeOptions } from '../../state/importStore';
 import { DetectionOptions } from '../import/DetectionOptions';
 import { SeparationOption, useSeparationChoice } from '../import/SeparationOption';
-import { usePianoBlendChoice, usePianoModelChoice } from '../import/PianoModelOption';
+import { useBandModelChoice, usePianoBlendChoice, usePianoModelChoice } from '../import/PianoModelOption';
 import { JobProgress } from '../import/JobProgress';
 import { useStoredOriginal } from '../../hooks/useStoredOriginal';
 import { reanalyzeSupport, type ReanalyzeSupport } from '../../lib/reanalyze';
@@ -75,6 +75,7 @@ function Options({ song, onRun, busy }: { song: Song; onRun: (o: ReanalyzeOption
   const sep = useSeparationChoice(preset, seconds);
   const model = usePianoModelChoice(false, { preset });
   const blend = usePianoBlendChoice({ preset, seconds });
+  const band = useBandModelChoice({ preset });
   const pianoModel = model.transcriber === 'piano-specialist' ? model.choice : false;
   const hasUndo = useStudio((s) => s.past.length > 0);
   // (built exactly as the Import page builds an import's options)
@@ -83,7 +84,8 @@ function Options({ song, onRun, busy }: { song: Song; onRun: (o: ReanalyzeOption
     separate: sep.checked,
     transcriber: model.transcriber,
     ...(model.transcriber === 'piano-specialist' ? { pianoModel: model.choice } : {}),
-    pianoBlend: blend.offered && blend.checked,
+    pianoBlend: !(band.offered && band.checked) && blend.offered && blend.checked,
+    bandModel: band.offered && band.checked,
   };
   const last = analysisLabel(song.transcription, custom);
   const same = sameAsLast(song.transcription, choice, custom);

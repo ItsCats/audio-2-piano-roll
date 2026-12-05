@@ -437,7 +437,7 @@ export function ArrangementPanel() {
             <>
               <dt className="text-ink-300">Engine</dt>
               <dd className="text-right text-ink-100">
-                {t.method === 'piano-specialist' ? (t.pianoModel === 'fast' || t.pianoModel === 'normal' ? `${t.pianoModel === 'fast' ? 'Fast' : 'Normal'} piano model` : 'Piano model (Kong et al.)') : 'Basic Pitch'} · {t.backend.toUpperCase()}
+                {t.method === 'piano-specialist' ? (t.pianoModel === 'fast' || t.pianoModel === 'normal' ? `${t.pianoModel === 'fast' ? 'Fast' : 'Normal'} piano model` : 'Piano model (Kong et al.)') : t.bandModel ? 'Band model' : 'Basic Pitch'} · {t.backend.toUpperCase()}
               </dd>
             </>
           )}

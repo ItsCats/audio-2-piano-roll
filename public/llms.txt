@@ -1,0 +1,32 @@
+# Piano2Vision
+
+> Piano2Vision is a free website that turns songs, recordings, videos, MIDI files and sheet music into an interactive falling-note piano roll, with a sampled grand piano, Easy / Medium / Hard arrangements, sheet music, practice tools and video export. Everything runs in the browser: audio is turned into notes on the user's own device, and songs are saved in the browser, not uploaded.
+
+Key facts:
+
+- Price: free, no account needed. Not for commercial use.
+- Works on computers and phones (including iPhone Safari).
+- Source code: open source under the AGPL-3.0 license, at https://github.com/ItsCats/audio-2-piano-roll
+- Old address: piano2vision.netlify.app (moved to piano2vision.com). Songs are saved per address, so users move them with Export → Project file.
+
+## Pages
+
+- [Home](https://piano2vision.com/): what the app does and where to start
+- [Import](https://piano2vision.com/import): add a song file (MP3, WAV, M4A, FLAC, OGG, MP4 and other videos), a MIDI file, sheet music (MusicXML, MuseScore, PDF or photos of printed music), a microphone recording, or the sound playing on the computer
+- [Accuracy](https://piano2vision.com/accuracy): measured note accuracy of each transcription method
+- [Credits](https://piano2vision.com/credits): the AI models, piano samples and libraries used, with their licenses
+
+## What users can do
+
+- Pick an import mode: "Full song" (a band or vocal song: the singer's tune goes on the right hand) or "Piano solo" (a piano recording, with optional higher-accuracy piano models)
+- Watch and hear the notes fall onto a keyboard, or switch to sheet music
+- Edit notes in the piano roll or on the sheet
+- Practice with speed control, looping, one hand at a time, a metronome and MIDI-keyboard scoring
+- Export a video (MP4 or WebM, up to 1440p, 60 fps, landscape, portrait or square), MIDI, WAV, a sheet music PDF, MusicXML, or a project file
+- Customize colors, themes, note labels, effects and piano sound
+
+## Legal
+
+- [Privacy](https://piano2vision.com/privacy)
+- [Terms](https://piano2vision.com/terms)
+- [Copyright](https://piano2vision.com/copyright)

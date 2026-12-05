@@ -21,7 +21,7 @@ const isAudioInfo = (info: TranscriptionInfo) => info.method === 'basic-pitch' |
 export function presetOfInfo(info: TranscriptionInfo, custom?: ExtractionParams): AnalysisPreset | null {
   if (!isAudioInfo(info)) return null;
   if (info.method === 'piano-specialist' || info.separation?.pianoPart) return 'piano';
-  if (info.pianoBlend) return 'mix';
+  if (info.pianoBlend || info.bandModel) return 'mix';
   if (info.params) {
     const p = withLeadPass(info.params);
     for (const k of ['piano', 'mix', 'sensitive'] as const) if (sameParams(p, withLeadPass(EXTRACTION_PRESETS[k]))) return k;
@@ -42,6 +42,8 @@ export interface AnalysisChoice {
   pianoModel?: AnalysisPianoModel;
   separated: boolean;
   blend: boolean;
+  /** "Full song" with the band model */
+  band: boolean;
 }
 
 export function choiceOf(info: TranscriptionInfo, custom?: ExtractionParams): AnalysisChoice {
@@ -51,6 +53,7 @@ export function choiceOf(info: TranscriptionInfo, custom?: ExtractionParams): An
     ...(info.method === 'piano-specialist' ? { pianoModel: info.pianoModel ?? 'high' } : {}),
     separated: !!info.separation || !!info.separated,
     blend: !!info.pianoBlend,
+    band: info.bandModel?.status === 'ok',
   };
 }
 
@@ -72,9 +75,11 @@ export function analysisLabel(info: TranscriptionInfo, custom?: ExtractionParams
       ? c.transcriber === 'piano-specialist'
         ? PIANO_MODEL_LABEL[c.pianoModel ?? 'high']
         : 'basic model'
-      : c.preset === 'mix' && c.blend
-        ? 'high-accuracy piano model'
-        : null;
+      : c.preset === 'mix' && c.band
+        ? 'band model'
+        : c.preset === 'mix' && c.blend
+          ? 'high-accuracy piano model'
+          : null;
   const parts = c.preset === 'piano' ? [preset, model, sep] : [preset, sep, model];
   return parts.filter((x): x is string => !!x).join(' · ');
 }
@@ -87,6 +92,8 @@ export interface ReanalyzeChoice {
   /** the piano solo model, when `transcriber` is 'piano-specialist' (absent: 'high') */
   pianoModel?: AnalysisPianoModel;
   pianoBlend: boolean;
+  /** "Full song" with the band model (absent: no) */
+  bandModel?: boolean;
 }
 
 /** The chosen options are the ones the song was analyzed with (the notes will most likely come out the same). */
@@ -95,5 +102,5 @@ export function sameAsLast(info: TranscriptionInfo, choice: ReanalyzeChoice, cus
   if (!c.preset || c.preset !== choice.presetId) return false;
   // the piano model outside Piano solo does not separate (importStore separationUnused)
   const sameModel = c.transcriber !== 'piano-specialist' || c.pianoModel === (choice.pianoModel ?? 'high');
-  return c.transcriber === choice.transcriber && sameModel && c.separated === choice.separate && c.blend === choice.pianoBlend;
+  return c.transcriber === choice.transcriber && sameModel && c.separated === choice.separate && c.blend === choice.pianoBlend && c.band === !!choice.bandModel;
 }

@@ -15,11 +15,11 @@ import { wasmThreads } from '../isolation';
 import { PTI_CONSTRAINED_MAX_SECONDS, PTI_FPS, PTI_SAMPLE_RATE, planSegments, specialistMemoryMB } from './protocol';
 import type { ProgressStage, RunRequest, RunStats, WorkerResponse } from './protocol';
 import { watchWorker } from '../newVersion';
-import { PIANO_MODELS, type PianoModelId } from './models';
+import { MODELS, PIANO_MODELS, type ModelKey } from './models';
 
 export { PTI_SAMPLE_RATE, PTI_FPS, PTI_CONSTRAINED_MAX_SECONDS, specialistMemoryMB } from './protocol';
 export type { ProgressStage, RunStats } from './protocol';
-export { PIANO_MODELS, PIANO_MODEL_IDS, asPianoModelId, type PianoModelId, type PianoModelInfo } from './models';
+export { BAND_MODEL, MODELS, PIANO_MODELS, PIANO_MODEL_IDS, asPianoModelId, type ModelKey, type PianoModelId, type PianoModelInfo } from './models';
 
 /**
  * The model file (README.md there) is shipped as PIANO_SPECIALIST_MODEL_PARTS consecutive pieces of
@@ -105,16 +105,16 @@ function hasSimd(): boolean {
  * minute, 2026-11-12) was a bit faster than that, and older phones are slower.
  */
 export const PHONE_SPEED_FACTOR = 1;
-export function estimateSecondsPerMinute(threads: number, phone = false, model: PianoModelId = 'high'): number {
-  const table = model === 'high' ? SECONDS_PER_MINUTE : PIANO_MODELS[model].secondsPerMinute;
+export function estimateSecondsPerMinute(threads: number, phone = false, model: ModelKey = 'high'): number {
+  const table = model === 'high' ? SECONDS_PER_MINUTE : MODELS[model].secondsPerMinute;
   const base = table[Math.max(1, Math.min(table.length - 1, Math.round(threads)))];
   return phone ? base * PHONE_SPEED_FACTOR : base;
 }
 
 /** Extra tab memory while `model` runs on `seconds` of audio, MB. */
-export function pianoModelMemoryMB(model: PianoModelId, seconds: number): number {
+export function pianoModelMemoryMB(model: ModelKey, seconds: number): number {
   if (model === 'high') return specialistMemoryMB(seconds);
-  const m = PIANO_MODELS[model];
+  const m = MODELS[model];
   return Math.round(m.memBaseMB + m.memPerSecondMB * seconds);
 }
 
@@ -128,9 +128,9 @@ export function pianoSpecialistSupport(
   device: DeviceInfo | undefined = pageDeviceInfo(),
   threads: number = wasmThreads(4),
   env: { worker?: boolean; simd?: boolean } = {},
-  model: PianoModelId = 'high',
+  model: ModelKey = 'high',
 ): PianoSpecialistSupport {
-  const info = PIANO_MODELS[model];
+  const info = MODELS[model];
   const downloadMB = info.bytes >= 1e7 ? Math.round(info.bytes / 1e6) : Math.round(info.bytes / 1e5) / 10;
   const memoryMB = model === 'high' ? PIANO_SPECIALIST_EXTRA_MB : pianoModelMemoryMB(model, 240);
   const constrained = device ? isMemoryConstrained(device) : false;
@@ -186,7 +186,7 @@ export interface PianoSpecialistResult {
 
 export interface RunOptions {
   /** which piano model (models.ts; default 'high', the original high-accuracy model) */
-  model?: PianoModelId;
+  model?: ModelKey;
   /** absolute or page-relative URL of the whole model file, fetched instead of the shipped pieces (tests / harnesses) */
   modelUrl?: string;
   /** WASM threads (default: wasmThreads(4), i.e. 1 unless the page is cross-origin isolated) */
@@ -263,7 +263,7 @@ export function runPianoSpecialist(
   const threads = Math.max(1, opts.threads ?? wasmThreads(4));
   const release = opts.release ?? isMemoryConstrained(pageDeviceInfo() ?? { ua: '' });
   const base = typeof location === 'undefined' ? 'http://localhost/' : location.href;
-  const info = PIANO_MODELS[opts.model ?? 'high'];
+  const info = MODELS[opts.model ?? 'high'];
   const v = `?v=${info.sha256.slice(0, 8)}`;
   const modelUrl = new URL(opts.modelUrl ?? `${import.meta.env.BASE_URL}${info.path}${v}`, base).href;
   const modelParts = opts.modelUrl || !info.parts ? undefined : info.parts.map((p) => new URL(`${import.meta.env.BASE_URL}${p}${v}`, base).href);

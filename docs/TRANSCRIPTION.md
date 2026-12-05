@@ -96,6 +96,25 @@ Measured 2026-11-12 (the app's real pipeline in Chromium, whole recordings, 3 WA
 
 Licenses: trained weights **CC BY 4.0** (Zenodo record 4034264; changes: converted to ONNX with float16 weights, pedal model removed); inference code `piano_transcription_inference` **MIT** (PyPI metadata; the repository has no LICENSE file); training code `bytedance/piano_transcription` **Apache-2.0** (stated in its README); the STFT / log-mel layers in the graph come from torchlibrosa (MIT). Attribution is on the Credits page (`src/lib/credits.ts`). The model was trained on MAESTRO (CC BY-NC-SA 4.0); the dataset itself is not distributed.
 
+## 3b2. Full song with the band model ("Use the band model", on by default)
+
+Since 2026-12-05 "Full song" (Basic Pitch engine, audio imports) runs **the band model** where the piano worker can run
+(`importStore.ts` `bandModelChoice`, `BAND_MODEL_DEFAULT` true, `bandModelAvailable`; remembered as the `bandModel` import
+pref). It is the Normal piano model trained further on Slakh2100 band songs (`public/models/piano-student/README.md`).
+
+* **Flow** (`pipeline.ts transcribeAudioOnce`): separation and the vocal tune line run as before; then, instead of Basic
+  Pitch and the band steps (bass line, stem passes, lead recovery), the band model listens to the accompaniment (the song
+  without vocals or drums when separated, else the whole mix), resampled to 16 kHz (`runBandModel`). `bandNotes` merges
+  the sung line on top (`mergeMelody`) and plays the left hand at 0.6× velocity (`BAND_LEFT_HAND_VELOCITY`; the owner's
+  listening test). `info.method` stays 'basic-pitch' with `info.bandModel = { v: 1, status: 'ok' }`; no posteriors are
+  stored, so "Re-detect" is hidden; auto pedal still applies. The piano-model blend (3c) is not offered with it.
+* **Failure**: any error (download, memory) adds the warning `BAND_MODEL_FAILED` and the older Full song path runs.
+  A crash marker (`piano2vision-band-model-running`) is set while it runs; a tab that dies there turns the choice off
+  on the next load (`checkCrashedBand`).
+* **Measured** (the 19 scored songs of the Slakh band test set, Track00001–Track00020, never trained on; note F1 against
+  all pitched notes): band model 0.654, Normal piano model 0.501, Full song + piano blend 0.480, Full song 0.426. The band
+  model beat the blend on all 19 songs (+0.08 to +0.33). On the separated accompaniment it scored 0.658.
+
 ## 3c. Full song + piano model ("Add the high-accuracy piano model")
 
 Opt-in for the "Full song" preset (`importStore.ts PIANO_BLEND_DEFAULT`: off; tuned and better than the plain Full song result on every reference measured, but short of some of its own bars, see "Measured" below; the choice is remembered in the import prefs as `pianoBlend`). Code: `transcription/pipeline.ts` (`pianoBlendRuns`, `runBlendModel`, `accompFromRaw`) and `music/pianoBlend.ts` (pure).
