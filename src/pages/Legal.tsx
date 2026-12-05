@@ -8,6 +8,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom';
 import { cn } from '../components/ui';
 import { COPYRIGHT_LINE, LICENSE_WORDS, SOURCE_CODE_URL } from '../lib/credits';
 import { CONTACT_EMAIL, CONTACT_URL, COPYRIGHT_EMAIL, LEGAL_LAST_UPDATED, SITE_NAME, SITE_PROCESSING_HOST } from '../lib/site';
+import { ANALYTICS_HOST } from '../lib/analytics';
 
 export type LegalPageId = 'privacy' | 'terms' | 'copyright';
 
@@ -70,7 +71,7 @@ function Privacy() {
   return (
     <>
       <p className="text-[15px] leading-relaxed text-ink-100">
-        The short version: {SITE_NAME} has no accounts, no ads and no analytics. Your music stays on your device.
+        The short version: {SITE_NAME} has no accounts and no ads, and counts visits without cookies. Your music stays on your device.
       </p>
 
       <Part title="What stays on your device">
@@ -100,6 +101,12 @@ function Privacy() {
             files are requested, and keep this in logs for a limited time to run and protect the service. See{' '}
             <Ext href="https://www.netlify.com/privacy/">Netlify’s privacy policy</Ext>. Your songs are not part of these requests.
           </li>
+          <li>
+            <b>Visit counts.</b> On {ANALYTICS_HOST}, Cloudflare Web Analytics counts visits so we can see how many people use the site: which
+            pages are opened, the site you came from, your browser, device type and country, and how fast pages load. It sets no cookies, stores
+            nothing in your browser and does not follow you to other sites. Your songs, recordings and settings are not part of it. See{' '}
+            <Ext href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</Ext>.
+          </li>
           {SITE_PROCESSING_HOST ? (
             <li>
               <b>Our processing server.</b> This site uses a processing server at <b>{SITE_PROCESSING_HOST}</b> for some imports, unless you enter
@@ -123,8 +130,8 @@ function Privacy() {
 
       <Part title="Cookies and tracking">
         <p>
-          {SITE_NAME} sets no tracking cookies, has no analytics or ads, and has no accounts or sign-in. It uses your browser’s storage only to save
-          your songs and settings.
+          {SITE_NAME} sets no cookies, has no ads, and has no accounts or sign-in. The visit counts above use no cookies and do not track you
+          across sites. It uses your browser’s storage only to save your songs and settings.
         </p>
       </Part>
 
