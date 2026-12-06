@@ -229,7 +229,8 @@ export function musicXmlToIR(text: string): ScoreIR {
             const fifths = childNum(key, 'fifths');
             if (key && Number.isFinite(fifths) && keyFromPart[mi] === undefined) {
               keyFromPart[mi] = pi;
-              M.key = { fifths: concertFifths(Math.round(fifths), chromatic), mode: childText(key, 'mode') === 'minor' ? 'minor' : 'major' };
+              const mode = childText(key, 'mode');
+              M.key = { fifths: concertFifths(Math.round(fifths), chromatic), mode: mode === 'minor' ? 'minor' : 'major', ...(mode === 'major' || mode === 'minor' ? {} : { modeUnknown: true }) };
             }
             for (const clef of childrenNamed(el, 'clef')) {
               const n = parseInt(clef.attrs.number ?? '1', 10) || 1;

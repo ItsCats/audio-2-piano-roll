@@ -103,6 +103,28 @@ export function detectKey(notes: Note[]): KeyInfo | undefined {
   return best;
 }
 
+/**
+ * Major or minor for a key signature whose file doesn't say (sheet music read from a page): the
+ * signature's major key against its relative minor, by the key profiles of the duration-weighted
+ * pitch classes, with a nudge from the lowest note at the end (and less from the start).
+ */
+export function guessMode(notes: Pick<Note, 'midi' | 'start' | 'dur'>[], fifths: number): 'major' | 'minor' {
+  if (notes.length < 8) return 'major';
+  const T = (((fifths * 7) % 12) + 12) % 12;
+  const m = (T + 9) % 12;
+  const hist = new Array(12).fill(0);
+  for (const n of notes) hist[pitchClass(n.midi)] += Math.min(n.dur, 2);
+  const rot = (p: number[], t: number) => p.map((_, i) => p[(i - t + 12) % 12]);
+  let s = correlation(hist, rot(MINOR_PROFILE, m)) - correlation(hist, rot(MAJOR_PROFILE, T));
+  const end = Math.max(...notes.map((n) => n.start + n.dur));
+  const t0 = Math.min(...notes.map((n) => n.start));
+  const lowest = (g: typeof notes) => pitchClass(g.reduce((a, n) => (n.midi < a.midi ? n : a)).midi);
+  const bassNudge = (pc: number, w: number) => (pc === m ? w : pc === T ? -w : 0);
+  s += bassNudge(lowest(notes.filter((n) => n.start + n.dur >= end - 0.05)), 0.15);
+  s += bassNudge(lowest(notes.filter((n) => n.start <= t0 + 0.01)), 0.075);
+  return s > 0 ? 'minor' : 'major';
+}
+
 /** Whether a key signature is conventionally written with flats. */
 export function prefersFlats(tonic: number, mode: 'major' | 'minor'): boolean {
   const majorTonic = mode === 'major' ? tonic : (tonic + 3) % 12;

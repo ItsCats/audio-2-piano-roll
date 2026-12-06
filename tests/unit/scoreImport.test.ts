@@ -229,6 +229,20 @@ describe('MusicXML semantics', () => {
     expect(keyFromSignature(4, 'major').name).toBe('E major');
   });
 
+  it('a key signature without a mode (sheet music read from a page): major or the relative minor from the notes', () => {
+    // two flats: G minor (F♯ leading tone, ends on G) or B♭ major (ends on B♭)
+    const gMinor = [55, 58, 62, 66, 67, 62, 58, 54, 55, 50, 55, 43].map((m) => N(m, 1)).join('');
+    const bbMajor = [58, 62, 65, 70, 69, 67, 65, 63, 62, 60, 58, 46].map((m) => N(m, 1)).join('');
+    const bars = (notes: string, mode = '') => {
+      const head = ATTR({ fifths: -2 }).replace('</fifths>', `</fifths>${mode}`);
+      return [head + TEMPO(120) + notes.split('</note>').slice(0, 4).join('</note>') + '</note>', ...[4, 8].map((i) => notes.split('</note>').slice(i, i + 4).join('</note>') + '</note>')];
+    };
+    expect(importMusicXml(score([{ measures: bars(gMinor) }])).key).toMatchObject({ tonic: 7, mode: 'minor', name: 'G minor' });
+    expect(importMusicXml(score([{ measures: bars(bbMajor) }])).key).toMatchObject({ tonic: 10, mode: 'major' });
+    // a mode written in the file is kept
+    expect(importMusicXml(score([{ measures: bars(gMinor, '<mode>major</mode>') }])).key).toMatchObject({ tonic: 10, mode: 'major' });
+  });
+
   it('octave marks (8va) don\'t change pitches (MusicXML pitches are the sounding ones)', () => {
     const oct = (t: string, size = 8) => `<direction><direction-type><octave-shift type="${t}" size="${size}"/></direction-type><staff>1</staff></direction>`;
     const m1 = ATTR({ div: 1, staves: 2 }) + TEMPO(60) + N(72, 1, '<staff>1</staff>') + oct('down') + N(72, 1, '<staff>1</staff>') + N(74, 1, '<staff>1</staff>') + oct('stop') + N(72, 1, '<staff>1</staff>') +

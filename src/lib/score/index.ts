@@ -13,7 +13,7 @@ import { unzipSync } from 'fflate';
 import type { KeyInfo, Note, PedalRange, TempoInfo } from '../music/types';
 import { assignHands } from '../music/hands';
 import { newNoteId, sortNotes } from '../music/cleanup';
-import { PIANO_MAX, PIANO_MIN, prefersFlats } from '../music/theory';
+import { guessMode, PIANO_MAX, PIANO_MIN, prefersFlats } from '../music/theory';
 import { meterTempoUnit, TEMPO_UNIT_QUARTERS, type ScoreIR, type WrittenTempoUnit } from './ir';
 import { musicXmlToIR } from './musicxml';
 import { MscxError, mscxToIR } from './mscx';
@@ -387,7 +387,8 @@ export function fromIR(ir: ScoreIR, meta: ScoreMeta = {}): ParsedScore {
   });
 
   const k0 = ir.measures.find((m) => m.key)?.key;
-  const key = k0 ? keyFromSignature(k0.fifths, k0.mode) : undefined;
+  // no mode in the file (always so for sheet music read from a page): major or the relative minor from the notes
+  const key = k0 ? keyFromSignature(k0.fifths, k0.modeUnknown ? guessMode(notes, k0.fifths) : k0.mode) : undefined;
   if (k0 && ir.measures.some((m) => m.key && (m.key.fifths !== k0.fifths || m.key.mode !== k0.mode))) {
     warnings.push('This score changes key. The sheet music view uses the first key signature throughout; the notes are not affected.');
   }

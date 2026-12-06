@@ -4,9 +4,10 @@
  * in chunks): the range starts with a complete <attributes> block and the octave marks in force.
  */
 import { AccidentalTracker, type Spelled } from './spelling';
-import { DIV, type Chord, type Score, type Staff } from './types';
-import { buckets, segments, toneTie, voiceItems, type Item } from './voiceItems';
-import { keyAt, spellChordAt } from './keys';
+import { DIV, type Score, type Staff } from './types';
+import { buckets, toneTie, voiceItems, type Item } from './voiceItems';
+import { keyAt } from './keys';
+import { spelled } from './spellNotes';
 import { writtenIndex } from './written';
 import type { DynamicValue, SheetMark } from '../music/types';
 import { DYNAMIC_LEVEL } from './dynamics';
@@ -36,25 +37,7 @@ export const xmlEscape = (s: string) =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
-const spelledMemo = new WeakMap<Chord, Spelled[]>();
-/** Spelling of a chord's notes (ascending) in the key of the measure it starts in, the same for every tied piece of it. */
-export function spelled(score: Score, c: Chord): Spelled[] {
-  let sp = spelledMemo.get(c);
-  if (!sp) {
-    spelledMemo.set(c, (sp = spellChordAt(score, score.time.measureOf(c.on), c.midis)));
-    // tones tied over from the chord before keep its spelling
-    if (c.prev && c.tieIn?.length) {
-      const ps = segments(c.prev);
-      const prev = ps[ps.length - 1];
-      const psp = spelled(score, prev);
-      c.midis.forEach((m, i) => {
-        const j = prev.midis.indexOf(m);
-        if (j >= 0 && c.tieIn!.includes(m)) sp![i] = psp[j];
-      });
-    }
-  }
-  return sp;
-}
+export { spelled };
 
 /** Inserts a notation (slur, fingering …) into a written <note>. */
 function addNotation(note: string, tag: string): string {

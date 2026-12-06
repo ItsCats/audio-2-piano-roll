@@ -548,6 +548,25 @@ describe('sheet key plan', () => {
     expect(names(2)).toEqual(['Ab', 'C', 'Eb', 'Eb', 'G']);
     expect(names(3)).toEqual(['C#', 'E', 'G', 'Bb']);
   });
+  it('spells a lone chromatic note toward the next note (C♯–D, B♭–A), not on its letter', () => {
+    const names = (score: ReturnType<typeof buildScore>, m: number) =>
+      [...toMusicXml(score, { title: 't' }).match(new RegExp(`<measure number="${m}"[\\s\\S]*?</measure>`))![0].matchAll(/<step>(\w)<\/step>(?:<alter>(-?1)<\/alter>)?/g)].map(
+        ([, st, a]) => st + (a === '1' ? '#' : a === '-1' ? 'b' : ''),
+      );
+    // F major: D C♯ D (a lower neighbor; the key alone would write D♭ then D♮), then G A A♯ B♮ C (passing up)
+    const f = buildScore({ notes: [74, 73, 74, 72].map((m, i) => note(m, i * 0.5, 0.5)), tempo: tempo(120), key: { tonic: 5, mode: 'major' }, duration: 2, level: 'hard' });
+    expect(names(f, 1)).toEqual(['D', 'C#', 'D', 'C']);
+    // C major: E D♯ E and D C♯ C → C major's usual D♯ stays; C♯ going down to C is written D♭
+    const c = buildScore({ notes: [64, 63, 64, 62, 61, 60].map((m, i) => note(m, i * 0.5, 0.5)), tempo: tempo(120), key: { tonic: 0, mode: 'major' }, duration: 3, level: 'hard' });
+    expect(names(c, 1)).toEqual(['E', 'D#', 'E', 'D']);
+    expect(names(c, 2)).toEqual(['Db', 'C']);
+    // a minor key's leading tone keeps its sharp before the 7th (A minor: G♯ G)
+    const a = buildScore({ notes: [69, 68, 67, 65].map((m, i) => note(m, i * 0.5, 0.5)), tempo: tempo(120), key: { tonic: 9, mode: 'minor' }, duration: 2, level: 'hard' });
+    expect(names(a, 1)).toEqual(['A', 'G#', 'G', 'F']);
+    // a chord tone is not respelled (only lone notes)
+    const ch = buildScore({ notes: [...[61, 64].map((m) => note(m, 0, 1)), note(62, 1, 1)], tempo: tempo(120), key: { tonic: 5, mode: 'major' }, duration: 2, level: 'hard' });
+    expect(names(ch, 1)).toEqual(['Db', 'E', 'D']);
+  });
   it('does not leave a single measure alone on the last line', () => {
     // nine measures at four per line would leave the ninth by itself
     const notes = Array.from({ length: 36 }, (_, i) => note(60 + (i % 5), i * 0.5, 0.5));

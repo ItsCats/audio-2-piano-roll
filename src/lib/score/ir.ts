@@ -88,7 +88,8 @@ export interface IRMeasure {
   /** A new time signature starts here. */
   timeChange?: boolean;
   /** A key signature starts here (concert pitch). */
-  key?: { fifths: number; mode: 'major' | 'minor' };
+  /** `modeUnknown`: the file gave no mode (sheet music read from a page never does); 'major' until guessed. */
+  key?: { fifths: number; mode: 'major' | 'minor'; modeUnknown?: boolean };
   /**
    * Tempo marks: quarter notes per minute at a position. `words`: a guess from tempo words
    * ("Andante"), which an explicit mark (metronome, sound tempo, a number in the words) at the same
