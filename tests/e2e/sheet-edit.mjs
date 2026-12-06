@@ -271,6 +271,9 @@ async function exportVideo(page, name, titlePage, prep) {
   await page.locator('button:has(svg.lucide-film)').first().click();
   const dlg = page.getByRole('dialog', { name: 'Export video' });
   await dlg.waitFor();
+  // the dialog shows the last finished video again when reopened: go back to the settings
+  const back = dlg.getByRole('button', { name: 'Back to settings' });
+  if (await back.isVisible()) await back.click();
   if (prep) await prep(dlg);
   await dlg.getByLabel('Resolution').selectOption({ label: '720p' });
   await dlg.getByLabel('Frame rate').selectOption({ label: '30 FPS' });
