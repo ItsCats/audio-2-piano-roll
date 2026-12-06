@@ -1,6 +1,6 @@
 import { Midi } from '@tonejs/midi';
 import type { Note, PedalRange, TempoInfo } from './types';
-import { assignHands } from './hands';
+import { splitHands } from './handSplit';
 import { newNoteId, sortNotes, songDuration } from './cleanup';
 import { tempoQpm } from './beats';
 
@@ -11,7 +11,7 @@ export interface ParsedMidi {
   tempo: TempoInfo;
   duration: number;
   warnings: string[];
-  /** The hands come from the file (named hand tracks or the two-staff layout), not from assignHands. */
+  /** The hands come from the file (named hand tracks or the two-staff layout), not from splitHands. */
   handsKnown: boolean;
 }
 
@@ -53,7 +53,7 @@ export function parseMidi(data: ArrayBuffer): ParsedMidi {
   });
   const hintsKnown = tracks.every((_, i) => named[i] !== null) || twoStaff;
   const duration = Math.max(songDuration(notes), midi.duration);
-  if (!hintsKnown) notes = assignHands(notes, duration);
+  if (!hintsKnown) notes = splitHands(notes);
 
   // sustain pedal (CC64) from any track
   const pedalEvents: { time: number; down: boolean }[] = [];
