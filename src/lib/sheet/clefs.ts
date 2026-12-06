@@ -1,11 +1,11 @@
 /**
  * Clefs and octave marks. A staff changes clef only at a bar line, only when that saves enough
  * ledger lines over at least two bars (dynamic programming with a switch cost and a minimum run
- * length, so a wobbling melody never flip-flops). Octave marks (8va / 8vb) cover runs of very
- * high / very low notes, decided per run of notes rather than per measure.
+ * length, so a wobbling melody never flip-flops). Octave marks (8va / 8vb) cover very
+ * high / very low passages, by the ledger lines they save.
  */
 import { diatonic, spell } from './spelling';
-import { DIV, type Chord, type ClefSign, type Ottava, type StaffVoices } from './types';
+import type { Chord, ClefSign, Ottava, StaffVoices } from './types';
 
 /** Lines above and below each clef's staff, as diatonic numbers (C0 = 0). */
 const STAFF_RANGE: Record<ClefSign, [number, number]> = { G: [30, 38], F: [18, 26] }; // E4–F5, G2–A3
@@ -77,19 +77,30 @@ export function chooseClefs(notesPerMeasure: number[][], defaultClef: ClefSign, 
 }
 
 /**
- * Octave marks for one staff. A run is a sequence of consecutive onsets (both voices) whose notes
- * are all ≥ E5 (76) in a treble clef → 8va, or all ≤ E2 (40) in a bass clef → 8vb. Like printed
- * piano music, a few notes on ledger lines stay on ledger lines: a run gets a mark when it lasts
- * at least OTTAVA_MIN_QUARTERS and reaches E6 (88) / F1 (29), or, however short, when it reaches
- * C7 (96) / C1 (24), too far to read on ledger lines. Runs need 2+ notes, must stay within one
- * clef, and no other note may sound across their edges. Marks the start/stop chords and returns
- * the runs.
+ * Octave marks for one staff, by ledger lines saved. Each onset costs the reading of its chords'
+ * ledger lines (next to nothing up to three lines, which pianists read all the time; a lot from
+ * five), written as is or an octave in (8va in a treble clef, 8vb in a bass clef); a mark costs
+ * OTTAVA_MARK_COST to start and a little per onset, so the marks chosen (dynamic programming over
+ * the onsets of each clef's stretch) are the long ones over high / low passages and the short ones
+ * over notes far off the staff. Like printed piano music, a few notes on ledger lines, and bass
+ * octaves down to A1, stay on ledger lines. Notes of the
+ * other voice under the mark are written an octave in too (at most three ledger lines the other
+ * way). A mark starts and stops where nothing sounds across, has 2+ notes and stays within one
+ * clef. Marks the start/stop chords and returns the runs.
  */
-export const OTTAVA_MIN_QUARTERS = 6;
-const OTTAVA_HIGH = 88;
-const OTTAVA_LOW = 29;
-const OTTAVA_VERY_HIGH = 96;
-const OTTAVA_VERY_LOW = 24;
+export const OTTAVA_MARK_COST = 10;
+const OTTAVA_PER_ONSET = 0.5;
+const OTTAVA_AWAY_MAX = 3;
+
+/** Reading cost of a note `lines` ledger lines off the staff. */
+const lineCost = (lines: number) => (lines <= 4 ? [0, 0, 0.5, 1.5, 3][lines] : 3 + 5 * (lines - 4) + ((lines - 5) * (lines - 4)) / 2);
+
+/** Ledger lines above (dir 1) or below (dir -1) a clef's staff, 0 when on that side of it or on it. */
+function linesOff(midi: number, clef: ClefSign, dir: 1 | -1): number {
+  const dn = diatonic(spell(midi, 0));
+  const [lo, hi] = STAFF_RANGE[clef];
+  return dir > 0 ? Math.max(0, Math.floor((dn - hi) / 2)) : Math.max(0, Math.floor((lo - dn) / 2));
+}
 
 export function findOttavas(sv: StaffVoices, clefAt: (pos: number) => ClefSign, clefChangeAfter: (pos: number) => number): Ottava[] {
   const all: { c: Chord; v: number }[] = [];
@@ -101,66 +112,85 @@ export function findOttavas(sv: StaffVoices, clefAt: (pos: number) => ClefSign, 
     if (last && last.on === it.c.on) last.items.push(it);
     else onsets.push({ on: it.c.on, items: [it] });
   }
-  const runs: Ottava[] = [];
-  const qualifies = (g: (typeof onsets)[number], clef: ClefSign) => {
-    const ms = g.items.flatMap((x) => x.c.midis);
-    return clef === 'G' ? ms.every((m) => m >= 76) : ms.every((m) => m <= 40);
-  };
-  /** The octave mark for onsets i..k, or null when it can't have one. */
-  const tryRun = (i: number, k: number, clef: ClefSign, limit: number) => {
-    const items = onsets.slice(i, k + 1).flatMap((g) => g.items);
-    const ms = items.flatMap((x) => x.c.midis);
-    if (ms.length < 2) return null;
-    const start = onsets[i].on;
-    const stopItem = items.reduce((a, b) => (b.c.off > a.c.off || (b.c.off === a.c.off && b.v < a.v) ? b : a));
-    const stop = stopItem.c.off;
-    const long = stop - start >= OTTAVA_MIN_QUARTERS * DIV;
-    const far = clef === 'G' ? ms.some((m) => m >= OTTAVA_VERY_HIGH) : ms.some((m) => m <= OTTAVA_VERY_LOW);
-    const extreme = clef === 'G' ? ms.some((m) => m >= OTTAVA_HIGH) : ms.some((m) => m <= OTTAVA_LOW);
-    if (!far && !(long && extreme)) return null;
-    if (stop > limit) return null;
-    const inRun = new Set(items.map((x) => x.c));
-    if (all.some((x) => !inRun.has(x.c) && x.c.on < stop && x.c.off > start)) return null;
-    return { start, stop, stopItem };
-  };
-  let i = 0;
-  while (i < onsets.length) {
-    const clef = clefAt(onsets[i].on);
-    if (!qualifies(onsets[i], clef)) {
-      i++;
-      continue;
-    }
-    let j = i;
-    const limit = clefChangeAfter(onsets[i].on);
-    while (j + 1 < onsets.length && onsets[j + 1].on < limit && qualifies(onsets[j + 1], clef)) j++;
-    // the whole run, else the run cut back to where nothing sounds across the cut (e.g. a long
-    // held note joined the end of the run and clashes with what follows), at most a few tries
-    const cuts: number[] = [j];
-    let stop = -Infinity;
-    for (let k = i; k < j; k++) {
-      for (const it of onsets[k].items) stop = Math.max(stop, it.c.off);
-      if (stop <= onsets[k + 1].on) cuts.push(k);
-    }
-    cuts.sort((x, y) => y - x);
-    let found: { k: number; r: NonNullable<ReturnType<typeof tryRun>> } | null = null;
-    for (const k of cuts.slice(0, 6)) {
-      const r = tryRun(i, k, clef, limit);
-      if (r) {
-        found = { k, r };
-        break;
+  const n = onsets.length;
+  // latest end of everything up to each onset: a mark may start or stop between k and k+1 only
+  // when nothing sounds across
+  const reach: number[] = [];
+  let r = -Infinity;
+  for (const g of onsets) {
+    for (const it of g.items) r = Math.max(r, it.c.off);
+    reach.push(r);
+  }
+  const cleanAfter = (k: number, limit: number) => k < 0 || reach[k] <= Math.min(k + 1 < n ? onsets[k + 1].on : Infinity, limit);
+  // reading cost of an onset as written (0) or under the mark (1)
+  const cost = (g: (typeof onsets)[number], clef: ClefSign): [number, number] => {
+    const dir: 1 | -1 = clef === 'G' ? 1 : -1;
+    const shift = clef === 'G' ? -12 : 12;
+    let plain = 0;
+    let marked = 0;
+    for (const it of g.items) {
+      let p = 0;
+      let m = 0;
+      for (const x of it.c.midis) {
+        p = Math.max(p, lineCost(Math.max(linesOff(x, clef, 1), linesOff(x, clef, -1))));
+        const away = linesOff(x + shift, clef, (-dir) as 1 | -1);
+        if (away > OTTAVA_AWAY_MAX) m = Infinity;
+        m = Math.max(m, lineCost(Math.max(linesOff(x + shift, clef, dir), away)));
       }
+      plain += p;
+      marked += m;
     }
-    if (!found) {
-      i++; // a later start inside this run may still work
-      continue;
+    return [plain, marked + OTTAVA_PER_ONSET];
+  };
+  const runs: Ottava[] = [];
+  let a = 0;
+  while (a < n) {
+    // one clef's stretch: onsets a..b
+    const clef = clefAt(onsets[a].on);
+    const limit = clefChangeAfter(onsets[a].on);
+    let b = a;
+    while (b + 1 < n && onsets[b + 1].on < limit) b++;
+    const len = b - a + 1;
+    const out = new Float64Array(len);
+    const inn = new Float64Array(len);
+    const backOut = new Int8Array(len); // 1: came from in
+    const backIn = new Int8Array(len); // 1: came from in (else a new mark)
+    for (let k = 0; k < len; k++) {
+      const [c0, c1] = cost(onsets[a + k], clef);
+      const clean = cleanAfter(a + k - 1, Infinity);
+      const pOut = k ? out[k - 1] : 0;
+      const pIn = k ? inn[k - 1] : Infinity;
+      if (clean && pIn < pOut) {
+        out[k] = pIn + c0;
+        backOut[k] = 1;
+      } else out[k] = pOut + c0;
+      const start = clean ? pOut + OTTAVA_MARK_COST : Infinity;
+      if (pIn <= start) {
+        inn[k] = pIn + c1;
+        backIn[k] = 1;
+      } else inn[k] = start + c1;
     }
-    const shift: 8 | -8 = clef === 'G' ? 8 : -8;
-    const first = onsets[i].items[0].c; // voice 1 first when both voices start here
-    first.ottavaStart = shift;
-    found.r.stopItem.c.ottavaStop = true;
-    runs.push({ staff: sv.staff, shift, start: found.r.start, stop: found.r.stop });
-    i = found.k + 1;
+    let state = cleanAfter(b, limit) && inn[len - 1] < out[len - 1] ? 1 : 0;
+    const marked = new Uint8Array(len);
+    for (let k = len - 1; k >= 0; k--) {
+      marked[k] = state;
+      state = state ? backIn[k] : backOut[k];
+    }
+    for (let k = 0; k < len; k++) {
+      if (!marked[k]) continue;
+      let e = k;
+      while (e + 1 < len && marked[e + 1]) e++;
+      const items = onsets.slice(a + k, a + e + 1).flatMap((g) => g.items);
+      if (items.reduce((s, x) => s + x.c.midis.length, 0) >= 2) {
+        const stopItem = items.reduce((p, q) => (q.c.off > p.c.off || (q.c.off === p.c.off && q.v < p.v) ? q : p));
+        const shift: 8 | -8 = clef === 'G' ? 8 : -8;
+        onsets[a + k].items[0].c.ottavaStart = shift; // voice 1 first when both voices start here
+        stopItem.c.ottavaStop = true;
+        runs.push({ staff: sv.staff, shift, start: onsets[a + k].on, stop: stopItem.c.off });
+      }
+      k = e;
+    }
+    a = b + 1;
   }
   return runs;
 }
-
