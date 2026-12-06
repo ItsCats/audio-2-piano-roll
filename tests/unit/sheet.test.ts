@@ -294,7 +294,12 @@ const shape = (ps: ReturnType<typeof decompose>) => ps.map((p) => `${p.type}${p.
 describe('sheet rhythm', () => {
   it.each([
     ['5 sixteenths from a beat', 0, 15, false, ['quarter', '16th']],
-    ['an off-beat quarter', 6, 18, false, ['eighth', 'eighth']],
+    ['an off-beat quarter (8th-quarter-8th)', 6, 18, false, ['quarter']],
+    ['an off-beat quarter on beat 4 and', 30, 42, false, ['quarter']],
+    ['no off-beat quarter across the middle of 4/4', 18, 30, false, ['eighth', 'eighth']],
+    ['an off-beat quarter rest shows the beat', 6, 18, true, ['eighth', 'eighth']],
+    ['a longer off-beat note shows the beat', 6, 24, false, ['eighth', 'quarter']],
+    ['16th off-beats still split at the beat', 9, 21, false, ['16th', 'eighth.']],
     ['a dotted quarter on the beat', 0, 18, false, ['quarter.']],
     ['a whole bar', 0, 48, false, ['whole']],
     ['three beats from beat 2', 12, 48, false, ['half', 'quarter']],
@@ -316,6 +321,12 @@ describe('sheet rhythm', () => {
     expect(shape(decompose(0, 36, ctx))).toEqual(['half.']);
     expect(shape(decompose(6, 30, ctx))).toEqual(['quarter', 'quarter']);
     expect(shape(decompose(3, 18, ctx))).toEqual(['eighth.', 'eighth']);
+    expect(shape(decompose(6, 18, ctx))).toEqual(['quarter']);
+  });
+  it('writes off-beat quarters anywhere in 3/4', () => {
+    const ctx = rctx({ measureLen: 36 });
+    expect(shape(decompose(6, 18, ctx))).toEqual(['quarter']);
+    expect(shape(decompose(18, 30, ctx))).toEqual(['quarter']);
   });
   it('never writes two dots, every voice fills its measure (seeded random songs)', () => {
     const r = rng(5);

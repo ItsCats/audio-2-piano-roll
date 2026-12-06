@@ -1,6 +1,9 @@
 /**
  * Rhythm spelling: splits a span inside one measure into written note values (at most one dot,
  * off-beat starts split at the next beat, triplets inside triplet quarters) and beams them.
+ * One exception to splitting at the beat: a note that starts on an off-beat 8th and lasts exactly
+ * a quarter is written as one syncopated quarter (8th-quarter-8th), not two tied 8ths, as long as
+ * it doesn't cross the middle of a 4/4 bar. Rests always show the beat.
  */
 import { DIV } from './types';
 
@@ -36,13 +39,14 @@ const VALUES: [number, NoteType, 0 | 1][] = [
   [3, '16th', 0],
 ];
 
-function allowed(d: number, dots: number, m: number, ctx: RhythmContext, rest: boolean): boolean {
+function allowed(d: number, dots: number, m: number, ctx: RhythmContext, rest: boolean, rem: number): boolean {
   const B = ctx.beatLen;
   const L = ctx.measureLen;
   const inBeat = m % B;
   if (d === 72) return m === 0 && L === 72;
   if (d === 48) return m === 0 && L === 48;
   if (rest && dots && !ctx.compound) return false; // no dotted rests in simple meters
+  if (syncopatedQuarter(d, m, ctx, rest, rem)) return true;
   if (d >= B) {
     if (inBeat !== 0) return false;
     if (ctx.compound && d % B !== 0) return false;
@@ -60,8 +64,16 @@ function allowed(d: number, dots: number, m: number, ctx: RhythmContext, rest: b
   return true;
 }
 
+/** An off-beat quarter that ends on the next off-beat (8th-quarter-8th), not across the middle of 4/4. */
+function syncopatedQuarter(d: number, m: number, ctx: RhythmContext, rest: boolean, rem: number): boolean {
+  if (rest || ctx.compound || ctx.beatLen !== 12 || d !== 12 || rem !== 12) return false;
+  if (m % 12 !== 6 || m + d > ctx.measureLen) return false;
+  if (ctx.measureLen === 48 && m < 24 && m + d > 24) return false;
+  return true;
+}
+
 function pickValue(rem: number, m: number, ctx: RhythmContext, rest: boolean): [number, NoteType, 0 | 1] {
-  for (const v of VALUES) if (v[0] <= rem && allowed(v[0], v[2], m, ctx, rest)) return v;
+  for (const v of VALUES) if (v[0] <= rem && allowed(v[0], v[2], m, ctx, rest, rem)) return v;
   if (rem >= 3) return [3, '16th', 0];
   return [rem, '32nd', 0];
 }
