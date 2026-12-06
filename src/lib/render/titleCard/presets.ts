@@ -6,7 +6,7 @@ import type { DividerId, FillPatternId, FillScope, TextRole, TitleFontId, TitleL
 import { adaptLook, hexLuminance, type FillTone, type Halo, type Scrim } from './contrast';
 
 /** Font families shipped for the title page (see fonts.ts). */
-export type FontKey = 'cinzel' | 'playfair' | 'cormorant' | 'garamond' | 'vibes' | 'inter';
+export type FontKey = 'cinzel' | 'playfair' | 'cormorant' | 'garamond' | 'vibes' | 'inter' | 'oswald';
 
 /**
  * CSS family names. The private "P2V" prefix keeps an installed system font of the same name from
@@ -19,6 +19,7 @@ export const FAMILY: Record<FontKey, string> = {
   garamond: "'P2V Garamond'",
   vibes: "'P2V Vibes'",
   inter: "'P2V Inter'",
+  oswald: "'P2V Oswald'",
 };
 const SERIF_FALLBACK = "'Noto Serif JP', 'Noto Serif CJK JP', 'Source Han Serif', 'Hiragino Mincho ProN', 'Yu Mincho', 'Songti SC', 'SimSun', 'Noto Serif', Georgia, serif";
 const SANS_FALLBACK = 'system-ui, -apple-system, "Segoe UI", sans-serif';
@@ -31,6 +32,7 @@ export const FONT_WEIGHTS: Record<FontKey, number[]> = {
   garamond: [500, 700],
   vibes: [400],
   inter: [],
+  oswald: [500, 700],
 };
 
 export function nearestWeight(font: FontKey, w: number): number {
@@ -40,7 +42,7 @@ export function nearestWeight(font: FontKey, w: number): number {
 }
 
 export function familyCss(font: FontKey): string {
-  return `${FAMILY[font]}, ${font === 'inter' ? SANS_FALLBACK : SERIF_FALLBACK}`;
+  return `${FAMILY[font]}, ${font === 'inter' || font === 'oswald' ? SANS_FALLBACK : SERIF_FALLBACK}`;
 }
 
 export interface LineSpec {
@@ -252,6 +254,31 @@ export const TITLE_PRESETS: PresetDef[] = [
     shine: false,
     trackEase: false,
   },
+  {
+    // big condensed capitals, the usual look of piano cover thumbnails
+    id: 'bold',
+    name: 'Bold',
+    bg: { kind: 'radial', c0: '#101114', c1: '#000000' },
+    lines: {
+      title: caps('oswald', 700, 0.19, 0.02, '#ffffff'),
+      subtitle: caps('oswald', 500, 0.04, 0.28, '#d9dce3'),
+      composer: caps('oswald', 500, 0.055, 0.22, '#ffffff'),
+      credit: caps('inter', 500, 0.03, 0.5, '#8b9099'),
+      small: caps('inter', 400, 0.022, 0.4, '#70757e'),
+    },
+    fill: { kind: 'solid', color: null },
+    fillScope: 'title',
+    divider: 'none',
+    dividerColor: '#ffffff',
+    ruleStyle: 'hair',
+    glow: null,
+    streaks: false,
+    stars: false,
+    sparkles: false,
+    zoom: false,
+    shine: false,
+    trackEase: false,
+  },
 ];
 
 export function getPreset(id: string): PresetDef {
@@ -267,6 +294,7 @@ const FONT_CHOICES: Record<TitleFontId, { title: Omit<LineSpec, 'color'>; compos
   // the script font is only used for the title; the composer keeps the style's font
   script: { title: { font: 'vibes', weight: 400, size: 0.16, track: 0, upper: false, wordSpace: 0.2 }, composer: null },
   modern: { title: { font: 'inter', weight: 250, size: 0.09, track: 0.5, upper: true }, composer: { font: 'inter', weight: 600, size: 0.04, track: 0.35, upper: true } },
+  bold: { title: { font: 'oswald', weight: 700, size: 0.19, track: 0.02, upper: true }, composer: { font: 'oswald', weight: 500, size: 0.055, track: 0.22, upper: true } },
 };
 
 export const FONT_LABELS: Record<TitleFontId, string> = {
@@ -276,12 +304,13 @@ export const FONT_LABELS: Record<TitleFontId, string> = {
   garamond: 'Garamond',
   script: 'Script',
   modern: 'Modern',
+  bold: 'Bold (condensed)',
 };
 
 /** Which font choice a preset's title uses (for the Font menu's "style default" label). */
 export function presetFontId(p: PresetDef): TitleFontId {
   const f = p.lines.title.font;
-  return f === 'vibes' ? 'script' : f === 'inter' ? 'modern' : (f as TitleFontId);
+  return f === 'vibes' ? 'script' : f === 'inter' ? 'modern' : f === 'oswald' ? 'bold' : (f as TitleFontId);
 }
 
 export interface ResolvedLook {

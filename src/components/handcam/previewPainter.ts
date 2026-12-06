@@ -38,6 +38,8 @@ export interface PreviewScene {
 export class PreviewPainter {
   private comp: HandsCompositor | null = null;
   private compKey = '';
+  /** where the notes met the keys (or the hands video) in the last painted frame, in canvas pixels */
+  lastHitY = 0;
   constructor(private maxSide = 720) {}
 
   paint(canvas: HTMLCanvasElement, sc: PreviewScene): void {
@@ -90,6 +92,7 @@ export class PreviewPainter {
       }
     }
     r.render({ time: sc.time });
+    this.lastHitY = r.hitY;
     const ctx = canvas.getContext('2d')!;
     if (comp && layout === 'pip') comp.drawPip(ctx);
     if (wm) watermarkPainter(wm, W, H, ctx, { band: wmBand, avoidBottom: bottom ? 0 : drawnKeys, logo: sc.logo ?? null, logoAspect: sc.logo ? sc.logo.width / Math.max(1, sc.logo.height) : 1 }).draw(ctx);

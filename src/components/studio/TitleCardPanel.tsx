@@ -66,7 +66,7 @@ function Heading({ children }: { children: ReactNode }) {
 }
 
 /** Small preview of each style with the song's own title. */
-function StyleChip({ id, active, text, onClick, fontsVersion, hint }: { id: TitleLook['preset']; active: boolean; text: TitleText; onClick: () => void; fontsVersion: number; hint: { accent?: string } }) {
+export function StyleChip({ id, active, text, onClick, fontsVersion, hint }: { id: TitleLook['preset']; active: boolean; text: TitleText; onClick: () => void; fontsVersion: number; hint: { accent?: string } }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const restored = useCanvasRestored(ref);
   const cache = useMemo(() => new TitleCardCache(), []);
@@ -157,7 +157,8 @@ function PatternSwatch({ id, active, onClick }: { id: FillPatternId; active: boo
 const hexOr = (v: string | null | undefined, fallback: string) => (v && /^#[0-9a-f]{6}$/i.test(v) ? v : fallback);
 const solidHex = (c: string) => (/^#[0-9a-f]{6}$/i.test(c) ? c : '#ffffff');
 
-function Customize({ look, resolved, setLook }: { look: TitleLook; resolved: ResolvedLook; setLook: (p: Partial<TitleLook>) => void }) {
+/** `thumbnail`: for the thumbnail maker (the notes are the background; nothing moves). */
+export function Customize({ look, resolved, setLook, thumbnail = false }: { look: TitleLook; resolved: ResolvedLook; setLook: (p: Partial<TitleLook>) => void; thumbnail?: boolean }) {
   const preset = getPreset(look.preset);
   const fill: FillKind = look.fill ?? (preset.fill.kind === 'pattern' ? 'pattern' : preset.fill.kind === 'gradient' ? 'gradient' : 'solid');
   const pattern = look.pattern ?? (preset.fill.kind === 'pattern' ? preset.fill.id : 'bouquet');
@@ -229,6 +230,8 @@ function Customize({ look, resolved, setLook }: { look: TitleLook; resolved: Res
           { value: 'scroll', label: 'Scroll' },
         ]}
       />
+      {!thumbnail && (
+        <>
       <Select<TitleBgKind>
         label="Background"
         value={bg}
@@ -250,14 +253,20 @@ function Customize({ look, resolved, setLook }: { look: TitleLook; resolved: Res
       )}
       {bg === 'image' && <MediaPicker kind="image" purpose="title" what="image" selectedId={look.bgImageId} onSelect={(bgImageId) => setLook({ bgImageId })} prepare={(f) => downscaleUpload(f)} />}
       {(bg === 'image' || bg === 'video') && <Slider label="Dim" min={0} max={0.8} step={0.05} value={look.dim ?? DEFAULT_DIM} onChange={(dim) => setLook({ dim })} format={(x) => `${Math.round(x * 100)}%`} />}
+        </>
+      )}
       {/* only for lines that are not filled with the letters' pattern / image */}
       {(resolved.fill.kind === 'solid' || resolved.fillRoles.length < 3) && (
         <ColorInput label="Text color" value={hexOr(look.textColor, solidHex(resolved.lines.subtitle.color))} onChange={(textColor) => setLook({ textColor })} />
       )}
-      <Toggle label="Light streaks" checked={resolved.streaks} onChange={(streaks) => setLook({ streaks })} />
-      <Toggle label="Sparkles" checked={resolved.sparkles} onChange={(sparkles) => setLook({ sparkles })} />
-      <Toggle label="Slow zoom" checked={resolved.zoom} onChange={(zoom) => setLook({ zoom })} />
-      <Toggle label="Shine" checked={resolved.shine} onChange={(shine) => setLook({ shine })} />
+      {!thumbnail && (
+        <>
+          <Toggle label="Light streaks" checked={resolved.streaks} onChange={(streaks) => setLook({ streaks })} />
+          <Toggle label="Sparkles" checked={resolved.sparkles} onChange={(sparkles) => setLook({ sparkles })} />
+          <Toggle label="Slow zoom" checked={resolved.zoom} onChange={(zoom) => setLook({ zoom })} />
+          <Toggle label="Shine" checked={resolved.shine} onChange={(shine) => setLook({ shine })} />
+        </>
+      )}
     </div>
   );
 }
@@ -364,7 +373,7 @@ export function TitleCardPanel({ song, exportSettings, visual }: { song: SongLik
 }
 
 /** Loads the title fonts of every style for the style chips (only while the title page is on). */
-function useAllStyleFonts(on: boolean, texts: TitleText[], hint: { accent?: string }): void {
+export function useAllStyleFonts(on: boolean, texts: TitleText[], hint: { accent?: string }): void {
   const key = JSON.stringify(texts);
   useEffect(() => {
     if (!on) return;

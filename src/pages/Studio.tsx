@@ -25,6 +25,7 @@ import {
   Guitar,
   Maximize,
   X,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { useStudio, currentArrangement } from '../state/studioStore';
 import { useSettings } from '../state/settingsStore';
@@ -36,6 +37,7 @@ import { Transport } from '../components/studio/Transport';
 import { EditToolbar } from '../components/studio/EditToolbar';
 import { SheetReaderBadge, SheetReaderNotice, readFromSheet } from '../components/studio/SheetReaderNotice';
 import { ExportVideoDialog } from '../components/studio/ExportVideoDialog';
+import { ThumbnailDialog } from '../components/studio/ThumbnailDialog';
 import { AnalyzeAgainDialog } from '../components/studio/AnalyzeAgainDialog';
 import { SheetPdfDialog } from '../components/studio/SheetPdfDialog';
 import { FullscreenStage } from '../components/studio/FullscreenStage';
@@ -151,7 +153,7 @@ function ViewSwitch({ className }: { className?: string }) {
  * `tabNote`: the Guitar view is showing: the menu says these exports don't come from the tab ('heard': a
  * guitar part found in a recording; 'from-piano': one made from the song's piano notes).
  */
-function ExportMenu({ onVideo, onSheetPdf, tabNote = false }: { onVideo: () => void; onSheetPdf: () => void; tabNote?: 'heard' | 'from-piano' | false }) {
+function ExportMenu({ onVideo, onThumbnail, onSheetPdf, tabNote = false }: { onVideo: () => void; onThumbnail: () => void; onSheetPdf: () => void; tabNote?: 'heard' | 'from-piano' | false }) {
   const [open, setOpen] = useState(false);
   const [wav, setWav] = useState<{ progress: number; abort: AbortController } | null>(null);
   const song = useStudio((s) => s.song)!;
@@ -224,6 +226,7 @@ function ExportMenu({ onVideo, onSheetPdf, tabNote = false }: { onVideo: () => v
           )}
           {[
             { icon: Film, label: 'Video (MP4 / WebM)…', onClick: () => { setOpen(false); onVideo(); } },
+            { icon: ImageIcon, label: 'Thumbnail (JPEG)…', onClick: () => { setOpen(false); onThumbnail(); } },
             { icon: Music2, label: `MIDI file (${difficulty})`, onClick: () => { setOpen(false); void downloadMidi(song, difficulty).catch((e) => console.error(e)); showExportNoticeOnce(); } },
             { icon: FileText, label: `Sheet music PDF (${difficulty})…`, onClick: () => { setOpen(false); onSheetPdf(); } },
             { icon: FileMusic, label: `MusicXML (${difficulty})`, onClick: () => void exportMusicXml() },
@@ -499,6 +502,7 @@ export default function StudioPage() {
   const [tab, setTab] = useState<PanelTab>('look');
   const [exportOpen, setExportOpen] = useState(false);
   const [pdfOpen, setPdfOpen] = useState(false);
+  const [thumbOpen, setThumbOpen] = useState(false);
   const view = useSettings((s) => s.sheet.view);
   // the sheet's edit tools: a row under the header, a dock above the transport, or (a phone held
   // sideways) a column beside the music that the sheet view draws itself
@@ -689,7 +693,7 @@ export default function StudioPage() {
             <span className="hidden lg:inline">Export Video</span>
           </Button>
           )}
-          <ExportMenu onVideo={() => setExportOpen(true)} onSheetPdf={() => setPdfOpen(true)} tabNote={guitarOn ? (activePart(song.guitar)?.source.kind === 'from-piano' ? 'from-piano' : 'heard') : false} />
+          <ExportMenu onVideo={() => setExportOpen(true)} onThumbnail={() => setThumbOpen(true)} onSheetPdf={() => setPdfOpen(true)} tabNote={guitarOn ? (activePart(song.guitar)?.source.kind === 'from-piano' ? 'from-piano' : 'heard') : false} />
           <IconButton className="max-md:hidden" label={panelOpen ? 'Hide panel' : 'Show panel'} onClick={() => setPanelOpen((o) => !o)}>
             {panelOpen ? <PanelRightClose size={18} /> : <PanelRightOpen size={18} />}
           </IconButton>
@@ -802,6 +806,7 @@ export default function StudioPage() {
         </aside>
       )}
       <ExportVideoDialog open={exportOpen} onClose={() => setExportOpen(false)} />
+      <ThumbnailDialog open={thumbOpen} onClose={() => setThumbOpen(false)} />
       <AnalyzeAgainDialog />
       <SheetPdfDialog open={pdfOpen} onClose={() => setPdfOpen(false)} />
     </div>

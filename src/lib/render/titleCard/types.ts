@@ -6,9 +6,9 @@
  * change. Settings are saved in their own localStorage key (src/state/titleCardStore.ts).
  */
 
-export type TitlePresetId = 'classic' | 'ornate' | 'floral' | 'script' | 'modern' | 'gala';
+export type TitlePresetId = 'classic' | 'ornate' | 'floral' | 'script' | 'modern' | 'gala' | 'bold';
 /** Font choice for the title and composer lines. */
-export type TitleFontId = 'playfair' | 'cinzel' | 'cormorant' | 'garamond' | 'script' | 'modern';
+export type TitleFontId = 'playfair' | 'cinzel' | 'cormorant' | 'garamond' | 'script' | 'modern' | 'bold';
 export type FillKind = 'solid' | 'gradient' | 'pattern' | 'image';
 export type FillPatternId = 'bouquet' | 'gold' | 'silver' | 'marble' | 'galaxy' | 'watercolor' | 'aurora' | 'sakura' | 'stained-glass';
 /** Which lines the letter fill is used on: the title, title + composer (+ dividers), or all main lines (+ dividers). */
