@@ -27,6 +27,13 @@ describe('theory', () => {
     const aMinor = [57, 59, 60, 62, 64, 65, 68, 69, 57, 64, 69, 60].map((m, i) => n(m, i * 0.5, 0.5 + (m % 12 === 9 ? 1 : 0)));
     expect(detectKey(aMinor)?.name).toBe('A minor');
   });
+
+  it('picks the key signature that needs the fewest accidentals', () => {
+    // a tune that leans on D but uses C natural, never C sharp: one sharp, not D major's two
+    const tune = [62, 64, 66, 67, 69, 71, 72, 74, 72, 69, 66, 62, 50, 57, 62, 60].map((m, i) => n(m, i * 0.5, m % 12 === 2 ? 1 : 0.5));
+    const k = detectKey(tune);
+    expect(k?.mode === 'major' ? k.tonic : ((k?.tonic ?? 0) + 3) % 12).toBe(7);
+  });
 });
 
 describe('tempo & beats', () => {

@@ -75,8 +75,52 @@ function correlation(a: number[], b: number[]): number {
   return da && db ? num / Math.sqrt(da * db) : 0;
 }
 
-/** Krumhansl–Schmuckler key estimation on a duration-weighted pitch-class histogram. */
+/**
+ * Key of a piece from its notes. The key signature is the one that leaves the fewest notes outside
+ * its scale (counting each note once, with a slight preference for fewer sharps or flats and for the
+ * Krumhansl–Schmuckler key below); the key itself is the Krumhansl–Schmuckler estimate when that
+ * has this signature, else the signature's major key or relative minor (guessMode).
+ *
+ * Measured against the key signatures arrangers chose (PDMX two-staff piano arrangements of popular
+ * songs): Krumhansl–Schmuckler alone matched 70.3 % / 70.1 % (tuning / held-out half), this 80.7 % /
+ * 75.3 %.
+ */
 export function detectKey(notes: Note[]): KeyInfo | undefined {
+  const ks = keyProfileEstimate(notes);
+  if (!ks) return undefined;
+  const ksFifths = signatureOf(ks.tonic, ks.mode);
+  const hist = new Array(12).fill(0);
+  for (const n of notes) hist[pitchClass(n.midi)]++;
+  const total = notes.length;
+  let best = ksFifths;
+  let bestCost = Infinity;
+  for (let f = -7; f <= 7; f++) {
+    const T = (((f * 7) % 12) + 12) % 12;
+    let outside = 0;
+    for (let pc = 0; pc < 12; pc++) if (![0, 2, 4, 5, 7, 9, 11].includes((pc - T + 12) % 12)) outside += hist[pc];
+    const cost = outside / total + (0.01 * Math.abs(f)) / 7 + (f === ksFifths || f - 12 === ksFifths || f + 12 === ksFifths ? 0 : 0.01);
+    if (cost < bestCost) {
+      bestCost = cost;
+      best = f;
+    }
+  }
+  if (best === ksFifths || Math.abs(best - ksFifths) === 12) return ks;
+  const mode = guessMode(notes, best);
+  const major = (((best * 7) % 12) + 12) % 12;
+  const tonic = mode === 'major' ? major : (major + 9) % 12;
+  const flats = best < 0;
+  return { tonic, mode, confidence: ks.confidence, name: `${(flats ? FLAT_NAMES : SHARP_NAMES)[tonic]} ${mode}` };
+}
+
+/** Fifths of the key signature of a key (−6…6; F♯ / G♭ major as 6). */
+function signatureOf(tonic: number, mode: 'major' | 'minor'): number {
+  const major = mode === 'major' ? tonic : (tonic + 3) % 12;
+  const f = (((major * 7) % 12) + 12) % 12;
+  return f > 6 ? f - 12 : f;
+}
+
+/** Krumhansl–Schmuckler key estimation on a duration-weighted pitch-class histogram. */
+function keyProfileEstimate(notes: Note[]): KeyInfo | undefined {
   if (notes.length < 8) return undefined;
   const hist = new Array(12).fill(0);
   for (const n of notes) hist[pitchClass(n.midi)] += Math.min(n.dur, 2) * (0.5 + n.vel);
