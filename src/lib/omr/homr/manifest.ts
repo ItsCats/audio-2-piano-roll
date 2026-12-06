@@ -3,14 +3,11 @@
 // Written by tests/homr/package_models.py: the shipped model files (public/models/homr/).
 export const HOMR_MODELS = {
   "segnet": {
-    "file": "segnet.fp16w.onnx",
-    "bytes": 28682926,
-    "sha256": "2ec66392e051b38e3f74d6fb98959e485243bc320258d133514b1d5fbea66f80",
+    "file": "segnet.h1q.onnx",
+    "bytes": 1823065,
+    "sha256": "89ab40ae994f1a179da51e644b24bd649629730e3ae747143e6cb838fd11ddab",
     "parts": [
-      "models/homr/segnet.fp16w.part1.bin",
-      "models/homr/segnet.fp16w.part2.bin",
-      "models/homr/segnet.fp16w.part3.bin",
-      "models/homr/segnet.fp16w.part4.bin"
+      "models/homr/segnet.h1q.part1.bin"
     ]
   },
   "encoder": {

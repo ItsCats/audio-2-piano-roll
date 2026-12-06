@@ -16,13 +16,13 @@ describe('homr reader: public API', () => {
     }
     expect(homrDownloadBytes()).toBeLessThan(100e6);
     const spec = homrModelSpec('https://example.org/');
-    expect(spec.segnet.parts?.[0]).toBe(`https://example.org/models/homr/segnet.fp16w.part1.bin?v=${HOMR_MODELS.segnet.sha256.slice(0, 8)}`);
+    expect(spec.segnet.parts?.[0]).toBe(`https://example.org/models/homr/segnet.h1q.part1.bin?v=${HOMR_MODELS.segnet.sha256.slice(0, 8)}`);
     expect(spec.decoder.sha256).toBe(HOMR_MODELS.decoder.sha256);
   });
 
   it('says whether it can run, and how slowly on phones', () => {
     const desktop = homrReaderSupport({ ua: 'Mozilla/5.0 (X11; Linux x86_64)' }, 3, { worker: true, simd: true });
-    expect(desktop).toMatchObject({ available: true, recommended: true, phone: false, downloadMB: 93 });
+    expect(desktop).toMatchObject({ available: true, recommended: true, phone: false, downloadMB: 66 });
     const phone = homrReaderSupport({ ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)', maxTouchPoints: 5, deviceMemory: 2, mobile: true }, 1, { worker: true, simd: true });
     expect(phone.available).toBe(true);
     expect(phone.recommended).toBe(false);

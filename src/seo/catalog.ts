@@ -291,7 +291,7 @@ export const LANDING_PAGES: LandingPage[] = [
       {
         h2: 'How accurate is the scanner?',
         body: [
-          'The Accurate reader got about 99% of notes and rhythms right on clear printed test pages and 97–98% on real printed scores. It takes under a minute per page on a computer and about 35 seconds on an iPhone 17 Pro. Handwritten music, lyrics and tempo words are not read, and a curved or blurry photo makes mistakes more likely, so lay the page flat.',
+          'The Accurate reader got about 99% of notes and rhythms right on clear printed test pages and 97–98% on real printed scores. It takes about 10–30 seconds per page on a computer. Handwritten music, lyrics and tempo words are not read, and a curved or blurry photo makes mistakes more likely, so lay the page flat.',
         ],
       },
     ],

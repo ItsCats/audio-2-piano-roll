@@ -28,10 +28,11 @@ export const HOMR_EXTRA_MB = 1200;
  */
 export const HOMR_EXTRA_MB_LOW = 1100;
 /**
- * Seconds per page of 3–4 systems by WASM threads (index = threads), headless Chromium on a shared
- * 4-core machine: 1 thread 48–80 s, 3 threads 32–59 s for pages of 2–5 systems.
+ * Seconds per page of 2–5 systems by WASM threads (index = threads), rounded up for slower computers.
+ * Measured with the H1 segmentation network (2026-12-06, production build, headless Chromium, quiet
+ * 4-core machine, real engraved pages and photos): 1 thread 12–23 s, 3 threads 6–11 s.
  */
-const SECONDS_PER_PAGE = [65, 65, 55, 45, 40];
+const SECONDS_PER_PAGE = [30, 30, 20, 15, 12];
 /** Phones are assumed ~3x slower than one desktop thread. */
 export const PHONE_SLOWDOWN = 3;
 

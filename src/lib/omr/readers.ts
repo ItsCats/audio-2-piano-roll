@@ -1,10 +1,10 @@
 /**
  * The two sheet-music readers the import screen offers, and which one is used:
  *
- *  - "accurate": homr (src/lib/omr/homr, AGPL-3.0-only), the default on computers. 93 MB download once,
- *    about a minute per page on a computer, ~1 GB of extra memory.
+ *  - "accurate": homr (src/lib/omr/homr, AGPL-3.0-only), the default on computers. 66 MB download once,
+ *    about 10–30 seconds per page on a computer, ~1 GB of extra memory.
  *  - "quick": the Sheet Music Transformer (src/lib/omr/index.ts, Beta), the default on phones, tablets
- *    and devices reporting 4 GB of memory or less. 24 MB, faster, less accurate.
+ *    and devices reporting 4 GB of memory or less. 24 MB, needs less memory, less accurate.
  *
  * This module is small on purpose (no reader code): the import store and the import screen use it
  * before either reader is loaded; each reader loads only when it is used.
@@ -65,17 +65,16 @@ export function aboutTime(sec: number): string {
 }
 
 /**
- * How long a reader takes for `sec` seconds of estimated work. The accurate reader's times are given in
- * whole minutes (at least "about a minute"): its measured pages took 32–73 s on a shared computer, so a
- * "40 seconds" estimate from a many-core machine would promise more than it keeps (and sound like the
- * quick reader's). The quick reader's times keep their seconds.
+ * How long a reader takes for `sec` seconds of estimated work. (Before the smaller segmentation
+ * network, the accurate reader's times were floored at "about a minute"; its estimates are now
+ * rounded up in support.ts instead.)
  */
-export function readerTime(id: SheetReaderId, sec: number): string {
-  return id === 'accurate' ? aboutTime(Math.max(60, sec)) : aboutTime(sec);
+export function readerTime(_id: SheetReaderId, sec: number): string {
+  return aboutTime(sec);
 }
 
 /**
- * The line under a choice, e.g. "About 98% of notes right · 93 MB download once · about a minute per
+ * The line under a choice, e.g. "About 98% of notes right · 66 MB download once · about 20 seconds per
  * page".
  */
 export function readerFacts(id: SheetReaderId, s: { downloadMB: number; estSecondsPerPage: number }): string {

@@ -512,7 +512,7 @@ export type ReaderScore = { notes: number; rhythm: number } | null;
  */
 export const SHEET_READER = {
   intro:
-    'Printed music in a PDF or a photo is read on your device by one of two readers. The Accurate reader (based on homr; the default on computers) got nearly every note and rhythm right on clear printed pages, but it is a 93 MB download and takes about a minute per page on a computer. The Quick reader (the Sheet Music Transformer; Beta, the default on phones) is a 24 MB download and faster, but it makes more mistakes, most of all in rhythm. You choose the reader on the Import page. All photo numbers below come from simulated phone photos; real phone photos have not been measured yet.',
+    'Printed music in a PDF or a photo is read on your device by one of two readers. The Accurate reader (based on homr; the default on computers) got nearly every note and rhythm right on clear printed pages, and it is a 66 MB download that takes about 10–30 seconds per page on a computer. The Quick reader (the Sheet Music Transformer; Beta, the default on phones) is a smaller 24 MB download and needs less memory, but it makes more mistakes, most of all in rhythm. You choose the reader on the Import page. All photo numbers below come from simulated phone photos; real phone photos have not been measured yet.',
   rows: [
     { what: 'Clean printed pages', note: '16 new test pieces in many keys and time signatures, exact answer key (Quick reader on the vector PDFs: 88% / 81%)', accurate: { notes: 0.989, rhythm: 0.989 }, quick: { notes: 0.873, rhythm: 0.78 } },
     { what: 'Real printed scores', note: '6 public-domain pages (Mutopia Project: études, Bach chorales)', accurate: { notes: 0.984, rhythm: 0.973 }, quick: { notes: 0.798, rhythm: 0.588 } },
