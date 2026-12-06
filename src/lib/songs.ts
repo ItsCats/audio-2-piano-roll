@@ -9,6 +9,7 @@ import type { ParsedMidi } from './music/midi';
 import type { ParsedScore } from './score';
 import { bachPreludeDemo } from './music/demo';
 import { carryMarks } from './sheet/carry';
+import { gridFromLock, gridParams, sheetTempo } from './sheet/grid';
 import { asHeard, asPlayed } from './music/noteLength';
 import type { TranscriptionResult } from './transcription/pipeline';
 
@@ -230,7 +231,7 @@ function keepMarkings(old: Arrangement, rebuilt: Arrangement): Arrangement {
 }
 
 export function songFromMidi(parsed: ParsedMidi, fileName: string, fileSize: number): Song {
-  return buildSong({
+  const song = buildSong({
     title: parsed.title || titleFromFileName(fileName),
     source: { kind: 'midi', fileName, fileSize, mimeType: 'audio/midi' },
     notes: parsed.notes,
@@ -241,6 +242,31 @@ export function songFromMidi(parsed: ParsedMidi, fileName: string, fileSize: num
     hasAudio: false,
     hasPosteriors: false,
   });
+  return parsed.meters?.length ? withMeters(song, parsed.meters) : song;
+}
+
+/**
+ * A file's time-signature changes on the sheet (Song.sheet.meters), with the grid locked as the
+ * sheet would draw it (sheet/lock.ts lockGrid, sheet/index.ts songSheetTempo). Not when the sheet
+ * doesn't follow the file's beats (a played-in MIDI file whose beats are tracked from the notes):
+ * its bars aren't the file's.
+ */
+function withMeters(song: Song, meters: NonNullable<ParsedMidi['meters']>): Song {
+  const tempo = song.transcription?.method === 'score-file' ? song.tempo : sheetTempo(song.tempo, song.base, song.duration);
+  if (tempo.source !== 'midi') return song;
+  const notes: { start: number }[] = [...song.arrangements.hard.notes];
+  for (const lv of ['easy', 'medium'] as const) {
+    let first = Infinity;
+    for (const n of song.arrangements[lv]?.notes ?? []) first = Math.min(first, n.start);
+    if (Number.isFinite(first)) notes.push({ start: first });
+  }
+  const p = gridParams(tempo, song.duration, notes);
+  const grid = { ...p, beats: [...p.beats] };
+  const time = gridFromLock(grid, tempo.source);
+  const list = meters
+    .map((m) => ({ pos: Math.round(time.toPos(m.time)), beatsPerBar: m.beatsPerBar, beatUnit: m.beatUnit }))
+    .filter((m, i, a) => m.pos > 0 && (i === 0 || m.pos > a[i - 1].pos));
+  return list.length ? { ...song, sheet: { v: 1, grid, meters: list } } : song;
 }
 
 /**
@@ -248,7 +274,7 @@ export function songFromMidi(parsed: ParsedMidi, fileName: string, fileSize: num
  * Hard is the piece exactly as written; Easy and Medium are generated like for MIDI files.
  */
 export function songFromScore(parsed: ParsedScore, source: SongSource & { kind: 'score' }): Song {
-  return buildSong({
+  const song = buildSong({
     title: parsed.title || (source.fileName ? titleFromFileName(source.fileName) : 'Sheet music'),
     artist: parsed.composer,
     source,
@@ -261,6 +287,7 @@ export function songFromScore(parsed: ParsedScore, source: SongSource & { kind: 
     hasAudio: false,
     hasPosteriors: false,
   });
+  return parsed.meters?.length ? withMeters(song, parsed.meters) : song;
 }
 
 export function demoSong(): Song {

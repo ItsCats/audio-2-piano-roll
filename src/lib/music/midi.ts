@@ -13,6 +13,8 @@ export interface ParsedMidi {
   warnings: string[];
   /** The hands come from the file (named hand tracks or the two-staff layout), not from splitHands. */
   handsKnown: boolean;
+  /** Time-signature changes after the first measure (song seconds), for the sheet (Song.sheet.meters). */
+  meters?: { time: number; beatsPerBar: number; beatUnit: 2 | 4 | 8 }[];
 }
 
 const handFromName = (name: string): Note['hand'] | null => {
@@ -73,17 +75,48 @@ export function parseMidi(data: ArrayBuffer): ParsedMidi {
   }
   if (downAt !== null) pedal.push({ start: downAt, end: duration });
 
-  // tempo map -> beat times
+  // time signatures -> meter, beat times, pickup and later changes. A notation program exports a
+  // pickup as a short first bar: a signature that lasts one bar of its own, then the real one.
   const ppq = midi.header.ppq;
   const bpm = midi.header.tempos[0]?.bpm ?? 120;
-  const ts = midi.header.timeSignatures[0]?.timeSignature ?? [4, 4];
-  const beatTicks = ppq * (4 / (ts[1] || 4));
+  const unitOf = (d: number): 2 | 4 | 8 | null => (d === 2 || d === 4 || d === 8 ? d : null);
+  const sigs: { ticks: number; n: number; d: 2 | 4 | 8 }[] = [];
+  for (const x of [...midi.header.timeSignatures].sort((a, b) => a.ticks - b.ticks)) {
+    const [n, d0] = x.timeSignature;
+    const d = unitOf(d0);
+    if (!d || !(n >= 1 && n <= 32)) continue;
+    const prev = sigs[sigs.length - 1];
+    if (prev && prev.ticks === x.ticks) sigs.pop();
+    const last = sigs[sigs.length - 1];
+    if (!last || last.n !== n || last.d !== d) sigs.push({ ticks: x.ticks, n, d });
+  }
+  const barTicks = (g: { n: number; d: number }) => (ppq * 4 * g.n) / g.d;
+  let main = sigs[0] && sigs[0].ticks <= 0 ? sigs[0] : { ticks: 0, n: 4, d: 4 as const };
+  let later = sigs.filter((g) => g.ticks > 0);
+  let pickupTicks = 0;
+  if (sigs[0]?.ticks <= 0 && later.length && later[0].ticks === barTicks(main) && barTicks(main) < barTicks(later[0])) {
+    pickupTicks = later[0].ticks;
+    main = later[0];
+    later = later.slice(1);
+  }
+  const ts = [main.n, main.d];
+  const beatTicks = ppq * (4 / main.d);
+  const pre = Math.ceil(pickupTicks / beatTicks - 1e-9);
+  const secPerTick0 = 60 / (bpm * ppq);
+  const tickSec = (tk: number) => (tk >= 0 ? midi.header.ticksToSeconds(tk) : tk * secPerTick0);
   const beats: number[] = [];
-  for (let b = 0; ; b++) {
-    const t = midi.header.ticksToSeconds(b * beatTicks);
+  for (let b = -pre; ; b++) {
+    const t = tickSec(pickupTicks + b * beatTicks);
     beats.push(t);
     if (t > duration + 2 || b > 20000) break;
   }
+  // a short last bar exported as its own signature isn't a new meter
+  let endTicks = 0;
+  for (const t of tracks) for (const n of t.notes) endTicks = Math.max(endTicks, n.ticks + n.durationTicks);
+  const fin = later[later.length - 1];
+  const prevSig = later.length > 1 ? later[later.length - 2] : main;
+  if (fin && (fin.ticks >= endTicks || (endTicks <= fin.ticks + barTicks(fin) && barTicks(fin) < barTicks(prevSig)))) later = later.slice(0, -1);
+  const meters = later.map((g) => ({ time: tickSec(g.ticks), beatsPerBar: g.n, beatUnit: g.d }));
   return {
     title: midi.name || undefined,
     notes: sortNotes(notes),
@@ -96,13 +129,14 @@ export function parseMidi(data: ArrayBuffer): ParsedMidi {
       beats,
       beatsPerBar: ts[0] || 4,
       ...(ts[1] === 2 || ts[1] === 8 ? { beatUnit: ts[1] as 2 | 8 } : {}),
-      downbeatIndex: 0,
+      downbeatIndex: pre,
       confidence: 1,
       source: 'midi',
     },
     duration,
     warnings,
     handsKnown: hintsKnown,
+    ...(meters.length ? { meters } : {}),
   };
 }
 

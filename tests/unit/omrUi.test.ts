@@ -78,7 +78,7 @@ describe('sheet-music reader: titles and warnings', () => {
   });
   it('the score import\'s "notes are not affected" is not said for read music', () => {
     const w = readScoreWarnings([
-      'From bar 7, the bar lines in the piano roll and in the sheet music view no longer match the original score (it changes time signature or has a shorter bar there). The notes are not affected.',
+      'From bar 7, the bar lines in the piano roll and in the sheet music view no longer match the original score (it has a shorter or longer bar there). The notes are not affected.',
       'This score changes key. The sheet music view uses the first key signature throughout; the notes are not affected.',
       'Something else.',
     ]);

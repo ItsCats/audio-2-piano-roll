@@ -211,8 +211,20 @@ describe('MusicXML semantics', () => {
     expect(r.tempo.downbeatIndex).toBe(1);
   });
 
-  it('warns when bar lines stop matching (time signature change)', () => {
-    const p = importMusicXml(score([{ measures: [ATTR() + N(60, 4), ATTR({ beats: 3 }) + N(62, 3), N(64, 3)] }]));
+  it('time signature changes go on the sheet', () => {
+    const p = importMusicXml(score([{ measures: [ATTR() + TEMPO(60) + N(60, 4), ATTR({ beats: 3 }) + N(62, 3), N(64, 3), ATTR() + N(65, 4), N(67, 4)] }]));
+    expect(p.meters).toEqual([
+      { time: 4, beatsPerBar: 3, beatUnit: 4 },
+      { time: 10, beatsPerBar: 4, beatUnit: 4 },
+    ]);
+    expect(p.warnings.join(' ')).not.toMatch(/no longer match/);
+    const song = songFromScore(p, { kind: 'score', fileName: 'x.musicxml', fileSize: 1 });
+    const { time } = buildSheet(song, 'hard');
+    expect(Array.from({ length: 5 }, (_, m) => time.measureLenAt(m))).toEqual([48, 36, 36, 48, 48]);
+  });
+
+  it('warns when bar lines stop matching (a short bar without a new time signature)', () => {
+    const p = importMusicXml(score([{ measures: [ATTR() + N(60, 4), N(62, 3), N(64, 4)] }]));
     expect(p.warnings.join(' ')).toMatch(/From bar 3, the bar lines/);
   });
 
