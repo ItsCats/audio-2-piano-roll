@@ -14,7 +14,7 @@ Cache API (`src/lib/omr/homr/worker.ts`, sha256-checked).
 
 | Network | Shipped file (joined from the pieces) | From homr 0.7.1 | Change |
 |---|---|---|---|
-| Segmentation (staff lines, noteheads, stems, clefs, other symbols) | `segnet.fp16w.onnx`, 28,682,926 bytes, 4 pieces | `segnet_308-3296ccd40960f90ca6ab9c035cca945675d30a0f.onnx` (57,311,361 bytes) | weights stored as float16 and cast to float32 inside the graph |
+| Segmentation (staff lines, noteheads, stems, clefs, other symbols) | `segnet.h1q.onnx`, 1,823,065 bytes, 1 piece | trained from `segnet_308-3296ccd40960f90ca6ab9c035cca945675d30a0f.onnx` (57,311,361 bytes) | **H1 (since 2026-12-06):** the same network layout with a quarter of the channels, taught by homr's network; 8 % of its work per window; weights stored as float16 and cast to float32 inside the graph; see "H1" below |
 | Transformer encoder | `encoder.int8.onnx`, 17,142,614 bytes, 2 pieces | `encoder_pytorch_model_509-2293bba14bfea47d9d28411339362af15fce4c31.onnx` (52,861,122 bytes) | onnxruntime dynamic quantisation of MatMul / Gemm weights to int8 |
 | Transformer decoder | `decoder.loop.onnx`, 47,319,762 bytes, 5 pieces | `decoder_pytorch_model_509-2293bba14bfea47d9d28411339362af15fce4c31.onnx` (int8 weights already) | rearranged, same weights and tokens: the cross-attention keys / values are computed once per staff, and the greedy steps run inside the graph (an ONNX Loop); see below |
 
@@ -25,7 +25,7 @@ run, from `https://github.com/liebharc/homr/releases/download/onnx_checkpoints/`
 https://github.com/liebharc/homr). homr licenses them under the AGPL version 3 only (`AGPL-3.0` in its
 `pyproject.toml`, no "or any later version").
 
-Total download 93.1 MB. Each piece (`*.partN.bin`) is under Netlify's 10 MB per file; the sizes and
+Total download 66.3 MB (93.1 MB with homr's own segmentation network before H1). Each piece (`*.partN.bin`) is under Netlify's 10 MB per file; the sizes and
 sha256 of the joined files are in `src/lib/omr/homr/manifest.ts`. Made with `tests/homr/convert_models.py`
 and `tests/homr/package_models.py` (onnx 1.23.2, onnxruntime 1.31.1); these scripts are part of the
 corresponding source of the converted files. In the browser the float16 weights are expanded back to
@@ -42,6 +42,68 @@ Why these variants (OMR test set below, Python homr, notes F1 per category):
 
 The int8 segmentation would save 14 MB but its integer convolutions are 4.6 times slower in
 onnxruntime-web (113 s instead of 24 s per page, Node, 3 threads), so the float16-weight file is shipped.
+
+## H1: a smaller segmentation network (since 2026-12-06)
+
+The segmentation network marks every pixel of a page (staff line, notehead, stem / rest / bar line,
+clef / key / accidental, brace or long line, nothing) in 320 x 320 windows. homr's network was most of the
+reader's time per page, so H1 trained smaller copies of it that give the same marks
+(`tests/homr/h1/`, `H1.md` there; AGPL-3.0-only like homr; trained 8 hours on one RTX 4090 laptop GPU):
+
+| network | layout | numbers | GFLOP per window |
+|---|---|---|---|
+| homr's (the teacher) | U-Net, ResNet-18 encoder, 64-64-128-256-512 / 256-128-64-32-16 | 14,323,142 | 17.02 |
+| **quarter (shipped)** | a quarter of the channels (16-16-32-64-128 / 64-32-16-8-8) | 900,614 | 1.38 |
+| half, half-r (not shipped) | half the channels; half-r started from random numbers | 3,587,702 | 4.42 |
+
+How they learned: from homr's network (70 % of each pixel's target: its class probabilities) and from
+DeepScoresV2's answer-key masks (30 %), on clean pages, simulated scans and simulated phone photos, with
+cross-entropy + 0.5 x soft Dice. "half" and "quarter" started as homr's network cut down to its strongest
+channels. DeepScoresV2's test split (352 pages) was scored once at the end and chose nothing; the
+network was chosen on check pages held out of the training split.
+
+DeepScoresV2 test pages, mean pixel IoU of the 5 music classes (clean / simulated photo):
+
+| network | vs homr's network | vs the answer key |
+|---|---|---|
+| homr's | – | 0.805 / 0.675 |
+| quarter | 0.946 / 0.920 | 0.820 / 0.691 |
+| half | 0.957 / 0.937 | 0.820 / 0.690 |
+
+(homr trained its network on a random 90 % of all DeepScoresV2 pages, test split included, so its own
+scores there are flattered.)
+
+Whole reader, the OMR test set below (TypeScript port in Node, encoder int8, loop decoder, corners given
+for photos), notes F1 / rhythm F1:
+
+| segmentation | clean | real engraved | photos | real photos |
+|---|---|---|---|---|
+| homr's (before) | 1.000 / 1.000 | 0.984 / 0.973 | 0.985 / 0.985 | 0.993 / 0.975 |
+| **quarter** | 1.000 / 1.000 | 0.984 / 0.966 | 1.000 / 1.000 | 0.993 / 0.981 |
+| half | 1.000 / 1.000 | 0.984 / 0.973 | 1.000 / 1.000 | 0.992 / 0.978 |
+| half-r | 1.000 / 1.000 | 0.984 / 0.973 | 1.000 / 1.000 | 0.993 / 0.978 |
+
+All three tie on notes; the quarter network is 3 times faster than the half ones, so it is shipped.
+Segmentation time per window (onnxruntime-web WASM in Node, 4-core machine, quiet): homr's 688 ms with 1
+thread and 343 ms with 3; quarter 70 ms and 35 ms (about 10 times faster). Same inputs, outputs and
+operators as homr's file (opset 17), so the reader code did not change.
+
+Held-out pieces (the 16 generated pieces described under "Held-out pieces" below; production build,
+`tests/e2e/homr-prod.mjs`, 3 threads, corners given for the photos), mean notes / rhythm F1:
+
+| test set | homr's segmentation (2026-11-13) | quarter |
+|---|---|---|
+| Verovio page images | 0.989 / 0.989 | 0.990 / 0.990 |
+| simulated phone photos | 0.989 / 0.989 | 0.989 / 0.989 |
+
+The ledger-line piece still scores 0.843 (as before); the rest are 0.986–1.000. No CSP violations.
+
+**Speed with H1** (2026-12-06, production build, headless Chromium, CPU only, quiet 4-core machine,
+whole pages from the cache): the 12 real engraved pages and real photos take 12–23 s with 1 thread
+(segmentation 2.3–3.4 s) and 6–11 s with 3 threads (segmentation 1.2–1.8 s); the 32 held-out pages
+3–12 s (median 6.9 s) with 3 threads. Before H1 the same kind of pages took 38–48 s with 1 thread and
+19–25 s with 3, segmentation alone 7–16 s. The encoder and decoder are now most of the time. Memory: the
+browser's PSS peaked at about 1.0 GB, as before (the encoder and decoder need most of it).
 
 ## Training data (from homr's LICENSE_FAQ.md, checked by homr's authors October 2026)
 

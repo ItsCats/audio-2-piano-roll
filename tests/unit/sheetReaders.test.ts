@@ -87,19 +87,18 @@ describe('which reader by default', () => {
 
   it('describes each reader in plain words', () => {
     const accurate = homrReaderSupport(desktop, 3, { worker: true, simd: true });
-    expect(accurate.downloadMB).toBe(93);
-    expect(readers.readerFacts('accurate', accurate)).toBe('About 98% of notes right · 93 MB download once · about a minute per page');
+    expect(accurate.downloadMB).toBe(66);
+    expect(readers.readerFacts('accurate', accurate)).toBe('About 98% of notes right · 66 MB download once · about 20 seconds per page');
     expect(readers.readerFacts('quick', { downloadMB: 24, estSecondsPerPage: 25 })).toBe('About 88% of notes right · 24 MB download once · about 30 seconds per page');
     // phones: one thread, about three times slower
     const phone = homrReaderSupport(iphone, 4, { worker: true, simd: true });
     expect(phone.threads).toBe(1);
-    expect(readers.readerFacts('accurate', phone)).toMatch(/about 3 minutes per page$/);
-    // a many-core computer (4 threads, ~40 s estimated): still "about a minute" (measured 32–73 s), not a
-    // "40 seconds" that would sound like the quick reader
+    expect(readers.readerFacts('accurate', phone)).toMatch(/about 2 minutes per page$/);
+    // a many-core computer (4 threads): faster still (measured 6–11 s per page with 3 threads)
     const fast = homrReaderSupport(desktop, 4, { worker: true, simd: true });
-    expect(fast.estSecondsPerPage).toBeLessThan(45);
-    expect(readers.readerFacts('accurate', fast)).toMatch(/about a minute per page$/);
-    expect(readers.readerTime('accurate', 3 * fast.estSecondsPerPage)).toBe('about 2 minutes');
+    expect(fast.estSecondsPerPage).toBeLessThan(accurate.estSecondsPerPage);
+    expect(readers.readerFacts('accurate', fast)).toMatch(/about 10 seconds per page$/);
+    expect(readers.readerTime('accurate', 5 * fast.estSecondsPerPage)).toBe('about a minute');
     // the quick reader keeps its seconds (its phone estimate stays "about 50 seconds")
     expect(readers.readerTime('quick', 45)).toBe('about 50 seconds');
     expect(readers.readerTime('quick', 55)).toBe('about a minute');

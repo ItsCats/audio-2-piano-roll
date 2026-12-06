@@ -1,0 +1,45 @@
+H1 (run_h1.py, prep_h1.py, train_h1.py, export_h1.py, selftest_h1.py, h1net.py, h1data.py): credits and licenses
+
+1. What is downloaded
+   - homr's segmentation network: segnet_308-3296ccd40960f90ca6ab9c035cca945675d30a0f.zip from homr's GitHub release
+     "onnx_checkpoints" (https://github.com/liebharc/homr/releases/tag/onnx_checkpoints), the file homr 0.7.1 itself
+     downloads. homr by Christian Liebhardt and the homr contributors, https://github.com/liebharc/homr,
+     GNU Affero General Public License version 3 only (AGPL-3.0-only), code and weights.
+     Checked by sha256: zip 1d4277354a8397a6830ef1279232e6d989c2d254b7451525e53ff3d3754b1f70,
+     network file (57,311,361 bytes) 6ed36640db4ef5d223098b6d5efe4eda97c66b24a2c72faab8a018c749003a8d.
+     (The 40-character code in the file name is homr's git version at training time, not a checksum.)
+   - DeepScoresV2, dense version: ds2_dense.tar.gz (741,814,529 bytes, md5 7237318e381e6e0848ec30eb82decb83) from
+     Zenodo record 4012193 (https://zenodo.org/records/4012193, DOI 10.5281/zenodo.4012193).
+     Lukas Tuggener, Yvan Putra Satyawan, Alexander Pacha, Juergen Schmidhuber, Thilo Stadelmann,
+     "The DeepScoresV2 Dataset and Benchmark for Music Object Detection", ICPR 2020.
+     License: Creative Commons Attribution 4.0 International (CC BY 4.0).
+     Only the page images and their class maps are used. The prepared pages stay in data\h1 on this laptop and
+     are never sent anywhere.
+   - Python packages, into .venv-h1 only: torch 2.10.0 (BSD-3-Clause), numpy 2.4.6 (BSD-3-Clause),
+     opencv-python-headless 4.13.0.92 (Apache-2.0), pillow 12.0.0 (MIT-CMU), onnx 1.23.2 (Apache-2.0),
+     onnxruntime 1.31.0 (MIT).
+
+2. Code
+   - h1net.py rebuilds homr's network layout (homr training/architecture/segmentation/model.py, which uses
+     segmentation_models_pytorch's U-Net with a ResNet-18 encoder) and reads homr's weights.
+   - h1data.py ports homr's training labels (training/segmentation/train.py, build_label.py,
+     dense_dataset_definitions.py, homr/staff_detection.py) and homr's page preparation (homr/resize.py,
+     homr/color_adjust.py, homr/segmentation/inference_segnet.py).
+   - train_h1.py follows homr's training setup (320 px windows of DeepScoresV2 pages, Dice loss) with our changes
+     (a teacher network, page views, averaged weights).
+   So the whole kit is a modified version of parts of homr and is licensed AGPL-3.0-only, like homr. The license
+   text is LICENSE-AGPL-3.0.txt in this kit (homr's LICENSE file, unchanged).
+   Changes: written for Piano2Vision H1, 2026 (see each file's first lines).
+   - The ONNX writing follows Piano2Vision's tests/homr/convert_models.py (float16 weights cast inside the graph).
+
+3. What comes out
+   The student networks (send-h1\segnet-h1-*.fp16w.onnx) learned from homr's network (AGPL-3.0-only) and from
+   DeepScoresV2 (CC BY 4.0), and start from homr's weights. They are licensed AGPL-3.0-only, like homr's weights.
+   Attribution for anyone who reuses them:
+     - homr, Christian Liebhardt and the homr contributors, https://github.com/liebharc/homr (AGPL-3.0-only)
+     - DeepScoresV2, Tuggener et al., ICPR 2020, https://zenodo.org/records/4012193 (CC BY 4.0); the weights were
+       trained on its pages and answer-key masks (changes: masks remapped to homr's 6 classes, pages resized,
+       photo-like changes).
+   Whoever publishes them (for example on the website) must also offer their corresponding source, which is this
+   kit, as the AGPL asks.
+   send-h1 holds network files, scores and logs only: no pages and no masks.
