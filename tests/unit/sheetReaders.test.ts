@@ -90,10 +90,10 @@ describe('which reader by default', () => {
     expect(accurate.downloadMB).toBe(66);
     expect(readers.readerFacts('accurate', accurate)).toBe('About 98% of notes right · 66 MB download once · about 20 seconds per page');
     expect(readers.readerFacts('quick', { downloadMB: 24, estSecondsPerPage: 25 })).toBe('About 88% of notes right · 24 MB download once · about 30 seconds per page');
-    // phones: one thread, about three times slower
+    // phones: one thread, the desktop one-thread estimate (an iPhone 17 Pro took about 13 s)
     const phone = homrReaderSupport(iphone, 4, { worker: true, simd: true });
     expect(phone.threads).toBe(1);
-    expect(readers.readerFacts('accurate', phone)).toMatch(/about 2 minutes per page$/);
+    expect(readers.readerFacts('accurate', phone)).toMatch(/about 30 seconds per page$/);
     // a many-core computer (4 threads): faster still (measured 6–11 s per page with 3 threads)
     const fast = homrReaderSupport(desktop, 4, { worker: true, simd: true });
     expect(fast.estSecondsPerPage).toBeLessThan(accurate.estSecondsPerPage);

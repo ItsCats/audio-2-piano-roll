@@ -7,6 +7,7 @@
  */
 import { isMemoryConstrained, isPhoneOrTablet, pageDeviceInfo, type DeviceInfo } from '../../transcription/backendChoice';
 import { wasmThreads } from '../../isolation';
+import { aboutTime } from '../readers';
 import { HOMR_MODELS } from './manifest';
 
 /** Most pages read in one go. */
@@ -33,8 +34,13 @@ export const HOMR_EXTRA_MB_LOW = 1100;
  * 4-core machine, real engraved pages and photos): 1 thread 12–23 s, 3 threads 6–11 s.
  */
 const SECONDS_PER_PAGE = [30, 30, 20, 15, 12];
-/** Phones are assumed ~3x slower than one desktop thread. */
-export const PHONE_SLOWDOWN = 3;
+/**
+ * Phones: one thread (low-memory mode). An iPhone 17 Pro read a real page in about 13 s with the H1
+ * segmentation network (2026-12-06, the owner's test; the network loaded in about 4 s), about as fast as
+ * one desktop thread; older phones are slower, so a phone gets the desktop one-thread estimate, which is
+ * already rounded up (30 s).
+ */
+export const PHONE_SLOWDOWN = 1;
 
 export function estimateSecondsPerPage(threads: number, phone = false): number {
   if (phone) return SECONDS_PER_PAGE[1] * PHONE_SLOWDOWN;
@@ -92,7 +98,7 @@ export function homrReaderSupport(deviceIn?: DeviceInfo | string, threadsIn?: nu
       available: true,
       recommended: false,
       reason: phone
-        ? `Reading sheet music on a phone is slow (about ${Math.round(base.estSecondsPerPage / 60)} minutes per page, at most ${MAX_PAGES_PHONE} pages at a time) and needs about ${base.memoryMB} MB of memory. Close other apps and tabs first; a computer is much faster.`
+        ? `Reading sheet music on a phone takes ${aboutTime(base.estSecondsPerPage)} per page (at most ${MAX_PAGES_PHONE} pages at a time) and needs about ${base.memoryMB} MB of memory. Close other apps and tabs first.`
         : `This device reports little memory; reading sheet music needs about ${base.memoryMB} MB.`,
     };
   }
