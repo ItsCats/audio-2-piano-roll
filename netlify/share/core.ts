@@ -157,6 +157,36 @@ export async function sweepRates(kv: KV, now: number): Promise<number> {
   return n;
 }
 
+/** How long removed links, repeat-infringer records, blocks, reports and notices are kept (the Privacy page: "up to 3 years"). */
+export const KEEP_MS = 3 * 365 * 24 * 3600 * 1000;
+
+/**
+ * Deletes what the Privacy page promises to keep at most 3 years (run once a day with sweepRates):
+ * links removed more than KEEP_MS ago (their data and record), repeat-infringer records and blocks,
+ * and reports and copyright notices. Links that are still up are not touched. Returns how many
+ * records were deleted.
+ */
+export async function sweepOld(kv: KV, now: number): Promise<number> {
+  const old = (at: number | undefined) => typeof at === 'number' && now - at > KEEP_MS;
+  let n = 0;
+  for (const k of await kv.list('meta/', 100000)) {
+    const meta = await getJSON<ShareMeta>(kv, k);
+    if (!meta?.removed || !old(meta.removed.at)) continue;
+    await kv.delete(`data/${meta.id}`);
+    await kv.delete(k);
+    n++;
+  }
+  for (const prefix of ['strike/', 'block/', 'report/']) {
+    for (const k of await kv.list(prefix, 100000)) {
+      const rec = await getJSON<{ at?: number }>(kv, k);
+      if (!rec || !old(rec.at)) continue;
+      await kv.delete(k);
+      n++;
+    }
+  }
+  return n;
+}
+
 async function purge(deps: Deps, ids: string[]): Promise<void> {
   try {
     await deps.purge?.(ids);

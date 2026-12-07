@@ -1,7 +1,7 @@
 /** Share links on the server (netlify/share/core.ts) with an in-memory store instead of Netlify Blobs. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { gzipSync } from 'node:zlib';
-import { handleAdmin, handleReport, handleShare, handleSharePage, injectShareHead, ipHashOf, newShareId, shareIdIn, sweepRates, type Deps, type ShareMeta } from '../../netlify/share/core';
+import { handleAdmin, handleReport, handleShare, handleSharePage, injectShareHead, ipHashOf, newShareId, shareIdIn, sweepOld, sweepRates, type Deps, type ShareMeta } from '../../netlify/share/core';
 import { memoryKV } from '../../netlify/share/store';
 import { songToSharePayload } from '../../src/lib/share/payload';
 import { demoSong } from '../../src/lib/songs';
@@ -132,6 +132,28 @@ describe('creating a share link', () => {
     expect([...kv.data.keys()].filter((k) => k.startsWith('rate/'))).toHaveLength(2);
     expect(await sweepRates(kv, Date.parse('2026-12-08T23:00:00Z'))).toBe(1);
     expect([...kv.data.keys()].filter((k) => k.startsWith('rate/'))).toEqual([`rate/share/${ipHashOf('198.51.100.9')}/2026-12-08`]);
+  });
+
+  it('the daily cleanup deletes removed links, reports and blocks after 3 years, never live links', async () => {
+    const kv = memoryKV();
+    const t0 = Date.parse('2026-01-01T00:00:00Z');
+    const meta = (id: string, removedAt?: number) => JSON.stringify({ id, created: t0, ipHash: 'h', size: 1, title: 't', deleteHash: 'd', ...(removedAt ? { removed: { at: removedAt, reason: 'copyright' } } : {}) });
+    kv.data.set('meta/live0001', meta('live0001'));
+    kv.data.set('data/live0001', 'x');
+    kv.data.set('meta/gone0001', meta('gone0001', t0));
+    kv.data.set('data/gone0001', 'x');
+    kv.data.set('meta/gone0002', meta('gone0002', t0 + 400 * 86400e3));
+    kv.data.set('data/gone0002', 'x');
+    kv.data.set('strike/h/gone0001', JSON.stringify({ at: t0 }));
+    kv.data.set('block/h', JSON.stringify({ at: t0 + 400 * 86400e3 }));
+    kv.data.set('report/r1', JSON.stringify({ at: t0 }));
+    kv.data.set('report/r2', JSON.stringify({ at: t0 + 400 * 86400e3 }));
+    const now = t0 + 3 * 365 * 86400e3 + 86400e3;
+    expect(await sweepOld(kv, now)).toBe(3);
+    expect([...kv.data.keys()].sort()).toEqual(['block/h', 'data/gone0002', 'data/live0001', 'meta/gone0002', 'meta/live0001', 'report/r2']);
+    // years later the live link is still there
+    await sweepOld(kv, now + 10 * 365 * 86400e3);
+    expect([...kv.data.keys()].sort()).toEqual(['data/live0001', 'meta/live0001']);
   });
 
   it('the daily limit can be set', async () => {

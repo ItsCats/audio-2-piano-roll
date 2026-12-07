@@ -1,14 +1,17 @@
 /**
  * Once a day: deletes the share and report counts of earlier days (hashed IPs, netlify/share/core.ts
- * sweepRates), as the Privacy page promises. Scheduled functions run only on published deploys.
+ * sweepRates) and the removed links, reports and notices older than 3 years (sweepOld), as the Privacy
+ * page promises. Scheduled functions run only on published deploys.
  */
 import type { Config } from '@netlify/functions';
-import { sweepRates } from '../share/core';
+import { sweepOld, sweepRates } from '../share/core';
 import { blobsKV } from '../share/store';
 
 export default async (): Promise<Response> => {
-  const deleted = await sweepRates(await blobsKV(), Date.now());
-  console.log(`share-cleanup: ${deleted} old daily counts deleted`);
+  const kv = await blobsKV();
+  const deleted = await sweepRates(kv, Date.now());
+  const expired = await sweepOld(kv, Date.now());
+  console.log(`share-cleanup: ${deleted} old daily counts and ${expired} records older than 3 years deleted`);
   return new Response(null, { status: 204 });
 };
 
