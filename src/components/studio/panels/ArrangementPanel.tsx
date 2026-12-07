@@ -130,8 +130,8 @@ function NoteLengthControl() {
 }
 
 /**
- * Hard of a song arranged from a whole band (Song.pianoCover): a piano cover (the tune over a steady
- * broken-chord left hand) or every note heard in the band.
+ * Hard of a song arranged from a whole band (Song.pianoCover): a piano cover (a tidy right hand over a
+ * steady broken-chord left hand) or every note heard in the band.
  */
 function PianoCoverControl() {
   const song = useStudio((s) => s.song)!;
@@ -160,7 +160,7 @@ function PianoCoverControl() {
         />
       </div>
       <p className="text-[11.5px] leading-snug text-ink-400">
-        Piano cover: the tune in the right hand, and a steady broken-chord pattern that follows the song&apos;s chords in the left. Every note: everything the band plays, kept within each hand&apos;s reach.
+        Piano cover: the tune and the band&apos;s riffs in a tidy right hand, and a steady broken-chord pattern that follows the song&apos;s chords in the left. Every note: everything the band plays, kept within each hand&apos;s reach.
       </p>
     </div>
   );

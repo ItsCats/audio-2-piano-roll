@@ -1,5 +1,5 @@
-// Hard as a piano cover for songs arranged from a whole band (music/cover.ts): the tune in the right
-// hand, a steady broken-chord left hand following the band's chords, about one note at a time per hand.
+// Hard as a piano cover for songs arranged from a whole band (music/cover.ts): the tune and the band's
+// figures in a tidied right hand, a steady broken-chord left hand following the band's chords.
 import { describe, expect, it } from 'vitest';
 import { generateArrangement, generateCover } from '../../src/lib/music/difficulty';
 import { chordWindows, findChords } from '../../src/lib/music/cover';
@@ -45,25 +45,43 @@ describe('piano cover', () => {
     expect(chords.map((c) => (c ? `${c.root}:${c.third}` : '-'))).toEqual(['0:4', '7:4', '9:3', '5:4', '0:4', '7:4', '9:3', '5:4']);
   });
 
-  it('plays the tune over a broken-chord left hand, one or two notes at a time', () => {
+  it('keeps the tune on top of a tidy right hand over a broken-chord left hand', () => {
     const cover = generateCover(song, tempo, 9.6);
     const rh = cover.filter((x) => x.hand === 'R');
     const lh = cover.filter((x) => x.hand === 'L');
-    // every tune note is there (moved by whole octaves at most)
-    for (const t of tune) expect(rh.some((x) => Math.abs(x.start - t.start) < 0.05 && (x.midi - t.midi) % 12 === 0)).toBe(true);
-    // far fewer notes than the band, and never a pile of held notes
-    expect(cover.length).toBeLessThan(song.length * 0.6);
-    expect(heldAtOnce(cover, 'R')).toBeLessThanOrEqual(2);
-    expect(heldAtOnce(cover, 'L')).toBeLessThanOrEqual(2);
+    // every tune note is there, as loud as it was (the transcription's dynamics stay)
+    for (const t of tune) expect(rh.some((x) => Math.abs(x.start - t.start) < 0.05 && x.midi === t.midi && x.vel === t.vel)).toBe(true);
+    // fewer notes than the band, at most three per strike and three held at once in a hand
+    expect(cover.length).toBeLessThan(song.length * 0.85);
+    const perStrike = new Map<number, number>();
+    for (const x of rh) perStrike.set(Math.round(x.start * 50), (perStrike.get(Math.round(x.start * 50)) ?? 0) + 1);
+    expect(Math.max(...perStrike.values())).toBeLessThanOrEqual(3);
+    expect(heldAtOnce(cover, 'R')).toBeLessThanOrEqual(3);
+    expect(heldAtOnce(cover, 'L')).toBeLessThanOrEqual(3);
+    // the right hand stays above the left
+    expect(Math.min(...rh.map((x) => x.midi))).toBeGreaterThan(Math.max(...lh.map((x) => x.midi)) - 12);
     // the left hand starts each chord on its root, in the bass register
     for (let k = 0; k < 8; k++) {
-      const first = lh.find((x) => Math.abs(x.start - k * 1.2) < 0.02)!;
+      const first = lh.filter((x) => Math.abs(x.start - k * 1.2) < 0.02).sort((a, b) => a.midi - b.midi)[0];
       expect(first.midi % 12).toBe(CHORDS[k % 4][0] % 12);
       expect(first.midi).toBeGreaterThanOrEqual(38);
       expect(first.midi).toBeLessThanOrEqual(50);
     }
-    // a steady 8th-note pattern: 4 notes per half bar at 100 BPM
-    expect(lh.length).toBe(32);
+    // a steady 8th-note pattern: 4 strikes per half bar at 100 BPM
+    expect(new Set(lh.map((x) => Math.round(x.start * 50))).size).toBe(32);
+  });
+
+  it('plays soft chords where the tune rests', () => {
+    // the tune stops after the first two bars; the band goes on
+    const early = tune.filter((x) => x.start < 4.8);
+    const cover = generateCover([...band.filter((x) => x.hand === 'L'), ...early], tempo, 9.6);
+    const late = cover.filter((x) => x.hand === 'R' && x.start >= 4.8);
+    expect(late.length).toBeGreaterThan(0);
+    for (const x of late) {
+      const [, pad] = CHORDS[Math.floor(x.start / 1.2 + 0.01) % 4];
+      expect(pad.map((m) => m % 12)).toContain(x.midi % 12);
+      expect(x.vel).toBeLessThan(0.9);
+    }
   });
 
   it('is Hard only for whole-song songs set to piano cover', () => {
