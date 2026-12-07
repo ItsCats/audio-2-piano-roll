@@ -27,4 +27,24 @@ describe('settings', () => {
     expect(merged.sheet).toEqual({ ...DEFAULT_SHEET, view: 'sheet', zoom: 0.8, follow: false });
     vi.unstubAllGlobals();
   });
+
+  it('sheet display options: dynamics on, chords and pedal off for saved settings without them; kept in step with the sheet maker', async () => {
+    vi.resetModules();
+    const store = new Map<string, string>();
+    store.set('pianovision-settings', JSON.stringify({ state: { sheet: { view: 'sheet', zoom: null, paper: 'a4', follow: false } }, version: 4 }));
+    const localStorage = {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    };
+    vi.stubGlobal('localStorage', localStorage);
+    vi.stubGlobal('window', { localStorage });
+    const { useSettings } = await import('../../src/state/settingsStore');
+    const { sheetDisplay } = await import('../../src/lib/sheet/display');
+    expect(useSettings.getState().sheet).toMatchObject({ paper: 'a4', follow: false, dynamics: true, chords: false, pedal: false });
+    expect(sheetDisplay()).toEqual({ dynamics: true, chords: false, pedal: false });
+    useSettings.getState().setSheet({ chords: true, pedal: true, dynamics: false });
+    expect(sheetDisplay()).toEqual({ dynamics: false, chords: true, pedal: true });
+    vi.unstubAllGlobals();
+  });
 });

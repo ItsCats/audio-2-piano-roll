@@ -127,7 +127,14 @@ export function chordWindows(tempo: TempoInfo, duration: number): [number, numbe
  * and loud each note sounds there, low notes counted double as the bass), matched to the 24 major and
  * minor triads. Windows with too little sound, or no triad that explains enough of it, get no chord.
  */
-export function findChords(notes: Note[], windows: [number, number][], key: KeyInfo | undefined): (Chord | null)[] {
+export function findChords(
+  notes: Note[],
+  windows: [number, number][],
+  key: KeyInfo | undefined,
+  /** Other weights (sheet chord symbols: inversions, so less pull to the bass note as the root). */
+  tune: Partial<Pick<typeof COVER, 'minFit' | 'hold' | 'diatonic' | 'bassRoot'>> = {},
+): (Chord | null)[] {
+  const P = { ...COVER, ...tune };
   const sorted = sortNotes(notes);
   const diatonic = diatonicTriads(key);
   const out: (Chord | null)[] = [];
@@ -162,18 +169,18 @@ export function findChords(notes: Note[], windows: [number, number][], key: KeyI
       // the root carries the chord (a bare third + fifth is more often the next chord's root missing)
       fit += 0.1 * (w[tones[0]] / total);
       if (lowest < Infinity && lowest % 12 === t.off) fit += 0.05;
-      if (bassTotal > 0) fit += COVER.bassRoot * (bw[t.off] / bassTotal);
-      if (diatonic.has(`${t.off}:${t.third}`)) fit += COVER.diatonic;
+      if (bassTotal > 0) fit += P.bassRoot * (bw[t.off] / bassTotal);
+      if (diatonic.has(`${t.off}:${t.third}`)) fit += P.diatonic;
       const c: Chord = { start: s, end: e, root: t.off, third: t.third };
       if (prev && prev.root === t.off && prev.third === t.third) prevFit = fit;
       if (!best || fit > best.fit) best = { c, fit };
     }
-    if (!best || best.fit < COVER.minFit) {
+    if (!best || best.fit < P.minFit) {
       out.push(null);
       prev = null;
       continue;
     }
-    const c: Chord = prev && prevFit + COVER.hold >= best.fit ? { ...prev, start: s, end: e } : best.c;
+    const c: Chord = prev && prevFit + P.hold >= best.fit ? { ...prev, start: s, end: e } : best.c;
     out.push(c);
     prev = c;
   }
