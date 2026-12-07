@@ -55,7 +55,7 @@ export function HomePage() {
             <p className="mt-4 max-w-lg text-[15px] leading-relaxed text-ink-300">
               Drop in a song (MP3, WAV or a video) and Piano2Vision works out the piano notes, then shows them falling onto a keyboard,
               Synthesia-style, so you can learn it by watching. You also get a real grand piano sound, Easy, Medium and Hard versions,
-              editing, practice tools, and MIDI, sheet music and video export. Whole songs, no sign-up, and nothing is uploaded.
+              editing, practice tools, and MIDI, sheet music and video export. Whole songs, no sign-up, and nothing is uploaded unless you choose to share a link.
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Button variant="primary" size="lg" onClick={() => navigate('/import')} icon={<Upload size={18} />}>

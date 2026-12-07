@@ -2,7 +2,7 @@
 
 ## Frontend on Netlify (required)
 
-The web app is a static build plus one tiny function, so it fits Netlify's free plan for personal use.
+The web app is a static build plus a few small functions (the processing-server token and [share links](#share-links)), so it fits Netlify's free plan for personal use.
 
 1. Create a **private** GitHub repository and push this project.
 2. Netlify → *Add new site* → *Import an existing project* → GitHub → select the repo. Settings are read from `netlify.toml` (build `npm run build`, publish `dist`, Node 22, functions in `netlify/functions`).
@@ -94,6 +94,69 @@ cd server && ALLOW_ANONYMOUS=1 ALLOWED_ORIGINS=http://localhost:5173 .venv/bin/u
 
 `ALLOW_ANONYMOUS=1` is for local use only (there is no Netlify function in `vite dev`).
 
+## Share links
+
+"Share sheet music link" (Studio → Export) uploads a song's notes and sheet (no audio) and gives a short link, `/s/<id>`, that opens the sheet music for anyone. It is the only feature that stores user content on the server; the Privacy, Terms and Copyright pages describe it, so keep them in step with `netlify/share/core.ts`.
+
+| Piece | What it does |
+| --- | --- |
+| `netlify/functions/share.ts` | `POST /api/share` makes a link (same-site Origin only, gzipped data ≤ 512 KB, strictly validated by `src/lib/share/format.ts`, 20 links a day per hashed IP, blocked sharers refused); `GET /api/share/<id>` reads one (cached, tagged `share-<id>`); `DELETE /api/share/<id>` with the `X-Delete-Token` header deletes one |
+| `netlify/functions/share-page.ts` | `/s/<id>`: the app page with the song's title in `<title>` and the link-preview tags (`netlify.toml`'s `/s/*` rule is the fallback) |
+| `netlify/functions/share-report.ts` | `POST /api/share-report`: reports and copyright notices, stored for review (10 a day per hashed IP). Nothing is removed automatically |
+| `netlify/functions/share-admin.ts` | `/api/share-admin`: the owner's tools, below |
+| `netlify/functions/share-cleanup.ts` | daily: deletes earlier days' counts |
+
+Data lives in **Netlify Blobs** (store `shares`). Blobs is on by default for sites on Netlify, with nothing to set up; the store appears under *Site configuration → Blobs* (*Project configuration → Blobs*) after the first link. Locally (`vite dev`) there are no functions, so Share says it isn't available; the handlers are unit-tested with an in-memory store (`tests/unit/shareServer.test.ts`) and the page with mocked answers (`npm run test:e2e:share`).
+
+Environment variables (*Site configuration → Environment variables*, scope *Functions*, then redeploy):
+
+| Variable | Purpose |
+| --- | --- |
+| `SHARE_IP_SALT` | Secret mixed into the IP hash: `sha256(salt \| ip)`. Without it a fixed value plus the site id is used, which anyone reading the source could repeat, so set a long random value (`openssl rand -hex 32`). Changing it later makes old hashes, and blocks, stop matching. |
+| `ADMIN_TOKEN` | The owner's secret for `/api/share-admin`, 16+ characters (`openssl rand -hex 24`). Unset: admin answers 404. Never put it in a `VITE_` variable or the app. |
+| `SHARE_DAILY_LIMIT`, `REPORT_DAILY_LIMIT` | Optional: links (default 20) and reports (default 10) per hashed IP per day. |
+| `EXTRA_ALLOWED_ORIGINS` | Also needed for a custom domain that isn't the site's main `URL`. |
+
+### Reviewing reports and removing a link
+
+All admin calls need `Authorization: Bearer $ADMIN_TOKEN`. In a terminal (never paste the token into a web page):
+
+```bash
+SITE=https://piano2vision.com
+ADMIN_TOKEN='<your ADMIN_TOKEN>'
+H="Authorization: Bearer $ADMIN_TOKEN"
+
+# open reports and copyright notices, newest first (each has a "ref" and the link ids)
+curl -s -H "$H" "$SITE/api/share-admin?view=reports&status=open"
+
+# one link: title, created, hashed IP of the sharer, removed or not, strikes, blocked
+curl -s -H "$H" "$SITE/api/share-admin?view=share&id=AbCd1234"
+
+# remove a link after a valid copyright notice (records a strike for its sharer); the link then says
+# "Removed after a copyright notice". reason "other" for spam / offensive links (no strike).
+curl -s -H "$H" -H 'Content-Type: application/json' -d '{"action":"remove","id":"AbCd1234","reason":"copyright","note":"notice abc-1234"}' "$SITE/api/share-admin"
+
+# mark the report handled ("done" or "rejected")
+curl -s -H "$H" -H 'Content-Type: application/json' -d '{"action":"resolve","ref":"<ref>","status":"done"}' "$SITE/api/share-admin"
+
+# a valid counter-notice and no lawsuit after 10-14 business days: put the link back (removes the strike)
+curl -s -H "$H" -H 'Content-Type: application/json' -d '{"action":"restore","id":"AbCd1234"}' "$SITE/api/share-admin"
+
+# repeat infringer: every link of that sharer, then block them from making new links
+curl -s -H "$H" "$SITE/api/share-admin?view=sharer&ipHash=<ipHash>"
+curl -s -H "$H" -H 'Content-Type: application/json' -d '{"action":"block","id":"AbCd1234","note":"3 valid notices"}' "$SITE/api/share-admin"
+curl -s -H "$H" "$SITE/api/share-admin?view=blocked"
+curl -s -H "$H" -H 'Content-Type: application/json' -d '{"action":"unblock","ipHash":"<ipHash>"}' "$SITE/api/share-admin"
+
+# delete a link and its data for good, or a report you no longer need
+curl -s -H "$H" -H 'Content-Type: application/json' -d '{"action":"delete","id":"AbCd1234"}' "$SITE/api/share-admin"
+curl -s -H "$H" -H 'Content-Type: application/json' -d '{"action":"delete-report","ref":"<ref>"}' "$SITE/api/share-admin"
+```
+
+The process the Copyright page promises: check each notice (complete, names a real share link, plausible owner), then remove the link and email the sender; email back for anything missing. Forward a counter-notice (with the sharer's details) to the notice's sender, and restore the link 10–14 business days later unless they say they went to court. Block a sharer after repeated valid notices. The Privacy page promises that removed links' records and reports are kept no longer than 3 years: delete older ones (`delete`, `delete-report`) at least once a year. A removal or delete drops the link from Netlify's CDN at once (cache tag `share-<id>`); browsers may keep their copy up to 5 minutes.
+
+For US safe harbor protection, register a DMCA designated agent with the U.S. Copyright Office (copyright.gov/dmca-directory) and keep the Copyright page's email (`VITE_COPYRIGHT_EMAIL`, or the contact address) the same as that registration.
+
 ## Storage
 
-User data lives in the browser (IndexedDB): songs, arrangements, original audio and backgrounds. The app requests persistent storage so the browser doesn't evict it under pressure. Users back up or move songs with *Export → Project file* and *Library → Import project*. Clearing site data deletes the library.
+User data lives in the browser (IndexedDB): songs, arrangements, original audio and backgrounds. The one exception is share links (above), whose notes and sheet are stored in Netlify Blobs. The app requests persistent storage so the browser doesn't evict it under pressure. Users back up or move songs with *Export → Project file* and *Library → Import project*. Clearing site data deletes the library.

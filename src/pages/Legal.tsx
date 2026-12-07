@@ -5,6 +5,7 @@
  */
 import { useEffect, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
+import { TakedownForm } from '../components/share/TakedownForm';
 import { cn } from '../components/ui';
 import { COPYRIGHT_LINE, LICENSE_WORDS, SOURCE_CODE_URL } from '../lib/credits';
 import { CONTACT_EMAIL, CONTACT_URL, COPYRIGHT_EMAIL, LEGAL_LAST_UPDATED, SITE_NAME, SITE_PROCESSING_HOST } from '../lib/site';
@@ -71,17 +72,19 @@ function Privacy() {
   return (
     <>
       <p className="text-[15px] leading-relaxed text-ink-100">
-        The short version: {SITE_NAME} has no accounts and no ads, and counts visits without cookies. Your music stays on your device.
+        The short version: {SITE_NAME} has no accounts and no ads, and counts visits without cookies. Your music stays on your device, unless you
+        choose to share a song’s sheet music with a link.
       </p>
 
       <Part title="What stays on your device">
         <p>
           The songs you import, your microphone recordings, sheet music files and photos, your library, your edits and your settings are processed
           and saved in this browser on this device (in the browser’s own storage, called IndexedDB and local storage).{' '}
-          {SITE_PROCESSING_HOST ? 'They are not uploaded to us, except audio sent to our processing server (see below).' : 'They are not uploaded to us.'}
+          {SITE_PROCESSING_HOST ? 'They are not uploaded to us, except audio sent to our processing server (see below).' : 'They are not uploaded to us.'}{' '}
+          The one exception is a song you choose to share with a link (see <a href="#share-links" className="text-accent-400 underline-offset-2 hover:underline">Share links</a>).
         </p>
         <p>
-          The note finder, which listens to the music and writes out the notes, runs inside your browser too. We can’t see your songs, and we can’t get them back
+          The note finder, which listens to the music and writes out the notes, runs inside your browser too. We can’t see your songs (except ones you share), and we can’t get them back
           for you if they are deleted. To keep a copy or move a song to another device, use <b>Export → Project file</b>.
         </p>
       </Part>
@@ -99,7 +102,11 @@ function Privacy() {
           <li>
             <b>Hosting.</b> This site is hosted by Netlify. Like any website, its servers see your IP address, your browser type and which pages and
             files are requested, and keep this in logs for a limited time to run and protect the service. See{' '}
-            <Ext href="https://www.netlify.com/privacy/">Netlify’s privacy policy</Ext>. Your songs are not part of these requests.
+            <Ext href="https://www.netlify.com/privacy/">Netlify’s privacy policy</Ext>. Your songs are not part of these requests, unless you share one.
+          </li>
+          <li>
+            <b>Share links, only if you make one or send a report.</b> See <a href="#share-links" className="text-accent-400 underline-offset-2 hover:underline">Share links</a> and{' '}
+            <a href="#reports" className="text-accent-400 underline-offset-2 hover:underline">Reports and copyright notices</a> below.
           </li>
           <li>
             <b>Visit counts.</b> On {ANALYTICS_HOST}, Cloudflare Web Analytics counts visits so we can see how many people use the site: which
@@ -128,10 +135,56 @@ function Privacy() {
         </List>
       </Part>
 
+      <Part id="share-links" title="Share links">
+        <p>
+          When you use <b>Share sheet music link</b> in the Studio and confirm, this is uploaded to our server (Netlify stores it for us) and shown to anyone
+          who opens the link:
+        </p>
+        <List>
+          <li>the song’s notes and sheet music on each level, with your edits and markings, and its tempo, key and time signature;</li>
+          <li>its title, and its artist if the song has one;</li>
+          <li>what kind of source it came from (a recording, a MIDI file or sheet music), but not the file or its name.</li>
+        </List>
+        <p>Nothing else from your device is uploaded: no audio, recordings, videos, pictures, settings or other songs.</p>
+        <p>With each link we also store:</p>
+        <List>
+          <li>when it was made, and its size;</li>
+          <li>
+            a <b>hashed IP address</b>: your IP address mixed with a secret key and scrambled one way, so we can’t read or recover your address, but we can
+            tell when the same connection makes many links. We use it only to limit spam (20 links a day) and to block people whose links are removed for
+            copyright again and again;
+          </li>
+          <li>a scrambled (hashed) copy of the link’s delete code. The code itself is saved only in your browser, so nobody else can delete your link (we can still remove it, see below).</li>
+        </List>
+        <p>
+          <b>How long:</b> a link stays until you delete it or we remove it. The daily counts are deleted after a day. When we remove a link after a
+          copyright notice, we keep its data hidden, in case the person who shared it sends a counter-notice and it must be put back, and we keep a small
+          record (title, dates, hashed IP address) to recognize repeat infringers. We keep these for up to 3 years.
+        </p>
+        <p>
+          <b>Deleting a link:</b> in the browser you made it with, open <In to="/settings#shared-links">Settings → My shared links</In> (or the Share
+          dialog in the Studio) and press <b>Delete this link</b>. It stops working for everyone at once, though a copy can stay in browser caches for a few
+          minutes. Lost that browser? Email us the link.
+        </p>
+      </Part>
+
+      <Part id="reports" title="Reports and copyright notices">
+        <p>
+          A report about a link stores the reason, the details you write and, only if you give one, your email. A copyright notice stores what its form
+          asks for: your name and email, the company you act for, phone and address if you give them, the work you own, the links, your statements and your
+          typed signature. Both also store the time and a hashed IP address, to limit spam (10 a day).
+        </p>
+        <p>
+          We use this only to check that the request is real and legitimate, to act on it and to contact you about it. We don’t publish it or sell it. We
+          pass it on only when the law requires it, for example to the person who shared the link if they dispute the removal. We keep reports and notices
+          as long as we need them to handle the request and any dispute, and no longer than 3 years.
+        </p>
+      </Part>
+
       <Part title="Cookies and tracking">
         <p>
           {SITE_NAME} sets no cookies, has no ads, and has no accounts or sign-in. The visit counts above use no cookies and do not track you
-          across sites. It uses your browser’s storage only to save your songs and settings.
+          across sites. It uses your browser’s storage only to save your songs, your settings and the delete codes of links you share.
         </p>
       </Part>
 
@@ -151,6 +204,10 @@ function Privacy() {
             One song: open <In to="/library">My Library</In> and delete it.
           </li>
           <li>
+            A share link: open <In to="/settings#shared-links">Settings → My shared links</In> and press <b>Delete this link</b>. Do this before you
+            clear the site’s data: that also deletes the delete codes, and then you’d have to email us to remove a link.
+          </li>
+          <li>
             Everything: clear this site’s data in your browser’s settings (for example in Chrome: the icon left of the address → Site settings →
             Delete data; on iPhone: Settings → Apps → Safari → Advanced → Website Data). This can’t be undone.
           </li>
@@ -163,7 +220,9 @@ function Privacy() {
 
       <Part title="Children">
         <p>
-          {SITE_NAME} doesn’t ask anyone for their name, email address or other personal details, whatever their age.
+          {SITE_NAME} doesn’t ask anyone for their name, email address or other personal details, whatever their age. Making a share link
+          doesn’t either. The only exceptions are a copyright notice, which needs the sender’s name and email, and an email you choose to add to a
+          report.
         </p>
       </Part>
 
@@ -209,7 +268,34 @@ function Terms() {
             Publishing what you make (a video, sheet music, a MIDI or MusicXML file) from someone else’s song may need permission from the people who
             own it, such as the songwriter or music publisher, and the record label if the original recording is mixed in.
           </li>
-          <li>You are responsible for what you publish and where.</li>
+          <li>You are responsible for what you publish and where, including what you share with a share link (see below).</li>
+        </List>
+      </Part>
+
+      <Part id="share-links" title="Share links">
+        <List>
+          <li>
+            Anyone can make a share link. It puts the notes and sheet music of a song, and its title, on our server, where anyone with the link can see,
+            play and download them, and copy them into their own library.
+          </li>
+          <li>
+            Only share music you have the right to share. Sheet music of someone else’s song is usually a copy of their work, even when {SITE_NAME} wrote
+            it out. If you share it without permission, you accept that we remove it when the copyright owner asks.
+          </li>
+          <li>
+            By sharing, you let us store the link’s data and show it to anyone who opens the link, and let them download and copy it, until the link is
+            deleted or removed. You keep any rights you have.
+          </li>
+          <li>
+            We remove links after a valid copyright notice (see <In to="/copyright">Copyright</In>), and links that break these terms, such as spam or
+            offensive titles. We may remove any link at any time.
+          </li>
+          <li>If links from the same person are removed for copyright again and again, we block them from making new links.</li>
+          <li>Up to 20 links a day per connection. Don’t use share links for spam, ads or anything that isn’t sheet music.</li>
+          <li>
+            You can delete your links from the browser you made them with (<In to="/settings#shared-links">Settings → My shared links</In>).
+          </li>
+          <li>Shared sheet music is made by the people who share it. We don’t check it before it goes up.</li>
         </List>
       </Part>
 
@@ -253,34 +339,83 @@ function Terms() {
 }
 
 function Copyright() {
+  const { search } = useLocation();
+  const link = new URLSearchParams(search).get('link') ?? '';
   return (
     <>
-      <p className="text-[15px] leading-relaxed text-ink-100">How to tell us about a copyright problem.</p>
+      <p className="text-[15px] leading-relaxed text-ink-100">How to tell us about a copyright problem, and how to have a share link removed.</p>
 
-      <Part title="We don’t host what people import">
+      <Part id="share-links" title="Share links">
         <p>
-          {SITE_NAME} doesn’t store anyone’s songs, recordings, videos or sheet music on its servers. Everything people import stays in their own
-          browser, and there is no public gallery or sharing on this site. So we can’t remove a video or file that someone published somewhere else:
-          please report it on the site where it was published, using that site’s copyright form.
+          Visitors can share the sheet music of a song with a link (like <span className="font-mono text-[13px]">/s/AbCd1234</span> on this site). We
+          don’t check what people share. That sheet music is stored on our server, and we remove it when the copyright owner asks, as described below.
+        </p>
+        <p>
+          Everything else people import stays in their own browser, so we can’t remove a video or file that someone published somewhere else: please
+          report it on the site where it was published, using that site’s copyright form.
         </p>
       </Part>
 
-      <Part title="What this site does host">
+      <Part id="notice" title="Copyright notice: have a link removed">
+        <p>If a share link uses your work without permission, send us a notice with this form, or by email. Include:</p>
+        <List>
+          <li>your full name and how to reach you (email; phone or address if you like);</li>
+          <li>which work is yours;</li>
+          <li>the share link(s);</li>
+          <li>a statement that you believe in good faith that the use isn’t allowed by the copyright owner, its agent or the law;</li>
+          <li>a statement that the notice is accurate and, under penalty of perjury, that you are the owner or allowed to act for them;</li>
+          <li>your signature (typing your full name is fine).</li>
+        </List>
+        <TakedownForm initialLink={link} />
+        <p className="text-[13px] text-ink-300">A notice that is knowingly false can make the sender liable for damages. If you’re not sure the use is infringing, ask a lawyer first.</p>
+      </Part>
+
+      <Part title="What happens next">
+        <p>
+          We review notices as soon as we can, usually within a few days. Nothing is removed automatically: we check each notice first. If it is complete
+          and valid, we remove the link and reply to you. If something is missing, we’ll ask you for it.
+        </p>
+        <p>
+          A removed link shows that it was removed after a copyright notice. People who share links don’t give us contact details, so this is how they
+          find out.
+        </p>
+      </Part>
+
+      <Part id="counter-notice" title="Counter-notice">
+        <p>If your link was removed and you believe it was a mistake, or you had permission, email a counter-notice with:</p>
+        <List>
+          <li>your full name, address, phone number and email;</li>
+          <li>the link that was removed;</li>
+          <li>a statement, under penalty of perjury, that you believe in good faith it was removed by mistake or misidentification;</li>
+          <li>
+            a statement that you consent to the jurisdiction of the federal court for your address (or, outside the United States, any court where we can
+            be found), and will accept service from the person who sent the notice;
+          </li>
+          <li>your signature (typing your full name is fine).</li>
+        </List>
+        <p>
+          We send a copy, with your details, to the person who sent the notice. If they don’t tell us within 10 business days that they have gone to
+          court, we may put the link back 10 to 14 business days after we got your counter-notice.
+        </p>
+      </Part>
+
+      <Part id="repeat-infringers" title="Repeat infringers">
+        <p>
+          We recognize a sharer by a hashed IP address (see <In to="/privacy#share-links">Privacy</In>). When links from the same sharer are removed after
+          valid notices again and again, we block them from making new links, and we may remove their other links.
+        </p>
+      </Part>
+
+      <Part title="What else this site hosts">
         <p>
           The app itself, the AI models, the piano sounds, the fonts and a demo piece (J. S. Bach’s Prelude in C major, which is in the public
           domain). Everything we use from others is listed with its license on the <In to="/credits">Credits</In> page.
         </p>
-      </Part>
-
-      <Part title="Reporting a problem">
-        <p>If you think something this site hosts uses your work without permission, or a credit is wrong or missing, tell us:</p>
-        <List>
-          <li>your name and how to reach you;</li>
-          <li>which work is yours;</li>
-          <li>where it is on this site (the page address or file);</li>
-          <li>that you believe in good faith the use isn’t allowed, and that what you tell us is accurate and you are the owner or allowed to act for them.</li>
-        </List>
-        <p>We’ll look at it as soon as we can, remove or fix it if it’s a problem, and reply to you.</p>
+        <p>
+          If you think one of these uses your work without permission, or a credit is wrong or missing, email us with the same details as a notice
+          above (where it is on this site instead of a share link). We’ll look at it as soon as we can, remove or fix it if it’s a problem, and reply to
+          you.
+        </p>
       </Part>
 
       <Part title="Contact">

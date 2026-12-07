@@ -18,7 +18,8 @@
     "test:e2e:export": "node tests/e2e/export-sync.mjs",
     "test:e2e:keys": "node tests/e2e/studio-keys.mjs",
     "test:e2e:privacy": "node tests/e2e/privacy.mjs",
-    "test:e2e:guitar": "node tests/e2e/guitar.mjs"
+    "test:e2e:guitar": "node tests/e2e/guitar.mjs",
+    "test:e2e:share": "node tests/e2e/share.mjs"
   },
   "engines": {
     "node": ">=20"
@@ -34,6 +35,7 @@
     "@fontsource/oswald": "5.3.0",
     "@fontsource/playfair-display": "5.3.0",
     "@mediabunny/aac-encoder": "^1.65.2",
+    "@netlify/blobs": "^11.1.12",
     "@tensorflow/tfjs-backend-cpu": "^4.22.0",
     "@tensorflow/tfjs-backend-wasm": "^4.22.0",
     "@tensorflow/tfjs-backend-webgl": "^4.22.0",
