@@ -12,7 +12,7 @@
  * order, a note counts when its pitch is in the aligned chord; the same metric as tests/e2e/homrScore.ts)
  * against the stretch of the demo it covers.
  *
- * Desktop (1440x900): the Accurate reader is chosen by default ("Recommended", 93 MB, about 98%), the
+ * Desktop (1440x900): the Accurate reader is chosen by default ("Recommended", 66 MB, about 98%), the
  * page image and the PDF's first page are read with it (notes F1 >= 0.95 each, progress names the
  * accurate reader and its download), the song opens in the Studio without the Beta labels; then the
  * Quick reader is picked (remembered across a reload) and reads both again (F1 printed; >= 0.6);
@@ -273,7 +273,7 @@ try {
     check(`${dev}: the Accurate reader is chosen by default`, (await checked(page, 'accurate')) && !(await checked(page, 'quick')));
     const accText = await page.getByTestId('reader-accurate').textContent();
     const quickText = await page.getByTestId('reader-quick').textContent();
-    check(`${dev}: the Accurate reader's line`, /Accurate reader/.test(accText) && /Recommended/.test(accText) && /About 98% of notes right · 93 MB download once · about a minute per page/.test(accText), accText);
+    check(`${dev}: the Accurate reader's line`, /Accurate reader/.test(accText) && /Recommended/.test(accText) && /About 98% of notes right · 66 MB download once · about \d+ seconds per page/.test(accText), accText);
     check(`${dev}: the Quick reader's line`, /Quick reader/.test(quickText) && /Beta/.test(quickText) && /Smaller download, less accurate/.test(quickText) && /About 88% of notes right · 24 MB download once/.test(quickText), quickText);
     check(`${dev}: no "too heavy" warning on a computer`, !(await page.getByTestId('reader-heavy').count()));
     check(`${dev}: nothing of the readers downloaded yet`, await page.evaluate(() => !performance.getEntriesByType('resource').some((e) => /models\/(homr|omr)\//.test(e.name))));
@@ -283,7 +283,7 @@ try {
 
     // ---- accurate: the page image, then the PDF
     const a1 = await readOne(page, 'png', files, { shotName: 'reading-accurate' });
-    check(`${dev} accurate png: progress names the accurate reader and its download`, a1.seen.some((s) => /Downloading the accurate sheet-music reader \(once, 93 MB\)/.test(s)) && a1.seen.some((s) => /Reading line 1 of \d+/.test(s)), a1);
+    check(`${dev} accurate png: progress names the accurate reader and its download`, a1.seen.some((s) => /Downloading the accurate sheet-music reader \(once, 66 MB\)/.test(s)) && a1.seen.some((s) => /Reading line 1 of \d+/.test(s)), a1);
     const f1a = a1.song && notesF1(demo.notes, a1.song.notes);
     check(`${dev} accurate png: notes F1 >= 0.95`, !!f1a && f1a.f1 >= 0.95, { ...f1a, s: a1.s });
     check(`${dev} accurate png: saved as read by the accurate reader`, a1.song?.source.sheetReader === 'accurate' && a1.song?.source.reader === 'photo', a1.song?.source);
@@ -372,7 +372,7 @@ try {
     check(`${dev}: the Quick reader is chosen by default`, (await checked(page, 'quick')) && !(await checked(page, 'accurate')));
     const accText = await page.getByTestId('reader-accurate').textContent();
     check(`${dev}: the Accurate reader warns it may be too heavy`, /May be too heavy for this phone; if the page reloads, use the Quick reader\./.test(accText) && !/Recommended/.test(accText), accText);
-    check(`${dev}: phone times`, /about \d+ minutes per page on a phone/.test(accText), accText);
+    check(`${dev}: phone times`, /about \d+ seconds per page on a phone/.test(accText), accText);
     await page.getByTestId('sheet-reader-choice').screenshot({ path: path.join(shots, 'reader-choice-phone.png') });
     await shot(page, 'iphone-tab', true);
     await page.getByTestId('reader-accurate').click();

@@ -126,6 +126,12 @@
   for = "/models/piano-student/*.onnx"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+# The barline model for played-in MIDI files (1.9 MB, src/lib/sheet/barnet; public/models/barnet/README.md).
+# Requested with ?v=<version>; the LICENSE and README next to it stay revalidated.
+[[headers]]
+  for = "/models/barnet/*.onnx"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
 # CREPE tiny pitch model (2 MB, src/lib/pitch)
 [[headers]]
   for = "/models/crepe/*"

@@ -5,7 +5,8 @@
 import { buckets } from './voiceItems';
 import { diatonic, keyAlter, spell, STEPS } from './spelling';
 import type { ClefSign, Score, Staff } from './types';
-import { keyAt, spellChordAt } from './keys';
+import { keyAt } from './keys';
+import { spelled } from './spellNotes';
 
 const STEP_PC = [0, 2, 4, 5, 7, 9, 11];
 
@@ -57,7 +58,7 @@ export function alterAt(score: Score, staff: Staff, m: number, pos: number, dn: 
     for (const c of bk[staff - 1][v][m] ?? []) {
       const on = Math.max(c.on, score.time.measureStart(m));
       if (on >= pos) continue;
-      spellChordAt(score, score.time.measureOf(c.on), c.midis).forEach((sp) => {
+      spelled(score, c).forEach((sp) => {
         if (diatonic(sp) === dn && (!best || on >= best.pos)) best = { pos: on, alter: sp.alter };
       });
     }

@@ -8,6 +8,9 @@
  *           16th-note grid, light quantisation, then the playability pass.
  *  EASY   — a single-line tune on 8th notes over a sustained left-hand bass line that follows the
  *           lowest sounding note beat by beat.
+ *  COVER  — Hard of a song arranged from a whole band (Song.pianoCover): Hard's right hand made tidy
+ *           (tune on top, the band's figures, soft chords in rests) over a steady broken-chord left
+ *           hand (music/cover.ts, generateCover).
  *
  * The tune without a singer is the instruments' tune (music/melody.ts instrumentLine): ONE smooth
  * lead line through the right-hand notes, found like the sung line (best path, jumps cost), so
@@ -54,6 +57,7 @@ import { quantizeNotes } from './quantize';
 import { newNoteId, songDuration, sortNotes } from './cleanup';
 import { fixOctaveOutliers, instrumentLine, rightHandShifts, tuneCandidates, type TuneOptions } from './melody';
 import { enforcePlayability, LEVEL_OPTIONS, playabilityPass } from './playability';
+import { COVER, bandFill, cleanRightHand, rightHandPads, chordWindows, findChords, leftHandPattern, rightHandWithTones, songKey } from './cover';
 
 /**
  * Hand-span pass (music/playability.ts enforcePlayability): no hand holds or strikes notes further
@@ -172,6 +176,11 @@ export interface ArrangementOptions {
    * transcribed (piano recordings: those notes were played).
    */
   handLimits?: boolean;
+  /**
+   * Hard is a piano cover of a song arranged from a whole band (Song.pianoCover, generateCover)
+   * instead of every note heard.
+   */
+  cover?: boolean;
 }
 
 export function generateHard(base: Note[], opts: ArrangementOptions = {}): Note[] {
@@ -379,6 +388,42 @@ export function generateMedium(allNotes: Note[], tempo: TempoInfo): Note[] {
   // a sung line (and the chord tones struck with it) keeps its note ends
   for (let i = 0; i < keepEnd.length; i++) if (keepEnd[i]) q[i] = { ...q[i], dur: Math.max(0.06, notes[i].start + notes[i].dur - q[i].start) };
   return playable(fixSamePitchOverlaps(q), 'medium');
+}
+
+/**
+ * Piano cover of a song arranged from a whole band (music/cover.ts): the tune in the right hand with
+ * one chord tone on the strong beats, a steady broken-chord left hand following the band's chords.
+ */
+export function generateCover(allNotes: Note[], tempo: TempoInfo, duration: number): Note[] {
+  const base = withoutRestrikes(withoutHardOnly(allNotes));
+  if (!base.length) return [];
+  const melody = base.filter((n) => n.role === 'melody');
+  const fine = melody.length ? gridFactor(tempo) : 1;
+  const accomp = melody.length ? base.filter((n) => n.role !== 'melody') : base;
+  const end = duration > 0 ? duration : songDuration(base);
+  const chords = findChords(accomp, chordWindows(tempo, end), songKey(base));
+  const left = leftHandPattern(chords, tempo, accomp);
+  if (COVER.rhFrom === 'hard') {
+    const right = cleanRightHand(playableBand(sortNotes(allNotes.map((n) => ({ ...n })))).filter((n) => n.hand === 'R'), left);
+    return sortNotes([...right, ...rightHandPads(right, left, chords, tempo), ...left]);
+  }
+  const gaps = melody.length ? melodyGaps(melody, tempo, end, COVER.gapBeats, fine) : [[-Infinity, Infinity] as [number, number]];
+  const line = sortNotes([...melody, ...blendTuneLine(accomp, gaps)]);
+  const shifts = rightHandShifts(line, left);
+  const placed = line.map((n) => ({ ...n, id: newNoteId(), midi: Math.min(108, n.midi + (shifts.get(n) ?? 0)), hand: 'R' as const }));
+  const q = !COVER.quantizeLine ? placed : quantizeNotes(placed, tempo, { subdivision: 4 * fine, strength: quantStrength(tempo), quantizeDurations: false, window: 0.45, triplets: true });
+  if (!COVER.bandFill) {
+    const rh0 = rightHandWithTones(q, chords, tempo);
+    return sortNotes([...rh0, ...rightHandPads(rh0, left, chords, tempo), ...left]);
+  }
+  // the band's own notes under the tune; made-up chord tones only where the band strikes nothing with a tune note
+  const raw = bandFill(q, accomp, tempo, line);
+  const fill = !COVER.quantizeLine ? raw : quantizeNotes(raw, tempo, { subdivision: 4 * fine, strength: quantStrength(tempo), quantizeDurations: false, window: 0.45, triplets: true });
+  const fillStarts = new Set(fill.map((n) => Math.round(n.start * 20)));
+  const qIds = new Set(q.map((n) => n.id));
+  const rh = rightHandWithTones(q, chords, tempo).filter((n) => qIds.has(n.id) || !fillStarts.has(Math.round(n.start * 20)));
+  const pads = rightHandPads([...rh, ...fill], left, chords, tempo);
+  return sortNotes([...rh, ...fill, ...pads, ...left]);
 }
 
 /**
@@ -674,7 +719,9 @@ export function generateArrangement(
 ): Arrangement {
   const generated =
     difficulty === 'hard'
-      ? generateHard(base, opts)
+      ? opts.cover
+        ? generateCover(base, tempo, duration)
+        : generateHard(base, opts)
       : difficulty === 'medium'
         ? generateMedium(base, tempo)
         : generateEasy(opts.easyAsHeard ? asHeard(base, basePedal) : base, tempo, duration);

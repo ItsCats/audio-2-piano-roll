@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+import { barViterbi, BARNET_FPS, beatViterbi, decodeBars } from '../../src/lib/sheet/barnet/decode';
+import { barnetFrames } from '../../src/lib/sheet/barnet/features';
+import { tempoFromBars } from '../../src/lib/sheet/barnet/index';
+import type { BarResult } from '../../src/lib/sheet/barnet/decode';
+
+/** Activations with peaks at the given times (s). */
+function peaks(T: number, times: number[], h = 0.9): Float32Array {
+  const a = new Float32Array(T).fill(0.01);
+  for (const t of times) {
+    const f = Math.round(t * BARNET_FPS);
+    if (f >= 0 && f < T) a[f] = h;
+  }
+  return a;
+}
+
+describe('barline model features', () => {
+  it('marks onsets with velocity and holds notes on through the pedal', () => {
+    const { data, frames } = barnetFrames([{ midi: 60, start: 1, dur: 0.5, vel: 0.5 }], [{ start: 1.2, end: 3 }]);
+    expect(frames).toBe(Math.ceil(1.5 * BARNET_FPS + 0.5 * BARNET_FPS));
+    const p = 60 - 21;
+    expect(data[p * frames + 50]).toBeCloseTo(0.5);
+    // held from 1 s to the pedal's end (3 s), clipped to the frames there are
+    expect(data[(88 + p) * frames + 50]).toBe(1);
+    expect(data[(88 + p) * frames + 99]).toBe(1);
+    expect(data[(88 + p) * frames + 49]).toBe(0);
+  });
+});
+
+describe('barline decoder', () => {
+  it('follows steady beats', () => {
+    const times = Array.from({ length: 20 }, (_, i) => 1 + i * 0.6);
+    const b = beatViterbi(peaks(Math.ceil(14 * BARNET_FPS), times));
+    expect(b.length).toBeGreaterThanOrEqual(19);
+    for (const t of times.slice(1, -1)) expect(Math.min(...b.map((x) => Math.abs(x - t)))).toBeLessThan(0.03);
+  });
+
+  it('finds bars of 3 from the downbeat activation', () => {
+    const d = Array.from({ length: 24 }, (_, i) => (i % 3 === 1 ? 0.9 : 0.05));
+    const { downs, meter } = barViterbi(d, [3, 4]);
+    expect(downs.slice(0, 3)).toEqual([1, 4, 7]);
+    expect(meter[10]).toBe(3);
+  });
+
+  it('decodes 3/4 with a one-beat pickup', () => {
+    const times = Array.from({ length: 25 }, (_, i) => 1 + i * 0.5);
+    const T = Math.ceil(15 * BARNET_FPS);
+    const downs = times.filter((_, i) => i % 3 === 1);
+    const r = decodeBars([peaks(T, times), peaks(T, downs), new Float32Array(T)], 1)!;
+    expect(r.beatsPerBar).toBe(3);
+    expect(r.compound).toBe(false);
+    expect(r.pickup).toBe(true);
+    expect(r.beats[r.downs[r.first]]).toBeCloseTo(1.5, 1);
+  });
+});
+
+describe('tempoFromBars', () => {
+  const beats = Array.from({ length: 16 }, (_, i) => 2 + i * 0.5);
+  const base: BarResult = { beats, downs: [0, 4, 8, 12], beatsPerBar: 4, compound: false, first: 0, pickup: false };
+
+  it('starts the sheet at the first bar line', () => {
+    const t = tempoFromBars(base, 2)!;
+    expect(t.beatsPerBar).toBe(4);
+    expect(t.beatUnit).toBe(4);
+    expect(t.bpm).toBe(120);
+    expect(t.beats[t.downbeatIndex]).toBe(2);
+    expect(t.source).toBe('manual');
+  });
+
+  it('moves the bar line onto a slightly early first note', () => {
+    const t = tempoFromBars(base, 1.85)!;
+    expect(t.beats[t.downbeatIndex]).toBe(1.85);
+  });
+
+  it('puts a whole bar before music that starts well before the bar line without a pickup', () => {
+    const t = tempoFromBars({ ...base, first: 1 }, 3.5)!;
+    expect(t.beats[t.downbeatIndex]).toBe(2);
+  });
+
+  it('adds beats before the first one when that bar needs them', () => {
+    const t = tempoFromBars(base, 1.2)!;
+    expect(t.downbeatIndex).toBe(0);
+    expect(t.beats.slice(0, 5)).toEqual([0, 0.5, 1, 1.5, 2]);
+  });
+
+  it('keeps a pickup before the bar line', () => {
+    const t = tempoFromBars({ ...base, first: 1, pickup: true }, 3.5)!;
+    expect(t.beats[t.downbeatIndex]).toBe(4);
+  });
+
+  it('writes compound time in 8th notes', () => {
+    const t = tempoFromBars({ ...base, beatsPerBar: 2, downs: [0, 2, 4, 6, 8, 10, 12, 14], compound: true }, 2)!;
+    expect(t.beatsPerBar).toBe(6);
+    expect(t.beatUnit).toBe(8);
+    expect(t.beats[t.downbeatIndex]).toBe(2);
+    expect(t.beats[1] - t.beats[0]).toBeCloseTo(0.5 / 3);
+    expect(t.bpm).toBe(360);
+  });
+});

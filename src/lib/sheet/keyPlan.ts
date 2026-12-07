@@ -27,20 +27,31 @@ export function accidentalCount(counts: number[], fifths: number): number {
   return n;
 }
 
-export const SWITCH_COST = 15;
+/**
+ * A minor key's raised 6th and 7th (A♮ and B♮ in C minor) are part of the key, not a sign of a
+ * key change, so in a minor home key they count this much of an accidental.
+ */
+export const MINOR_RAISED_WEIGHT = 0.5;
+
+// tuned on the Gangqinpu validation split (per-measure key signatures of 492 songs)
+export const SWITCH_COST = 20;
 export const MIN_SECTION = 8;
 const FIFTHS = [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6];
 
 /**
  * Key per measure: the song's key (`home`) unless a passage of at least MIN_SECTION measures reads
  * with clearly fewer accidentals in another key. `counts[m][pc]` = notes of pitch class pc starting
- * in measure m. Returns [measure, fifths] at each change (the first is [0, home]).
+ * in measure m; `minorTonic`: the home key is minor with this tonic. Returns [measure, fifths] at each
+ * change (the first is [0, home]).
  */
-export function autoKeySections(counts: number[][], home: number): [number, number][] {
+export function autoKeySections(counts: number[][], home: number, minorTonic?: number): [number, number][] {
   const n = counts.length;
   if (n < MIN_SECTION + 1) return [[0, home]];
-  const cost = counts.map((c) => FIFTHS.map((f) => accidentalCount(c, f)));
   const hi = FIFTHS.indexOf(home);
+  if (hi < 0) return [[0, home]];
+  const raised = minorTonic === undefined ? [] : [(minorTonic + 9) % 12, (minorTonic + 11) % 12];
+  const homeCost = (c: number[]) => accidentalCount(c, home) - raised.reduce((x, pc) => x + c[pc] * (1 - MINOR_RAISED_WEIGHT), 0);
+  const cost = counts.map((c) => FIFTHS.map((f, k) => (k === hi ? homeCost(c) : accidentalCount(c, f))));
   // dp[m][k]: best total to measure m ending in key k; from[m][k]: key at m-1
   let dp = FIFTHS.map((_, k) => (k === hi ? cost[0][k] : Infinity));
   const from: number[][] = [];

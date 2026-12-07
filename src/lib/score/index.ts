@@ -13,7 +13,7 @@ import { unzipSync } from 'fflate';
 import type { KeyInfo, Note, PedalRange, TempoInfo } from '../music/types';
 import { assignHands } from '../music/hands';
 import { newNoteId, sortNotes } from '../music/cleanup';
-import { PIANO_MAX, PIANO_MIN, prefersFlats } from '../music/theory';
+import { guessMode, PIANO_MAX, PIANO_MIN, prefersFlats } from '../music/theory';
 import { meterTempoUnit, TEMPO_UNIT_QUARTERS, type ScoreIR, type WrittenTempoUnit } from './ir';
 import { musicXmlToIR } from './musicxml';
 import { MscxError, mscxToIR } from './mscx';
@@ -48,6 +48,8 @@ export interface ParsedScore {
   warnings: string[];
   /** The hands come from the score's staves (Hard keeps them as written). */
   handsKnown: boolean;
+  /** Time-signature changes after the first measure (song seconds), for the sheet (Song.sheet.meters). */
+  meters?: { time: number; beatsPerBar: number; beatUnit: 2 | 4 | 8 }[];
   /** Number of written measures and of measures played (repeats unrolled). */
   measures: { written: number; played: number };
   /**
@@ -328,16 +330,32 @@ export function fromIR(ir: ScoreIR, meta: ScoreMeta = {}): ParsedScore {
     if (t > duration + 2) break;
   }
   const downbeatIndex = pickup ? Math.round((pickup + lead) / beatQ) : 0;
-  // bar lines: the grid is regular; say where it stops matching the score's bars
+  // time-signature changes go on the sheet; the piano roll's bar lines stay regular. Say where the
+  // sheet's bars stop matching the score's (a shorter bar without a new time signature)
+  const meters: NonNullable<ParsedScore['meters']> = [];
+  let cur = meter;
+  let segQ = pickup;
+  let segBarQ = barQ;
   for (let k = 1; k < perf.order.length; k++) {
-    const x = (perf.measureStart[k] - pickup) / barQ;
+    const M = ir.measures[perf.order[k].index];
+    const m = meterOf(M.beats, M.beatType);
+    const at = perf.measureStart[k];
+    if (m.beatsPerBar !== cur.beatsPerBar || m.beatUnit !== cur.beatUnit) {
+      if (sec(at) < duration) meters.push({ time: sec(at), ...m });
+      cur = m;
+      segQ = at;
+      segBarQ = (m.beatsPerBar * 4) / m.beatUnit;
+      continue;
+    }
+    const x = (at - segQ) / segBarQ;
     if (Math.abs(x - Math.round(x)) > 1e-4) {
       warnings.push(
-        `From bar ${ir.measures[perf.order[k].index].label}, the bar lines in the piano roll and in the sheet music view no longer match the original score (it changes time signature or has a shorter bar there). The notes are not affected.`,
+        `From bar ${M.label}, the bar lines in the piano roll and in the sheet music view no longer match the original score (it has a shorter or longer bar there). The notes are not affected.`,
       );
       break;
     }
   }
+  if (meters.length) warnings.push('This score changes time signature. The sheet music view follows it; the piano roll’s bar lines stay as in the first time signature.');
   const tempo: TempoInfo = {
     bpm: Math.round(perf.firstQpm * (meter.beatUnit / 4) * 10) / 10,
     beats,
@@ -387,7 +405,8 @@ export function fromIR(ir: ScoreIR, meta: ScoreMeta = {}): ParsedScore {
   });
 
   const k0 = ir.measures.find((m) => m.key)?.key;
-  const key = k0 ? keyFromSignature(k0.fifths, k0.mode) : undefined;
+  // no mode in the file (always so for sheet music read from a page): major or the relative minor from the notes
+  const key = k0 ? keyFromSignature(k0.fifths, k0.modeUnknown ? guessMode(notes, k0.fifths) : k0.mode) : undefined;
   if (k0 && ir.measures.some((m) => m.key && (m.key.fifths !== k0.fifths || m.key.mode !== k0.mode))) {
     warnings.push('This score changes key. The sheet music view uses the first key signature throughout; the notes are not affected.');
   }
@@ -402,6 +421,7 @@ export function fromIR(ir: ScoreIR, meta: ScoreMeta = {}): ParsedScore {
     duration,
     warnings: [...new Set(warnings)],
     handsKnown: fromStaves,
+    ...(meters.length ? { meters } : {}),
     measures: { written: ir.measures.length, played: perf.order.length },
     ...(guitar.length ? { guitar } : {}),
   };

@@ -391,6 +391,7 @@ export function ExportVideoDialog({ open, onClose }: { open: boolean; onClose: (
                     <p className="font-mono text-[11.5px] text-ink-300">
                       frame {progress.framesDone}/{progress.framesTotal}
                       {progress.renderFps !== undefined && ` · ${progress.renderFps.toFixed(0)} fps · ~${formatTime(progress.etaSeconds ?? 0)} left`}
+                      {progress.drawMs !== undefined && progress.encodeMs !== undefined && ` · draw ${progress.drawMs.toFixed(0)} ms · encode ${progress.encodeMs.toFixed(0)} ms`}
                     </p>
                   )}
                   {slowFinalize && progress.phase === 'finalizing' && <p className="text-[12px] text-ink-300">Writing the file is taking longer than usual. You can wait, or cancel.</p>}

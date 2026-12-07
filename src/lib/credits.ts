@@ -92,6 +92,15 @@ export const CREDITS: CreditGroup[] = [
         note: 'We designed two small networks after the teacher’s layout (log-mel input, convolution blocks, a two-way GRU, separate note start, end, key-down and loudness outputs) and trained them from scratch on MAESTRO’s training recordings: half on the teacher’s answers, half on MAESTRO’s exact notes, with room echo, phone-microphone sound and background noise added to what they hear. No weights of the teacher are included. Because MAESTRO is CC BY-NC-SA 4.0, the weights are too (non-commercial, share alike): they are licensed separately from this app’s AGPL code (public/models/piano-student/LICENSE). They use the teacher’s note post-processing (above).',
       },
       {
+        name: 'Barline model (our own)',
+        use: 'Finds the beats, bar lines, time signature, pickup and tempo changes of a MIDI file that was played in on a keyboard, for its sheet music. Downloaded only when such a file is imported.',
+        author: 'The Piano2Vision contributors. Trained on scores from PDMX (Phillip Long, Zachary Novack, Taylor Berg-Kirkpatrick, Julian McAuley, “PDMX: A Large-Scale Public Domain MusicXML Dataset for Symbolic Music Processing”, 2024; CC BY 4.0), public-domain and CC0 scores only',
+        license: 'AGPL-3.0-only (model weights, like the app)',
+        licenseUrl: LIC.agpl3,
+        url: 'https://zenodo.org/records/15571083',
+        note: 'We designed a small network (dilated convolutions over 50 frames per second of played notes and pedal) and trained it from scratch: the scores were played back with human-like timing (tempo drift and jumps, slowdowns, uneven chords, pedal, wrong notes), and the scores’ own bar lines were the answers. No score is included in the model (public/models/barnet/LICENSE).',
+      },
+      {
         name: 'Band model (our own)',
         use: 'The band model for Full song: our Normal piano model, trained further on band songs so it turns guitars, bass, keys and strings into piano notes. The singer’s tune is still found separately and put on top. Downloaded only when you use it.',
         author: 'The Piano2Vision contributors. Trained on Slakh2100 (Ethan Manilow, Gordon Wichern, Prem Seetharaman, Jonathan Le Roux, “Cutting Music Source Separation Some Slakh”, IEEE WASPAA 2019; CC BY 4.0) and the MAESTRO dataset v3 (CC BY-NC-SA 4.0)',

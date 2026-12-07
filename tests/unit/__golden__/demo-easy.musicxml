@@ -292,7 +292,7 @@
 <note><pitch><step>B</step><octave>3</octave></pitch><duration>6</duration><voice>1</voice><type>eighth</type><staff>1</staff><beam number="1">continue</beam></note>
 <note><pitch><step>C</step><octave>4</octave></pitch><duration>6</duration><voice>1</voice><type>eighth</type><staff>1</staff><beam number="1">end</beam></note>
 <backup><duration>48</duration></backup>
-<note><pitch><step>G</step><alter>1</alter><octave>2</octave></pitch><duration>48</duration><voice>5</voice><type>whole</type><accidental>sharp</accidental><staff>2</staff></note>
+<note><pitch><step>A</step><alter>-1</alter><octave>2</octave></pitch><duration>48</duration><voice>5</voice><type>whole</type><accidental>flat</accidental><staff>2</staff></note>
 </measure>
 <measure number="24">
 <note><rest/><duration>6</duration><voice>1</voice><type>eighth</type><staff>1</staff></note>

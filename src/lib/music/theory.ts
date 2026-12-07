@@ -75,8 +75,60 @@ function correlation(a: number[], b: number[]): number {
   return da && db ? num / Math.sqrt(da * db) : 0;
 }
 
-/** Krumhansl–Schmuckler key estimation on a duration-weighted pitch-class histogram. */
+/**
+ * Key of a piece from its notes: of the 24 keys, the one with the lowest cost, where the cost is
+ * - the share of notes outside the key's scale (each note counted once). In a minor key the raised
+ *   6th and 7th (melodic and harmonic minor: A♮ and B♮ in C minor) count as half outside;
+ * - minus 0.1 × the Krumhansl–Schmuckler correlation of the duration-weighted pitch classes with
+ *   the key's profile (how much the music centers on that tonic);
+ * - plus 0.04 for minor, and a slight preference for fewer sharps or flats.
+ *
+ * Measured against the key signatures of played performances (Gangqinpu validation split, 492
+ * pieces; tuned there): the signature matched 86.6 % (the previous scale-count rule: 84.6 %).
+ */
 export function detectKey(notes: Note[]): KeyInfo | undefined {
+  const ks = keyProfileEstimate(notes);
+  if (!ks) return undefined;
+  const count = new Array(12).fill(0);
+  const weighted = new Array(12).fill(0);
+  for (const n of notes) {
+    const pc = pitchClass(n.midi);
+    count[pc]++;
+    weighted[pc] += Math.min(n.dur, 2) * (0.5 + n.vel);
+  }
+  const total = notes.length;
+  let best = { tonic: 0, mode: 'major' as 'major' | 'minor', cost: Infinity, r: 0 };
+  for (let tonic = 0; tonic < 12; tonic++) {
+    for (const mode of ['major', 'minor'] as const) {
+      let outside = 0;
+      for (let pc = 0; pc < 12; pc++) {
+        const deg = (pc - tonic + 12) % 12;
+        if (mode === 'major') {
+          if (!MAJOR_SCALE.includes(deg)) outside += count[pc];
+        } else if (!MINOR_SCALE.includes(deg)) outside += count[pc] * (deg === 9 || deg === 11 ? 0.5 : 1);
+      }
+      const profile = mode === 'major' ? MAJOR_PROFILE : MINOR_PROFILE;
+      const r = correlation(weighted, profile.map((_, i) => profile[(i - tonic + 12) % 12]));
+      const cost = outside / total - 0.1 * r + (mode === 'minor' ? 0.04 : 0) + (0.01 * Math.abs(signatureOf(tonic, mode))) / 7;
+      if (cost < best.cost) best = { tonic, mode, cost, r };
+    }
+  }
+  const flats = signatureOf(best.tonic, best.mode) < 0;
+  return { tonic: best.tonic, mode: best.mode, confidence: ks.confidence, name: `${(flats ? FLAT_NAMES : SHARP_NAMES)[best.tonic]} ${best.mode}` };
+}
+
+const MAJOR_SCALE = [0, 2, 4, 5, 7, 9, 11];
+const MINOR_SCALE = [0, 2, 3, 5, 7, 8, 10];
+
+/** Fifths of the key signature of a key (−6…6; F♯ / G♭ major as 6). */
+function signatureOf(tonic: number, mode: 'major' | 'minor'): number {
+  const major = mode === 'major' ? tonic : (tonic + 3) % 12;
+  const f = (((major * 7) % 12) + 12) % 12;
+  return f > 6 ? f - 12 : f;
+}
+
+/** Krumhansl–Schmuckler key estimation on a duration-weighted pitch-class histogram. */
+function keyProfileEstimate(notes: Note[]): KeyInfo | undefined {
   if (notes.length < 8) return undefined;
   const hist = new Array(12).fill(0);
   for (const n of notes) hist[pitchClass(n.midi)] += Math.min(n.dur, 2) * (0.5 + n.vel);
@@ -101,6 +153,28 @@ export function detectKey(notes: Note[]): KeyInfo | undefined {
   // squash to 0..1: correlation strength and margin to runner-up
   best.confidence = Math.max(0, Math.min(1, best.confidence * 0.7 + (best.confidence - second) * 3));
   return best;
+}
+
+/**
+ * Major or minor for a key signature whose file doesn't say (sheet music read from a page): the
+ * signature's major key against its relative minor, by the key profiles of the duration-weighted
+ * pitch classes, with a nudge from the lowest note at the end (and less from the start).
+ */
+export function guessMode(notes: Pick<Note, 'midi' | 'start' | 'dur'>[], fifths: number): 'major' | 'minor' {
+  if (notes.length < 8) return 'major';
+  const T = (((fifths * 7) % 12) + 12) % 12;
+  const m = (T + 9) % 12;
+  const hist = new Array(12).fill(0);
+  for (const n of notes) hist[pitchClass(n.midi)] += Math.min(n.dur, 2);
+  const rot = (p: number[], t: number) => p.map((_, i) => p[(i - t + 12) % 12]);
+  let s = correlation(hist, rot(MINOR_PROFILE, m)) - correlation(hist, rot(MAJOR_PROFILE, T));
+  const end = Math.max(...notes.map((n) => n.start + n.dur));
+  const t0 = Math.min(...notes.map((n) => n.start));
+  const lowest = (g: typeof notes) => pitchClass(g.reduce((a, n) => (n.midi < a.midi ? n : a)).midi);
+  const bassNudge = (pc: number, w: number) => (pc === m ? w : pc === T ? -w : 0);
+  s += bassNudge(lowest(notes.filter((n) => n.start + n.dur >= end - 0.05)), 0.15);
+  s += bassNudge(lowest(notes.filter((n) => n.start <= t0 + 0.01)), 0.075);
+  return s > 0 ? 'minor' : 'major';
 }
 
 /** Whether a key signature is conventionally written with flats. */

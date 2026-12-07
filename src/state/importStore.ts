@@ -1543,7 +1543,13 @@ export const useImport = create<ImportState>((set, get) => {
           update({ kind: 'midi', stage: 'arranging', detail: 'Reading MIDI file' });
           if (file.size > 20 * 1024 * 1024) throw new Error('MIDI file is unusually large (max 20 MB).');
           const parsed = parseMidi(await file.arrayBuffer());
-          const song = songFromMidi(parsed, file.name, file.size);
+          let song = songFromMidi(parsed, file.name, file.size);
+          // a played-in file: the barline model writes the bars, time signature and tempo changes
+          const barnet = await import('../lib/sheet/barnet');
+          if (barnet.wantsBarModel(song)) {
+            update({ kind: 'midi', stage: 'arranging', detail: 'Finding the bar lines' });
+            song = await barnet.withBarModel(song, ctx.signal);
+          }
           if (opts.title) song.title = opts.title;
           return await finish(ctx, song);
         } catch (err) {

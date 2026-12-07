@@ -1,6 +1,15 @@
 /**
  * Rhythm spelling: splits a span inside one measure into written note values (at most one dot,
  * off-beat starts split at the next beat, triplets inside triplet quarters) and beams them.
+ * Exceptions to splitting at the beat, for a whole note (not a piece of a longer tied one) in a simple
+ * meter with quarter beats, as arrangers write them (two-staff piano arrangements of popular songs,
+ * PDMX: the share of such notes written as one value rather than tied pieces):
+ * - starting on an off-beat 8th, a quarter, dotted quarter or half (8th-quarter-8th; 83–96 % in
+ *   4/4, 75–96 % in 3/4, also across the middle of a 4/4 bar), or a dotted 8th that stays in its half
+ *   of the bar (78–80 %);
+ * - starting on an off-beat 16th, an 8th or dotted 8th that stays in its half of the bar (77–88 %);
+ * - a dotted half from beat 2 of 4/4 (91 %).
+ * Rests always show the beat.
  */
 import { DIV } from './types';
 
@@ -36,13 +45,14 @@ const VALUES: [number, NoteType, 0 | 1][] = [
   [3, '16th', 0],
 ];
 
-function allowed(d: number, dots: number, m: number, ctx: RhythmContext, rest: boolean): boolean {
+function allowed(d: number, dots: number, m: number, ctx: RhythmContext, rest: boolean, rem: number): boolean {
   const B = ctx.beatLen;
   const L = ctx.measureLen;
   const inBeat = m % B;
   if (d === 72) return m === 0 && L === 72;
   if (d === 48) return m === 0 && L === 48;
   if (rest && dots && !ctx.compound) return false; // no dotted rests in simple meters
+  if (syncopatedQuarter(d, m, ctx, rest, rem)) return true;
   if (d >= B) {
     if (inBeat !== 0) return false;
     if (ctx.compound && d % B !== 0) return false;
@@ -60,8 +70,18 @@ function allowed(d: number, dots: number, m: number, ctx: RhythmContext, rest: b
   return true;
 }
 
+/** A whole note written as one value across a beat (see the header): syncopations arrangers write plainly. */
+function syncopatedQuarter(d: number, m: number, ctx: RhythmContext, rest: boolean, rem: number): boolean {
+  if (rest || ctx.compound || ctx.beatLen !== 12 || d !== rem || m + d > ctx.measureLen) return false;
+  const half = ctx.measureLen === 48 ? 24 : Infinity;
+  const inHalf = m >= half || m + d <= half;
+  if (m % 12 === 6) return d === 12 || d === 18 || d === 24 || (d === 9 && inHalf);
+  if (m % 6 === 3) return (d === 6 || d === 9) && inHalf;
+  return ctx.measureLen === 48 && m === 12 && d === 36;
+}
+
 function pickValue(rem: number, m: number, ctx: RhythmContext, rest: boolean): [number, NoteType, 0 | 1] {
-  for (const v of VALUES) if (v[0] <= rem && allowed(v[0], v[2], m, ctx, rest)) return v;
+  for (const v of VALUES) if (v[0] <= rem && allowed(v[0], v[2], m, ctx, rest, rem)) return v;
   if (rem >= 3) return [3, '16th', 0];
   return [rem, '32nd', 0];
 }

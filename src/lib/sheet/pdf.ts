@@ -12,7 +12,7 @@
  * is drawn on page 1 as a high-resolution image instead.
  */
 import { CREDIT_LINE, toMusicXml } from './musicxml';
-import { lineBudget, systemBreaks } from './layout';
+import { evenSplit, lineBudget, measureWidths, systemBreaks } from './layout';
 import { loadOsmd, showAllTupletNumbers } from './render';
 import type { Score } from './types';
 
@@ -116,6 +116,7 @@ export async function makeSheetPdf(score: Score, meta: { title: string; artist?:
     }
 
     const starts = systemBreaks(score, lineBudget(LINE_PX - 20, 1));
+    const widths = measureWidths(score);
     let page = 1;
     for (let i = 0; i < starts.length; i++) {
       if (opts.signal?.aborted) throw new DOMException('Stopped', 'AbortError');
@@ -145,6 +146,13 @@ export async function makeSheetPdf(score: Score, meta: { title: string; artist?:
       showAllTupletNumbers(osmd);
       await osmd.load(toMusicXml(score, { title: '', from, to, breaks: starts }));
       osmd.render();
+      // a line that came out wider than estimated spills onto a second line: split it into two
+      // even lines instead (else its last measure sits stretched over a line of its own)
+      if (to - from >= 2 && (osmd.GraphicSheet?.MusicPages ?? []).reduce((n, p) => n + p.MusicSystems.length, 0) > 1) {
+        starts.splice(i + 1, 0, evenSplit(widths, from, to));
+        i--;
+        continue;
+      }
       // OSMD writes the tempo mark's "= 120" with a font size in pt, which svg2pdf drops: use px
       for (const t of el.querySelectorAll<SVGTextElement>('text[font-size$="pt"]')) {
         t.setAttribute('font-size', `${(parseFloat(t.getAttribute('font-size')!) * 4) / 3}px`);

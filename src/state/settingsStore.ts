@@ -73,6 +73,9 @@ export function migrateSettings(persisted: unknown, version: number): unknown {
   if (version < 3 && audio && audio.presetId === 'concert-grand' && audio.reverbType === 'hall' && audio.reverbMix === 0.22) {
     p.audio = { ...audio, presetId: DEFAULT_AUDIO_SETTINGS.presetId, reverbMix: DEFAULT_AUDIO_SETTINGS.reverbMix };
   }
+  // the default frame rate became 30 (half the export time); 60 was the old default, so it moves once
+  const ex = p.exportSettings && typeof p.exportSettings === 'object' ? (p.exportSettings as Record<string, unknown>) : null;
+  if (version < 4 && ex && ex.fps === 60) p.exportSettings = { ...ex, fps: 30 };
   return p;
 }
 
@@ -106,7 +109,7 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: 'pianovision-settings', // storage key predates the rename; keep so saved settings survive
-      version: 3,
+      version: 4,
       migrate: migrateSettings,
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<SettingsState>;

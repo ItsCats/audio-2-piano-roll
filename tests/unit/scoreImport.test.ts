@@ -211,8 +211,20 @@ describe('MusicXML semantics', () => {
     expect(r.tempo.downbeatIndex).toBe(1);
   });
 
-  it('warns when bar lines stop matching (time signature change)', () => {
-    const p = importMusicXml(score([{ measures: [ATTR() + N(60, 4), ATTR({ beats: 3 }) + N(62, 3), N(64, 3)] }]));
+  it('time signature changes go on the sheet', () => {
+    const p = importMusicXml(score([{ measures: [ATTR() + TEMPO(60) + N(60, 4), ATTR({ beats: 3 }) + N(62, 3), N(64, 3), ATTR() + N(65, 4), N(67, 4)] }]));
+    expect(p.meters).toEqual([
+      { time: 4, beatsPerBar: 3, beatUnit: 4 },
+      { time: 10, beatsPerBar: 4, beatUnit: 4 },
+    ]);
+    expect(p.warnings.join(' ')).not.toMatch(/no longer match/);
+    const song = songFromScore(p, { kind: 'score', fileName: 'x.musicxml', fileSize: 1 });
+    const { time } = buildSheet(song, 'hard');
+    expect(Array.from({ length: 5 }, (_, m) => time.measureLenAt(m))).toEqual([48, 36, 36, 48, 48]);
+  });
+
+  it('warns when bar lines stop matching (a short bar without a new time signature)', () => {
+    const p = importMusicXml(score([{ measures: [ATTR() + N(60, 4), N(62, 3), N(64, 4)] }]));
     expect(p.warnings.join(' ')).toMatch(/From bar 3, the bar lines/);
   });
 
@@ -227,6 +239,20 @@ describe('MusicXML semantics', () => {
     expect(importMusicXml(score([{ name: 'Contrabass', measures: [bass] }])).notes[0].midi).toBe(36);
     expect(keyFromSignature(-3, 'minor')).toMatchObject({ tonic: 0, name: 'C minor', fifths: -3 });
     expect(keyFromSignature(4, 'major').name).toBe('E major');
+  });
+
+  it('a key signature without a mode (sheet music read from a page): major or the relative minor from the notes', () => {
+    // two flats: G minor (F♯ leading tone, ends on G) or B♭ major (ends on B♭)
+    const gMinor = [55, 58, 62, 66, 67, 62, 58, 54, 55, 50, 55, 43].map((m) => N(m, 1)).join('');
+    const bbMajor = [58, 62, 65, 70, 69, 67, 65, 63, 62, 60, 58, 46].map((m) => N(m, 1)).join('');
+    const bars = (notes: string, mode = '') => {
+      const head = ATTR({ fifths: -2 }).replace('</fifths>', `</fifths>${mode}`);
+      return [head + TEMPO(120) + notes.split('</note>').slice(0, 4).join('</note>') + '</note>', ...[4, 8].map((i) => notes.split('</note>').slice(i, i + 4).join('</note>') + '</note>')];
+    };
+    expect(importMusicXml(score([{ measures: bars(gMinor) }])).key).toMatchObject({ tonic: 7, mode: 'minor', name: 'G minor' });
+    expect(importMusicXml(score([{ measures: bars(bbMajor) }])).key).toMatchObject({ tonic: 10, mode: 'major' });
+    // a mode written in the file is kept
+    expect(importMusicXml(score([{ measures: bars(gMinor, '<mode>major</mode>') }])).key).toMatchObject({ tonic: 10, mode: 'major' });
   });
 
   it('octave marks (8va) don\'t change pitches (MusicXML pitches are the sounding ones)', () => {

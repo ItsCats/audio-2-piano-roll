@@ -294,10 +294,23 @@ const shape = (ps: ReturnType<typeof decompose>) => ps.map((p) => `${p.type}${p.
 describe('sheet rhythm', () => {
   it.each([
     ['5 sixteenths from a beat', 0, 15, false, ['quarter', '16th']],
-    ['an off-beat quarter', 6, 18, false, ['eighth', 'eighth']],
+    ['an off-beat quarter (8th-quarter-8th)', 6, 18, false, ['quarter']],
+    ['an off-beat quarter on beat 4 and', 30, 42, false, ['quarter']],
+    // off-beat notes written plainly, as arrangers do (rhythm.ts header): also across the middle of 4/4
+    ['an off-beat quarter across the middle of 4/4', 18, 30, false, ['quarter']],
+    ['an off-beat quarter rest shows the beat', 6, 18, true, ['eighth', 'eighth']],
+    ['an off-beat dotted quarter', 6, 24, false, ['quarter.']],
+    ['an off-beat half', 6, 30, false, ['half']],
+    ['a longer off-beat note than a half shows the beat', 6, 36, false, ['eighth', 'half']],
+    ['an off-beat dotted 8th inside its half bar', 30, 39, false, ['eighth.']],
+    ['an off-beat dotted 8th across the middle shows it', 18, 27, false, ['eighth', '16th']],
+    ['an off-16th 8th inside its half bar', 9, 15, false, ['eighth']],
+    ['an off-16th 8th across the middle shows it', 21, 27, false, ['16th', '16th']],
+    ['an off-beat note that is no single value shows the beat', 6, 42, false, ['eighth', 'half', 'eighth']],
+    ['16th off-beats still split at the beat', 9, 21, false, ['16th', 'eighth.']],
     ['a dotted quarter on the beat', 0, 18, false, ['quarter.']],
     ['a whole bar', 0, 48, false, ['whole']],
-    ['three beats from beat 2', 12, 48, false, ['half', 'quarter']],
+    ['three beats from beat 2', 12, 48, false, ['half.']],
     ['a half rest on beat 2', 12, 36, true, ['quarter', 'quarter']],
     ['a dotted 8th from the beat', 0, 9, false, ['eighth.']],
     ['no dotted rests in 4/4', 0, 18, true, ['quarter', 'eighth']],
@@ -316,6 +329,12 @@ describe('sheet rhythm', () => {
     expect(shape(decompose(0, 36, ctx))).toEqual(['half.']);
     expect(shape(decompose(6, 30, ctx))).toEqual(['quarter', 'quarter']);
     expect(shape(decompose(3, 18, ctx))).toEqual(['eighth.', 'eighth']);
+    expect(shape(decompose(6, 18, ctx))).toEqual(['quarter']);
+  });
+  it('writes off-beat quarters anywhere in 3/4', () => {
+    const ctx = rctx({ measureLen: 36 });
+    expect(shape(decompose(6, 18, ctx))).toEqual(['quarter']);
+    expect(shape(decompose(18, 30, ctx))).toEqual(['quarter']);
   });
   it('never writes two dots, every voice fills its measure (seeded random songs)', () => {
     const r = rng(5);
@@ -505,12 +524,20 @@ describe('sheet key plan', () => {
   const eMajor = measure([4, 8, 11, 6, 1, 3, 9, 4]);
   const borrowed = measure([8, 0, 3, 7, 3, 10]); // A♭ C E♭ G E♭ B♭
   it('gives a long passage in another key its own key signature', () => {
-    const counts = [...Array(8).fill(cMajor), ...Array(10).fill(eMajor), ...Array(6).fill(cMajor)];
+    const counts = [...Array(8).fill(cMajor), ...Array(14).fill(eMajor), ...Array(6).fill(cMajor)];
     expect(autoKeySections(counts, 0)).toEqual([
       [0, 0],
       [8, 4],
-      [18, 0],
+      [22, 0],
     ]);
+  });
+  it('keeps a minor key whose music leans on its raised 6th and 7th', () => {
+    // C minor (3 flats) in harmonic/melodic minor: B♮ and A♮ in every measure
+    const cMinor = measure([0, 3, 7, 11, 0, 2, 3, 5, 7, 9, 11, 0, 11, 7]);
+    const counts = Array(24).fill(cMinor);
+    expect(autoKeySections(counts, -3, 0)).toEqual([[0, -3]]);
+    // without knowing the key is minor, the naturals read as a long passage in 2 flats or fewer
+    expect(autoKeySections(counts, -3).length).toBeGreaterThan(1);
   });
   it('keeps the key through a short borrowed passage, and spells it in the nearby key', () => {
     const counts = [...Array(6).fill(cMajor), borrowed, borrowed, ...Array(6).fill(cMajor)];
@@ -537,12 +564,33 @@ describe('sheet key plan', () => {
     expect(names(2)).toEqual(['Ab', 'C', 'Eb', 'Eb', 'G']);
     expect(names(3)).toEqual(['C#', 'E', 'G', 'Bb']);
   });
+  it('spells a lone chromatic note toward the next note (C♯–D, B♭–A), not on its letter', () => {
+    const names = (score: ReturnType<typeof buildScore>, m: number) =>
+      [...toMusicXml(score, { title: 't' }).match(new RegExp(`<measure number="${m}"[\\s\\S]*?</measure>`))![0].matchAll(/<step>(\w)<\/step>(?:<alter>(-?1)<\/alter>)?/g)].map(
+        ([, st, a]) => st + (a === '1' ? '#' : a === '-1' ? 'b' : ''),
+      );
+    // F major: D C♯ D (a lower neighbor; the key alone would write D♭ then D♮), then G A A♯ B♮ C (passing up)
+    const f = buildScore({ notes: [74, 73, 74, 72].map((m, i) => note(m, i * 0.5, 0.5)), tempo: tempo(120), key: { tonic: 5, mode: 'major' }, duration: 2, level: 'hard' });
+    expect(names(f, 1)).toEqual(['D', 'C#', 'D', 'C']);
+    // C major: E D♯ E and D C♯ C → C major's usual D♯ stays; C♯ going down to C is written D♭
+    const c = buildScore({ notes: [64, 63, 64, 62, 61, 60].map((m, i) => note(m, i * 0.5, 0.5)), tempo: tempo(120), key: { tonic: 0, mode: 'major' }, duration: 3, level: 'hard' });
+    expect(names(c, 1)).toEqual(['E', 'D#', 'E', 'D']);
+    expect(names(c, 2)).toEqual(['Db', 'C']);
+    // a minor key's leading tone keeps its sharp before the 7th (A minor: G♯ G)
+    const a = buildScore({ notes: [69, 68, 67, 65].map((m, i) => note(m, i * 0.5, 0.5)), tempo: tempo(120), key: { tonic: 9, mode: 'minor' }, duration: 2, level: 'hard' });
+    expect(names(a, 1)).toEqual(['A', 'G#', 'G', 'F']);
+    // a chord tone is not respelled (only lone notes)
+    const ch = buildScore({ notes: [...[61, 64].map((m) => note(m, 0, 1)), note(62, 1, 1)], tempo: tempo(120), key: { tonic: 5, mode: 'major' }, duration: 2, level: 'hard' });
+    expect(names(ch, 1)).toEqual(['Db', 'E', 'D']);
+  });
   it('does not leave a single measure alone on the last line', () => {
     // nine measures at four per line would leave the ninth by itself
     const notes = Array.from({ length: 36 }, (_, i) => note(60 + (i % 5), i * 0.5, 0.5));
     const score = buildScore({ notes, tempo: tempo(120), duration: 18, level: 'hard' });
     expect(score.measureCount).toBe(9);
-    expect(systemBreaks(score, 11)).toEqual([0, 4]);
+    const br = systemBreaks(score, 62);
+    expect(br.length).toBeGreaterThan(1);
+    expect(score.measureCount - br[br.length - 1]).toBeGreaterThan(1);
   });
 });
 

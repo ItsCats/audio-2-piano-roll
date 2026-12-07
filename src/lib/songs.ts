@@ -9,6 +9,7 @@ import type { ParsedMidi } from './music/midi';
 import type { ParsedScore } from './score';
 import { bachPreludeDemo } from './music/demo';
 import { carryMarks } from './sheet/carry';
+import { gridFromLock, gridParams, sheetTempo } from './sheet/grid';
 import { asHeard, asPlayed } from './music/noteLength';
 import type { TranscriptionResult } from './transcription/pipeline';
 
@@ -53,13 +54,14 @@ export function makeThumbnail(notes: Note[], duration: number, colors = { R: '#4
  * Arrangement options for a song (Hard keeps hands that come from the score; songs from audio
  * with the automatic pedal on get pedal on Medium and Hard).
  */
-export function arrangementOptions(song: { transcription: TranscriptionInfo; autoPedal?: boolean; noteLength?: NoteLength }): ArrangementOptions {
+export function arrangementOptions(song: { transcription: TranscriptionInfo; autoPedal?: boolean; noteLength?: NoteLength; pianoCover?: boolean }): ArrangementOptions {
   const t = song.transcription;
   return {
     handsFromScore: t.handsFromScore === true || t.method === 'demo',
     autoPedal: song.autoPedal === true && isAudioSong(song),
     ...(song.noteLength === 'played' ? { easyAsHeard: true } : {}),
     ...(fromWholeSong(t) ? { handLimits: true } : {}),
+    ...(fromWholeSong(t) && song.pianoCover ? { cover: true } : {}),
   };
 }
 
@@ -126,6 +128,8 @@ export interface BuildInput {
   autoPedal?: boolean;
   /** the high-accuracy piano model's notes: their note length (Song.noteLength) */
   noteLength?: NoteLength;
+  /** a whole band's notes: Hard is a piano cover (Song.pianoCover) */
+  pianoCover?: boolean;
 }
 
 export function buildSong(input: BuildInput): Song {
@@ -150,7 +154,19 @@ export function buildSong(input: BuildInput): Song {
     hasPosteriors: input.hasPosteriors,
     ...(input.autoPedal !== undefined && isAudioSong(input) ? { autoPedal: input.autoPedal } : {}),
     ...(input.noteLength && hasNoteLength(input) ? { noteLength: input.noteLength } : {}),
+    ...(input.pianoCover && fromWholeSong(input.transcription) ? { pianoCover: true } : {}),
   };
+}
+
+/**
+ * Hard of a song arranged from a whole band switched between a piano cover and every note heard
+ * (Song.pianoCover). Only Hard is rebuilt; its fingering and markings are carried over where they fit.
+ */
+export function withPianoCover(song: Song, on: boolean): Song {
+  const next: Song = { ...song, pianoCover: on, updatedAt: Date.now() };
+  const hard = generateArrangement('hard', song.base, song.basePedal, song.tempo, song.duration, arrangementOptions(next));
+  next.arrangements = { ...song.arrangements, hard: keepMarkings(song.arrangements.hard, hard) };
+  return next;
 }
 
 /** Songs whose note length can be switched: the high-accuracy piano model's (music/noteLength.ts). */
@@ -230,7 +246,7 @@ function keepMarkings(old: Arrangement, rebuilt: Arrangement): Arrangement {
 }
 
 export function songFromMidi(parsed: ParsedMidi, fileName: string, fileSize: number): Song {
-  return buildSong({
+  const song = buildSong({
     title: parsed.title || titleFromFileName(fileName),
     source: { kind: 'midi', fileName, fileSize, mimeType: 'audio/midi' },
     notes: parsed.notes,
@@ -241,6 +257,31 @@ export function songFromMidi(parsed: ParsedMidi, fileName: string, fileSize: num
     hasAudio: false,
     hasPosteriors: false,
   });
+  return parsed.meters?.length ? withMeters(song, parsed.meters) : song;
+}
+
+/**
+ * A file's time-signature changes on the sheet (Song.sheet.meters), with the grid locked as the
+ * sheet would draw it (sheet/lock.ts lockGrid, sheet/index.ts songSheetTempo). Not when the sheet
+ * doesn't follow the file's beats (a played-in MIDI file whose beats are tracked from the notes):
+ * its bars aren't the file's.
+ */
+function withMeters(song: Song, meters: NonNullable<ParsedMidi['meters']>): Song {
+  const tempo = song.transcription?.method === 'score-file' ? song.tempo : sheetTempo(song.tempo, song.base, song.duration);
+  if (tempo.source !== 'midi') return song;
+  const notes: { start: number }[] = [...song.arrangements.hard.notes];
+  for (const lv of ['easy', 'medium'] as const) {
+    let first = Infinity;
+    for (const n of song.arrangements[lv]?.notes ?? []) first = Math.min(first, n.start);
+    if (Number.isFinite(first)) notes.push({ start: first });
+  }
+  const p = gridParams(tempo, song.duration, notes);
+  const grid = { ...p, beats: [...p.beats] };
+  const time = gridFromLock(grid, tempo.source);
+  const list = meters
+    .map((m) => ({ pos: Math.round(time.toPos(m.time)), beatsPerBar: m.beatsPerBar, beatUnit: m.beatUnit }))
+    .filter((m, i, a) => m.pos > 0 && (i === 0 || m.pos > a[i - 1].pos));
+  return list.length ? { ...song, sheet: { v: 1, grid, meters: list } } : song;
 }
 
 /**
@@ -248,7 +289,7 @@ export function songFromMidi(parsed: ParsedMidi, fileName: string, fileSize: num
  * Hard is the piece exactly as written; Easy and Medium are generated like for MIDI files.
  */
 export function songFromScore(parsed: ParsedScore, source: SongSource & { kind: 'score' }): Song {
-  return buildSong({
+  const song = buildSong({
     title: parsed.title || (source.fileName ? titleFromFileName(source.fileName) : 'Sheet music'),
     artist: parsed.composer,
     source,
@@ -261,6 +302,7 @@ export function songFromScore(parsed: ParsedScore, source: SongSource & { kind: 
     hasAudio: false,
     hasPosteriors: false,
   });
+  return parsed.meters?.length ? withMeters(song, parsed.meters) : song;
 }
 
 export function demoSong(): Song {
@@ -305,6 +347,8 @@ export function songInputFromResult(
     // Medium and Hard: sustain pedal derived from the notes (switch in the Sound panel)
     autoPedal: !result.pedal,
     ...(result.pedal ? { noteLength: 'played' as const } : {}),
+    // a whole band's notes: Hard is a piano cover (switch in the Arrangement panel)
+    pianoCover: true,
   };
 }
 
