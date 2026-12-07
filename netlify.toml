@@ -36,6 +36,15 @@
   status = 301
   force = true
 
+# Share links (/s/:id). netlify/functions/share-page.ts answers them (its own `path`, ahead of these
+# rules) with the song's title in the link-preview tags; this rule is the fallback that still opens
+# the app page, with status 200, if the function doesn't run. Must stay ABOVE the single-page-app rule.
+# The API (/api/share*) is answered by functions with their own paths (netlify/functions/share*.ts).
+[[redirects]]
+  from = "/s/*"
+  to = "/app.html"
+  status = 200
+
 # Single-page app routing. Public pages are their own files, built with their text in them
 # (scripts/seo-prerender.ts: index.html, import.html, mp3-to-midi.html, ...), and Netlify serves
 # /import from import.html. The app-only pages get the bare app (app.html, kept out of search);
