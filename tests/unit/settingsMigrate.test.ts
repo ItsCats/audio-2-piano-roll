@@ -29,4 +29,10 @@ describe('settings migration (default sound → Soft Piano)', () => {
     expect(migrateSettings({ defaultDifficulty: 'hard', audio: room }, 2)).toEqual({ defaultDifficulty: 'hard', audio: room });
     expect(migrateSettings({ defaultDifficulty: 'hard', audio: grand }, 3)).toEqual({ defaultDifficulty: 'hard', audio: grand });
   });
+  it('moves the old 60 FPS export default to 30 once', () => {
+    const ex = { resolution: 1080, fps: 60, format: 'mp4' };
+    expect(migrateSettings({ defaultDifficulty: 'hard', exportSettings: ex }, 3)).toEqual({ defaultDifficulty: 'hard', exportSettings: { ...ex, fps: 30 } });
+    // 60 picked again after the change stays
+    expect(migrateSettings({ defaultDifficulty: 'hard', exportSettings: ex }, 4)).toEqual({ defaultDifficulty: 'hard', exportSettings: ex });
+  });
 });

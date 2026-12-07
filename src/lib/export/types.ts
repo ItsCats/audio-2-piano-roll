@@ -44,7 +44,8 @@ export type ExportSound = 'piano' | 'original' | 'both' | 'hands' | 'hands+piano
 
 export const DEFAULT_EXPORT: ExportSettings = {
   resolution: 1080,
-  fps: 60,
+  // 30 exports in half the time of 60 (picked in the export settings)
+  fps: 30,
   format: 'mp4',
   orientation: 'landscape',
   range: 'full',
@@ -84,14 +85,14 @@ export const EXPORT_PRESETS: { id: string; name: string; description: string; pa
   {
     id: 'youtube',
     name: 'YouTube Ready',
-    description: '16:9 · 1080p · 60 FPS · MP4',
-    patch: { orientation: 'landscape', resolution: 1080, fps: 60, format: 'mp4', showKeyboard: true, quality: 'high', keyboardRange: 'match' },
+    description: '16:9 · 1080p · 30 FPS · MP4',
+    patch: { orientation: 'landscape', resolution: 1080, fps: 30, format: 'mp4', showKeyboard: true, quality: 'high', keyboardRange: 'match' },
   },
   {
     id: 'shorts',
     name: 'Shorts / Reels / TikTok',
-    description: '9:16 · 1080×1920 · 60 FPS · fitted keyboard',
-    patch: { orientation: 'portrait', resolution: 1080, fps: 60, format: 'mp4', showKeyboard: true, keyboardRange: 'auto' },
+    description: '9:16 · 1080×1920 · 30 FPS · fitted keyboard',
+    patch: { orientation: 'portrait', resolution: 1080, fps: 30, format: 'mp4', showKeyboard: true, keyboardRange: 'auto' },
   },
   {
     id: 'square',

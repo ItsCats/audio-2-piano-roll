@@ -97,6 +97,9 @@ export interface ExportProgress {
   framesTotal?: number;
   renderFps?: number;
   etaSeconds?: number;
+  /** average milliseconds per frame drawing the picture, and handing it to the video encoder */
+  drawMs?: number;
+  encodeMs?: number;
 }
 
 export interface ExportResult {
@@ -655,7 +658,16 @@ export async function exportVideo(job: ExportJob): Promise<ExportResult> {
     decal = await untilAborted(loadDecalBitmap(visual), signal, (b) => b?.close());
     applyDecal(renderer, decal);
     // ---------- audio ----------
-    const audioWeight = 0.18;
+    // The audio is rendered while the frames are drawn and encoded (the piano's offline render runs on
+    // the browser's audio thread), except with a hands video, whose decoder already needs the memory.
+    const overlap = !hands;
+    const audioWeight = overlap ? 0.02 : 0.18;
+    let videoStarted = false;
+    let audioFailure: unknown = null;
+    const audioProgress = (fraction: number) => {
+      if (!videoStarted) progress({ phase: 'audio', fraction });
+    };
+    const renderAudio = async () => {
     const limiter = orig ? createLimiter(sr) : null;
     // planar stereo block at output frame `outFrame0`, with the original mixed in when used
     const addBlock = async (data: Float32Array, n: number, outFrame0: number, timestamp: number) => {
@@ -682,7 +694,7 @@ export async function exportVideo(job: ExportJob): Promise<ExportResult> {
         if (signal?.aborted) throw abortError();
         const n = Math.min(chunk, tl.bodyFrames - f0);
         await addBlock(new Float32Array(n * 2), n, tl.leadFrames + f0, lead + f0 / sr);
-        progress({ phase: 'audio', fraction: ((f0 + n) / tl.bodyFrames) * audioWeight });
+        audioProgress(((f0 + n) / tl.bodyFrames) * audioWeight);
       }
     } else {
       await renderOfflineChunks(
@@ -702,7 +714,7 @@ export async function exportVideo(job: ExportJob): Promise<ExportResult> {
           tail,
           chunkSeconds: 45,
           signal,
-          onProgress: (f) => progress({ phase: 'audio', fraction: f * audioWeight }),
+          onProgress: (f) => audioProgress(f * audioWeight),
         },
         async (buf, from, to, offset) => {
           const n = to - from;
@@ -714,7 +726,14 @@ export async function exportVideo(job: ExportJob): Promise<ExportResult> {
       );
     }
     audioSource.close();
-    orig = null; // free the decoded recording before any frame is drawn
+    orig = null; // free the decoded recording
+    };
+    const audioTask = renderAudio();
+    // a failure is raised by the frame loop (or below); never left unhandled
+    audioTask.catch((e) => {
+      audioFailure = e;
+    });
+    if (!overlap) await audioTask;
 
     // ---------- video ----------
     const songTimeAt = (o: number) => range.start + (o - lead) * rate;
@@ -765,8 +784,13 @@ export async function exportVideo(job: ExportJob): Promise<ExportResult> {
       };
     }
     const t0 = performance.now();
+    videoStarted = true;
+    let drawMs = 0;
+    let encodeMs = 0;
     for (let i = 0; i < totalFrames; i++) {
       if (signal?.aborted) throw abortError();
+      if (audioFailure) throw audioFailure;
+      const d0 = performance.now();
       const o = i / fps;
       if (bg.kind) renderer.setBackgroundMedia(await guardStep(bg.frameAt(o), signal, STEP_TIMEOUT_MS), bg.kind);
       if (handsDraw) await handsDraw(o);
@@ -781,7 +805,13 @@ export async function exportVideo(job: ExportJob): Promise<ExportResult> {
       }
       // the title page goes first, each of its frames under its own time limit (not all of them under this frame's)
       if (i === 0) await cards?.intro();
+      const d1 = performance.now();
       await guardStep(videoSource.add(o, 1 / fps), signal, STEP_TIMEOUT_MS);
+      const d2 = performance.now();
+      if (i > 0) {
+        drawMs += d1 - d0;
+        encodeMs += d2 - d1;
+      }
       await breathe();
       if (i % 15 === 0 || i === totalFrames - 1) {
         const elapsed = (performance.now() - t0 - (cards?.introMs ?? 0)) / 1000; // without the title page frames
@@ -793,9 +823,13 @@ export async function exportVideo(job: ExportJob): Promise<ExportResult> {
           framesTotal: totalFrames,
           renderFps: rfps,
           etaSeconds: (totalFrames - i - 1) / rfps,
+          drawMs: i > 0 ? drawMs / i : undefined,
+          encodeMs: i > 0 ? encodeMs / i : undefined,
         });
       }
     }
+    // the audio is finished before the end card (its silence follows the music) and the file is closed
+    await untilAborted(audioTask, signal);
     if (cards) await untilAborted(cards.finish(), signal); // end card frames (each encoder step guarded inside)
     videoSource.close();
     progress({ phase: 'finalizing', fraction: 0.99 });
