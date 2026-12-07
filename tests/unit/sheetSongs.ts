@@ -97,7 +97,9 @@ function sixEight(): Song {
   // beats of a 6/8 file are quarters here: rebuild them as 8ths from 0 with the downbeat on the 2nd
   const e = 0.25;
   const n = Math.ceil(s.duration / e) + 2;
-  return { ...s, tempo: { ...s.tempo, beats: Array.from({ length: Math.max(n, beats.length) }, (_, i) => i * e), beatUnit: 8, downbeatIndex: 1 } };
+  // the key the golden sheets were captured with (saved songs keep the key found when they were made)
+  const key = { tonic: 0, mode: 'major' as const, confidence: s.key?.confidence ?? 0, name: 'C major' };
+  return { ...s, key, tempo: { ...s.tempo, beats: Array.from({ length: Math.max(n, beats.length) }, (_, i) => i * e), beatUnit: 8, downbeatIndex: 1 } };
 }
 
 export const GOLDEN_SONGS: [string, () => Song][] = [

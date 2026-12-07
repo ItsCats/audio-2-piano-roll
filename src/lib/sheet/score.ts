@@ -166,7 +166,7 @@ export function buildScore(input: ScoreInput): Score {
   const counts = Array.from({ length: measureCount }, () => new Array<number>(12).fill(0));
   for (const sv of staves) for (const v of sv.voices) for (const c of v) if (!c.tieIn?.length) for (const m of c.midis) counts[Math.min(measureCount - 1, time.measureOf(c.on))][m % 12]++;
   if (input.autoKeys !== false && !(input.lock && input.keys?.length)) {
-    for (const [m, f] of autoKeySections(counts, fifths).slice(1))
+    for (const [m, f] of autoKeySections(counts, fifths, mode === 'minor' ? minorTonic : undefined).slice(1))
       keys.push(f === fifths ? { measure: m, fifths, mode, minorTonic } : { measure: m, fifths: f, mode: 'major' });
   }
   const spellKeys = spellingKeys(counts, (m) => keyAt({ keys, fifths, mode, minorTonic }, m).fifths);

@@ -34,6 +34,14 @@ describe('theory', () => {
     const k = detectKey(tune);
     expect(k?.mode === 'major' ? k.tonic : ((k?.tonic ?? 0) + 3) % 12).toBe(7);
   });
+
+  it('keeps a minor key whose raised 6th and 7th outnumber its plain ones', () => {
+    // C minor leaning on A natural and B natural (melodic minor): three flats, not G minor's two
+    const line = [60, 62, 63, 65, 67, 69, 71, 72, 71, 69, 67, 63, 60, 55, 60, 67, 63, 60, 68, 67].map((m, i) => n(m, i * 0.5, m % 12 === 0 || m % 12 === 7 ? 1 : 0.5));
+    const bass = [36, 43, 36, 43, 41, 43, 36, 36].map((m, i) => n(m, i * 1.25, 1.2, 0.6, 'L'));
+    const k = detectKey([...line, ...bass]);
+    expect(k?.name).toBe('C minor');
+  });
 });
 
 describe('tempo & beats', () => {

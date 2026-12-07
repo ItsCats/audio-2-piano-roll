@@ -524,12 +524,20 @@ describe('sheet key plan', () => {
   const eMajor = measure([4, 8, 11, 6, 1, 3, 9, 4]);
   const borrowed = measure([8, 0, 3, 7, 3, 10]); // A♭ C E♭ G E♭ B♭
   it('gives a long passage in another key its own key signature', () => {
-    const counts = [...Array(8).fill(cMajor), ...Array(10).fill(eMajor), ...Array(6).fill(cMajor)];
+    const counts = [...Array(8).fill(cMajor), ...Array(14).fill(eMajor), ...Array(6).fill(cMajor)];
     expect(autoKeySections(counts, 0)).toEqual([
       [0, 0],
       [8, 4],
-      [18, 0],
+      [22, 0],
     ]);
+  });
+  it('keeps a minor key whose music leans on its raised 6th and 7th', () => {
+    // C minor (3 flats) in harmonic/melodic minor: B♮ and A♮ in every measure
+    const cMinor = measure([0, 3, 7, 11, 0, 2, 3, 5, 7, 9, 11, 0, 11, 7]);
+    const counts = Array(24).fill(cMinor);
+    expect(autoKeySections(counts, -3, 0)).toEqual([[0, -3]]);
+    // without knowing the key is minor, the naturals read as a long passage in 2 flats or fewer
+    expect(autoKeySections(counts, -3).length).toBeGreaterThan(1);
   });
   it('keeps the key through a short borrowed passage, and spells it in the nearby key', () => {
     const counts = [...Array(6).fill(cMajor), borrowed, borrowed, ...Array(6).fill(cMajor)];
