@@ -647,6 +647,14 @@ export interface TuneOptions {
   leapCost: number;
   /** move isolated octave errors back into the line (fixOctaveOutliers) */
   fixOctaves: boolean;
+  /** salience bonus of a note struck alone (no other candidate within 40 ms): a band's lead is
+   *  struck on its own, its pads and strums as chords (0 for solo piano) */
+  aloneBonus: number;
+  /** salience penalty per other candidate struck with it (at most 3 counted) */
+  chordPenalty: number;
+  /** at most this many seconds of a note count toward its credit (0 = no cap): a held pad
+   *  otherwise outweighs a moving lead under it */
+  maxCredit: number;
 }
 
 /**
@@ -666,7 +674,20 @@ export const DEFAULT_TUNE: TuneOptions = {
   octaveJumpCost: 0.1,
   leapCost: 0.01,
   fixOctaves: false,
+  aloneBonus: 0,
+  chordPenalty: 0,
+  maxCredit: 0,
 };
+
+/**
+ * Tune-line settings for songs arranged from a whole band (ArrangementOptions.handLimits): a long
+ * note counts for at most half a second, so a held pad or organ chord top no longer outweighs the
+ * moving lead, and voices above the lead cost less (in a band mix another part often sits above
+ * the tune). Slakh 19-song band benchmark, tune line vs the lead stem: F1 (pitch class) 0.254 →
+ * 0.280 (odd half), 0.395 → 0.410 (even half; recall 0.495 → 0.591). Bonuses for notes struck
+ * alone or penalties for chords didn't help.
+ */
+export const BAND_TUNE: Partial<TuneOptions> = { maxCredit: 0.5, topBonus: 0.05, belowPenalty: 0.15 };
 
 /** A higher candidate starting at least this long (s) after a sounding note, at least TOP_ENTRY_VEL × its velocity, ends that note's time as the top voice. */
 const TOP_ENTRY_MIN = 0.1;
@@ -695,13 +716,20 @@ export function instrumentLine(candidates: Note[], opts: Partial<TuneOptions> = 
     while (j < c.length && c[j].start < t - maxDur) j++;
     const above = new Set<number>();
     let loudest = true;
+    let with_ = 0;
     for (let k = j; k < c.length && c[k].start < n.start + 0.04; k++) {
       const m = c[k];
       if (m === n) continue;
       if (m.midi > n.midi && m.start + m.dur > t + 0.03) above.add(m.midi);
-      if (Math.abs(m.start - n.start) <= 0.04 && m.vel > n.vel) loudest = false;
+      if (Math.abs(m.start - n.start) <= 0.04) {
+        with_++;
+        if (m.vel > n.vel) loudest = false;
+      }
     }
-    const sal = n.vel + (above.size ? -o.belowPenalty * Math.min(3, above.size) : o.topBonus + (loudest ? o.loudTopBonus : 0));
+    const sal =
+      n.vel +
+      (above.size ? -o.belowPenalty * Math.min(3, above.size) : o.topBonus + (loudest ? o.loudTopBonus : 0)) +
+      (with_ ? -o.chordPenalty * Math.min(3, with_) : o.aloneBonus);
     // a note is only the top voice until a higher voice enters while it sounds: its credit ends
     // there (else a held pad / chord tone that is on top at its own onset outweighs the melody
     // entering above it, and the line holds it and skips the tune)
@@ -713,6 +741,7 @@ export function instrumentLine(candidates: Note[], opts: Partial<TuneOptions> = 
         break;
       }
     }
+    if (o.maxCredit > 0) dur = Math.min(dur, o.maxCredit);
     byId.set(n.id, n);
     weighted.push({ ...n, vel: sal, dur });
   }

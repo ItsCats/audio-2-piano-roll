@@ -10,7 +10,10 @@
  *               fills; it found fewer of the lead's notes.)
  *  LEFT HAND  — a steady broken-chord pattern (root, fifth, octave, tenth) that follows the chords
  *               found in the band's notes every half bar, struck where the band strikes and as loud,
- *               its first bass note (with its octave) ringing for half the window.
+ *               its first bass note (with its octave) ringing for half the window. Where the band's
+ *               bass plays the same figure over two or more chords (a riff), the left hand plays
+ *               that figure instead (riffWindows). The chords follow mid-song key changes
+ *               (windowKeys).
  *
  * Target texture, a real YouTube piano cover of a sung pop song (left / right hand): notes held at
  * once while playing 1.73 / 2.03, notes per strike 1.33 / 1.37, the right hand silent 7 % of the time.
@@ -20,12 +23,14 @@
  * On the 19 Slakh band test songs (band-model app runs; Hard → cover; left / right hand): notes held
  * at once 1.74 / 2.97 → 1.39 / 2.23; lead-instrument notes found (octave-free onset match) 0.71 →
  * 0.65 (the tune-line version 0.61, Medium 0.52; odd and even songs agree); right-hand notes in the
- * band's harmony 0.99 both. The left hand's root is the band's bass note 61 % of the time.
+ * band's harmony 0.99 both. The left hand's root is the band's bass note 61 % of the time; with
+ * the riffs 63 / 64 % (odd / even songs), and in the bass's octave 38 → 54 % / 51 → 59 %.
  */
 import type { KeyInfo, Note, TempoInfo } from './types';
 import { beatPeriodAt, beatToTime, timeToBeat } from './beats';
 import { newNoteId, sortNotes } from './cleanup';
 import { detectKey } from './theory';
+import { autoKeySections } from '../sheet/keyPlan';
 
 /** Tuning of the cover arranger (measured on the Slakh band benchmark, see generateCover). */
 export const COVER = {
@@ -44,6 +49,13 @@ export const COVER = {
   hold: 0.08,
   /** Diatonic chords of the song's key get this much extra fit. */
   diatonic: 0.06,
+  /**
+   * The diatonic bonus follows mid-song key changes (windowKeys). Slakh songs with their last 40 %
+   * moved up: chords matching the unmoved song's 95.8 → 98.6 % (a half step up), 94.8 → 97.5 % (a
+   * whole step), 97.0 → 96.0 % (a 4th: the keys share six notes); unchanged songs' covers score the
+   * same.
+   */
+  keyChanges: true,
   /** Extra fit for a root that is the window's main bass note (its share of the low notes' sound). */
   bassRoot: 0.5,
   /** Right-hand chord tones: only under tune notes at least this high (clear of the left hand). */
@@ -58,6 +70,10 @@ export const COVER = {
   /** Where nobody sings for this many beats, the right hand plays the instruments' tune. */
   gapBeats: 4,
   breathBeats: 2,
+  /** play the band's own bass line in windows where it is a riff (a moving figure that repeats) */
+  riffBass: true,
+  riffLow: 55,
+  riffMinRepeats: 2,
   /** share of the chord window the first bass note rings for (0: until the next left-hand note) */
   lhRootRing: 0.5,
   /** 'hard': the right hand is Hard's (every note) right hand, cleaned; 'tune': built from the tune line */
@@ -66,6 +82,12 @@ export const COVER = {
   rhMaxHeld: 3,
   rhSpan: 12,
   rhMinDur: 0.07,
+  /**
+   * With nobody singing, the instruments' tune line (Easy's) is the top of the right hand. Off: on
+   * the Slakh songs it changed neither how often the lead is in the right hand (0.705 → 0.707 odd,
+   * 0.792 → 0.799 even) nor how often it is the top note (0.210 → 0.203, 0.333 both).
+   */
+  rhTuneTop: false,
   /** right-hand chords where the tune rests at least this many beats (0 = off) */
   padBeats: 1,
   padVel: 0.42,
@@ -127,13 +149,19 @@ export function chordWindows(tempo: TempoInfo, duration: number): [number, numbe
  * and loud each note sounds there, low notes counted double as the bass), matched to the 24 major and
  * minor triads. Windows with too little sound, or no triad that explains enough of it, get no chord.
  */
-export function findChords(notes: Note[], windows: [number, number][], key: KeyInfo | undefined): (Chord | null)[] {
+export function findChords(notes: Note[], windows: [number, number][], key: KeyInfo | undefined | (KeyInfo | undefined)[]): (Chord | null)[] {
   const sorted = sortNotes(notes);
-  const diatonic = diatonicTriads(key);
+  const diatonicOf = new Map<KeyInfo | undefined, Set<string>>();
+  const diatonicAt = (i: number) => {
+    const k = Array.isArray(key) ? key[i] : key;
+    if (!diatonicOf.has(k)) diatonicOf.set(k, diatonicTriads(k));
+    return diatonicOf.get(k)!;
+  };
   const out: (Chord | null)[] = [];
   let prev: Chord | null = null;
   let k0 = 0;
-  for (const [s, e] of windows) {
+  for (const [wi, [s, e]] of windows.entries()) {
+    const diatonic = diatonicAt(wi);
     const w = new Array(12).fill(0);
     const bw = new Array(12).fill(0);
     while (k0 < sorted.length && sorted[k0].start + 8 < s) k0++;
@@ -193,6 +221,51 @@ export function bandStrikes(notes: Note[]): { t: number; vel: number }[] {
 }
 
 /**
+ * The band's bass line where it is a RIFF: in a chord window, the lowest band notes (under `riffLow`,
+ * one per onset) form a figure of at least 3 notes that moves (not only the root) and the same
+ * figure (8th-grid rhythm and pitches against the chord root) comes back in `riffMinRepeats` windows
+ * or more. Those windows play the band's figure instead of the generic pattern: a cover keeps a
+ * song's signature bass riff. Returns the windows' indexes with their bass notes.
+ */
+export function riffWindows(chords: (Chord | null)[], band: Note[], tempo: TempoInfo): Map<number, Note[]> {
+  const low: Note[] = [];
+  for (const n of sortNotes(band.filter((x) => x.midi < COVER.riffLow))) {
+    const last = low[low.length - 1];
+    if (last && n.start - last.start < 0.04) {
+      if (n.midi < last.midi) low[low.length - 1] = n;
+    } else low.push(n);
+  }
+  const sigs: (string | null)[] = [];
+  const notesOf: Note[][] = [];
+  let k = 0;
+  for (const c of chords) {
+    if (!c) {
+      sigs.push(null);
+      notesOf.push([]);
+      continue;
+    }
+    const dt = beatPeriodAt(tempo.beats, c.start, tempo.bpm) / 2;
+    while (k < low.length && low[k].start < c.start - dt / 2) k++;
+    const ns: Note[] = [];
+    for (let j = k; j < low.length && low[j].start < c.end - dt / 2; j++) ns.push(low[j]);
+    notesOf.push(ns);
+    const pcs = new Set(ns.map((n) => (n.midi - c.root + 120) % 12));
+    if (ns.length < 3 || pcs.size < 2) {
+      sigs.push(null);
+      continue;
+    }
+    sigs.push(ns.map((n) => `${Math.round((n.start - c.start) / dt)}:${(n.midi - c.root + 120) % 12}`).join(','));
+  }
+  const count = new Map<string, number>();
+  for (const g of sigs) if (g) count.set(g, (count.get(g) ?? 0) + 1);
+  const out = new Map<number, Note[]>();
+  sigs.forEach((g, i) => {
+    if (g && (count.get(g) ?? 0) >= COVER.riffMinRepeats) out.set(i, notesOf[i]);
+  });
+  return out;
+}
+
+/**
  * Left hand: a broken chord (root, fifth, octave, tenth, ...) through each chord window, struck on the
  * 8th grid where the band strikes (its groove; every 8th where the band only holds a chord), as loud as
  * the band is there, the root doubled an octave up when the chord changes.
@@ -214,9 +287,32 @@ export function leftHandPattern(chords: (Chord | null)[], tempo: TempoInfo, band
   let root = -1;
   let prev: Chord | null = null;
   let phase = 0;
-  for (const c of chords) {
+  const riffs = COVER.riffBass ? riffWindows(chords, band, tempo) : new Map<number, Note[]>();
+  for (let ci = 0; ci < chords.length; ci++) {
+    const c = chords[ci];
     if (!c) {
       prev = null;
+      continue;
+    }
+    const riff = riffs.get(ci);
+    if (riff) {
+      // the band's figure, moved by whole octaves so its first note sits nearest the last root
+      const target = root >= 0 ? root : (COVER.bassLow + COVER.bassHigh) / 2;
+      let shift = 0;
+      for (let o = -48; o <= 48; o += 12) if (Math.abs(riff[0].midi + o - target) < Math.abs(riff[0].midi + shift - target)) shift = o;
+      riff.forEach((n, j) => {
+        const end = j + 1 < riff.length ? riff[j + 1].start : c.end;
+        out.push({ id: newNoteId(), midi: n.midi + shift, start: n.start, dur: Math.max(0.06, Math.min(n.dur, end - n.start) * 0.95), vel: Math.min(1, Math.max(0.25, 0.3 + 0.5 * n.vel + (j === 0 ? 0.08 : 0))), hand: 'L' });
+      });
+      // the figure's first note doubled an octave up, ringing like the pattern's first bass note
+      const f = riff[0];
+      if (COVER.bassOctave && (f.midi - c.root + 120) % 12 === 0) {
+        const ring = Math.max(Math.min(f.dur, (riff[1]?.start ?? c.end) - f.start), (c.end - c.start) * COVER.lhRootRing);
+        out.push({ id: newNoteId(), midi: f.midi + shift + 12, start: f.start, dur: ring * 0.95, vel: Math.max(0.25, 0.3 + 0.5 * f.vel), hand: 'L' });
+      }
+      root = riff[0].midi + shift;
+      prev = null;
+      phase = 0;
       continue;
     }
     const same = !!prev && prev.root === c.root && prev.third === c.third && Math.abs(prev.end - c.start) < 0.05;
@@ -439,8 +535,11 @@ export function rightHandPads(rh: Note[], left: Note[], chords: (Chord | null)[]
  * notes stay above the left hand; and when a strike would leave more than `rhMaxHeld` notes sounding,
  * the oldest accompaniment notes are cut there. Velocities are the transcription's own.
  */
-export function cleanRightHand(right: Note[], left: Note[]): Note[] {
-  const notes = sortNotes(right.filter((n) => n.role === 'melody' || n.dur >= COVER.rhMinDur));
+export function cleanRightHand(right: Note[], left: Note[], tune: Note[] = []): Note[] {
+  const key = (n: Note) => `${n.midi}@${Math.round(n.start * 1000)}`;
+  const tuneKeys = new Set(tune.map(key));
+  const isTune = (n: Note) => n.role === 'melody' || tuneKeys.has(key(n));
+  const notes = sortNotes(right.filter((n) => isTune(n) || n.dur >= COVER.rhMinDur));
   const lstarts = sortNotes(left);
   const lhTopAt = (t: number) => {
     let top = -1;
@@ -458,7 +557,7 @@ export function cleanRightHand(right: Note[], left: Note[]): Note[] {
     const strike = notes.slice(i, j);
     i = j;
     const t = strike[0].start;
-    const tunes = strike.filter((n) => n.role === 'melody');
+    const tunes = strike.filter(isTune);
     const top = (tunes.length ? tunes : strike).reduce((a, b) => (b.midi > a.midi ? b : a));
     const floor = lhTopAt(t) + 1;
     const keep = [top];
@@ -471,26 +570,118 @@ export function cleanRightHand(right: Note[], left: Note[]): Note[] {
       if (keep.some((k) => Math.abs(k.midi - o.n.midi) < 3)) continue;
       keep.push(o.n);
     }
-    if (top.midi < floor && top.role !== 'melody') continue;
+    if (top.midi < floor && !isTune(top)) continue;
     // too many still sounding: cut the oldest accompaniment notes at this strike
     for (let k = sounding.length - 1; k >= 0; k--) if (sounding[k].start + sounding[k].dur <= t + 0.03) sounding.splice(k, 1);
     const excess = sounding.length + keep.length - COVER.rhMaxHeld;
     if (excess > 0) {
-      const old = sounding.filter((n) => n.role !== 'melody').sort((a, b) => a.start - b.start).slice(0, excess);
+      const old = sounding.filter((n) => !isTune(n)).sort((a, b) => a.start - b.start).slice(0, excess);
       for (const n of old) {
         n.dur = Math.max(0.05, t - n.start - 0.01);
         sounding.splice(sounding.indexOf(n), 1);
       }
     }
     for (const n of keep) {
-      const c = { ...n, id: newNoteId(), hand: 'R' as const };
+      const c = { ...n, id: newNoteId(), hand: 'R' as const, ...(isTune(n) && !n.role ? { role: 'melody' as const } : {}) };
       out.push(c);
       sounding.push(c);
     }
+  }
+  return tuneOnTop(sortNotes(out), lhTopAt);
+}
+
+/**
+ * Nothing in the right hand sounds above the tune: an accompaniment note above a tune note it overlaps
+ * goes down by octaves until it is under it (dropped when that puts it under the left hand or on
+ * another note), so the melody is the top line a listener follows.
+ */
+function tuneOnTop(notes: Note[], lhTopAt: (t: number) => number): Note[] {
+  const tune = notes.filter((n) => n.role === 'melody');
+  if (!tune.length) return notes;
+  const starts = tune.map((n) => n.start);
+  const over = (a: number, b: number) => {
+    // the tune notes overlapping [a, b)
+    let lo = 0;
+    let hi = starts.length;
+    while (lo < hi) {
+      const m = (lo + hi) >> 1;
+      if (starts[m] < b) lo = m + 1;
+      else hi = m;
+    }
+    const r: Note[] = [];
+    for (let i = lo - 1; i >= 0 && i >= lo - 8; i--) if (tune[i].start + tune[i].dur > a + 0.03) r.push(tune[i]);
+    return r;
+  };
+  const out: Note[] = [];
+  for (const n of notes) {
+    if (n.role === 'melody') {
+      out.push(n);
+      continue;
+    }
+    const tops = over(n.start + 0.01, n.start + Math.min(n.dur, 0.25));
+    if (!tops.length) {
+      out.push(n);
+      continue;
+    }
+    const ceil = Math.min(...tops.map((x) => x.midi));
+    let m = n.midi;
+    while (m >= ceil) m -= 12;
+    if (m === n.midi) {
+      out.push(n);
+      continue;
+    }
+    if (m <= lhTopAt(n.start) || ceil - m < 3 || out.some((x) => x.midi === m && Math.abs(x.start - n.start) < 0.04)) continue;
+    out.push({ ...n, midi: m });
   }
   return sortNotes(out);
 }
 
 export function songKey(notes: Note[]): KeyInfo | undefined {
   return notes.length >= 8 ? detectKey(notes) : undefined;
+}
+
+/** Key-signature fifths of a key (−5…6). */
+function fifthsOf(key: KeyInfo): number {
+  const major = key.mode === 'major' ? key.tonic : (key.tonic + 3) % 12;
+  const f = (major * 7) % 12;
+  return f > 6 ? f - 12 : f;
+}
+
+/**
+ * The key of each chord window: the song's key, except in a long passage that reads in another
+ * key (a modulation, such as a last chorus a step up), found the way the sheet maker places key
+ * changes (sheet/keyPlan.ts autoKeySections: per bar, a change costs as much as 20 notes outside
+ * the key and lasts at least 8 bars). A passage keeps the song's mode (a minor song stays minor).
+ * `perBar`: chord windows per bar.
+ */
+export function windowKeys(notes: Note[], windows: [number, number][], key: KeyInfo | undefined, perBar: number): (KeyInfo | undefined)[] {
+  if (!key || !windows.length) return windows.map(() => key);
+  const bars = Math.ceil(windows.length / perBar);
+  const counts = Array.from({ length: bars }, () => new Array(12).fill(0));
+  const sorted = sortNotes(notes);
+  let k = 0;
+  for (const [wi, [s, e]] of windows.entries()) {
+    while (k < sorted.length && sorted[k].start < s) k++;
+    for (; k < sorted.length && sorted[k].start < e; k++) counts[Math.floor(wi / perBar)][sorted[k].midi % 12]++;
+  }
+  const home = fifthsOf(key);
+  const sections = autoKeySections(counts, home, key.mode === 'minor' ? key.tonic : undefined);
+  if (sections.length < 2) return windows.map(() => key);
+  const keyOf = new Map<number, KeyInfo>([[home, key]]);
+  return windows.map((_, wi) => {
+    const bar = Math.floor(wi / perBar);
+    let f = home;
+    for (const [m, fifths] of sections) if (m <= bar) f = fifths;
+    if (!keyOf.has(f)) {
+      const major = (((f * 7) % 12) + 12) % 12;
+      const tonic = key.mode === 'major' ? major : (major + 9) % 12;
+      keyOf.set(f, { tonic, mode: key.mode, name: '', confidence: key.confidence });
+    }
+    return keyOf.get(f);
+  });
+}
+
+/** Chord windows per bar (see chordWindows). */
+export function windowsPerBar(tempo: TempoInfo): number {
+  return tempo.beatsPerBar >= 4 && tempo.beatsPerBar % 2 === 0 ? 2 : 1;
 }
