@@ -142,6 +142,21 @@ async function count(kv: KV, kind: string, ipHash: string, now: number): Promise
   if (n === 0) for (const k of await kv.list(`rate/${kind}/${ipHash}/`)) if (k !== key) await kv.delete(k);
 }
 
+/**
+ * Deletes the daily counts of earlier days (run once a day by netlify/functions/share-cleanup.ts), so
+ * a hashed IP's count is kept for a day at most. Returns how many were deleted.
+ */
+export async function sweepRates(kv: KV, now: number): Promise<number> {
+  const today = day(now);
+  let n = 0;
+  for (const k of await kv.list('rate/', 100000)) {
+    if (k.slice(k.lastIndexOf('/') + 1) === today) continue;
+    await kv.delete(k);
+    n++;
+  }
+  return n;
+}
+
 async function purge(deps: Deps, ids: string[]): Promise<void> {
   try {
     await deps.purge?.(ids);

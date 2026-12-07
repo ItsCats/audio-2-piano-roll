@@ -1,7 +1,7 @@
 /** Share links on the server (netlify/share/core.ts) with an in-memory store instead of Netlify Blobs. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { gzipSync } from 'node:zlib';
-import { handleAdmin, handleReport, handleShare, handleSharePage, injectShareHead, ipHashOf, newShareId, shareIdIn, type Deps, type ShareMeta } from '../../netlify/share/core';
+import { handleAdmin, handleReport, handleShare, handleSharePage, injectShareHead, ipHashOf, newShareId, shareIdIn, sweepRates, type Deps, type ShareMeta } from '../../netlify/share/core';
 import { memoryKV } from '../../netlify/share/store';
 import { songToSharePayload } from '../../src/lib/share/payload';
 import { demoSong } from '../../src/lib/songs';
@@ -122,6 +122,16 @@ describe('creating a share link', () => {
     expect((await create(deps)).status).toBe(201);
     // yesterday's count is gone
     expect([...kv.data.keys()].filter((k) => k.startsWith(`rate/share/${ipHashOf('203.0.113.7')}/`))).toEqual([`rate/share/${ipHashOf('203.0.113.7')}/2026-12-08`]);
+  });
+
+  it('the daily cleanup deletes earlier days’ counts only', async () => {
+    const { kv, deps, setNow } = setup();
+    await create(deps);
+    setNow(Date.parse('2026-12-08T09:00:00Z'));
+    await create({ ...deps, ip: '198.51.100.9' });
+    expect([...kv.data.keys()].filter((k) => k.startsWith('rate/'))).toHaveLength(2);
+    expect(await sweepRates(kv, Date.parse('2026-12-08T23:00:00Z'))).toBe(1);
+    expect([...kv.data.keys()].filter((k) => k.startsWith('rate/'))).toEqual([`rate/share/${ipHashOf('198.51.100.9')}/2026-12-08`]);
   });
 
   it('the daily limit can be set', async () => {
