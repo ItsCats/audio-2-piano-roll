@@ -326,6 +326,12 @@ export interface Song {
    */
   noteLength?: NoteLength;
   /**
+   * Songs arranged from a whole band (songs.ts fromWholeSong): Hard is a piano cover (music/cover.ts:
+   * the tune over a steady broken-chord left hand) instead of every note heard. On for imports since
+   * 2026-12; older songs have no value (every note heard) until it is switched in the Arrangement panel.
+   */
+  pianoCover?: boolean;
+  /**
    * The notes and pedal as played, kept while `noteLength` is 'heard' after a switch from 'played',
    * so that switching back gives them back exactly (As heard is not exactly reversible). Absent
    * otherwise.

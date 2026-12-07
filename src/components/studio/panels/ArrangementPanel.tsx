@@ -19,7 +19,7 @@ import { generateAllArrangements } from '../../../lib/music/difficulty';
 import type { Difficulty, ExtractionParams, NoteLength } from '../../../lib/music/types';
 import { Badge, Button, Section, Segmented, Slider, Toggle } from '../../ui';
 import { toast } from '../../../state/toastStore';
-import { arrangementOptions, easyMediumFromHard, hasNoteLength, levelName, makeThumbnail, noteLengthOf, resetConfirmText, resetLevel as resetLevelOf, resetToastBody, withNoteLength } from '../../../lib/songs';
+import { arrangementOptions, easyMediumFromHard, fromWholeSong, hasNoteLength, levelName, makeThumbnail, noteLengthOf, resetConfirmText, resetLevel as resetLevelOf, resetToastBody, withNoteLength, withPianoCover } from '../../../lib/songs';
 import { followsWrittenTempo } from '../../../lib/sheet/retime';
 import { NO_TEMPO_READ_WARNING } from '../../../lib/omr/readers';
 import { SongTempoSection, TempoText, focusTempoInput, tempoFrom, tempoGuessed } from './TempoControl';
@@ -125,6 +125,43 @@ function NoteLengthControl() {
           {song.autoPedal ? ' Medium and Hard then use the sustain pedal heard in the recording instead of the automatic pedal.' : ''}
         </p>
       )}
+    </div>
+  );
+}
+
+/**
+ * Hard of a song arranged from a whole band (Song.pianoCover): a piano cover (the tune over a steady
+ * broken-chord left hand) or every note heard in the band.
+ */
+function PianoCoverControl() {
+  const song = useStudio((s) => s.song)!;
+  const value = song.pianoCover ? 'cover' : 'all';
+  const change = (to: 'cover' | 'all') => {
+    const s = useStudio.getState().song;
+    if (!s || to === (s.pianoCover ? 'cover' : 'all')) return;
+    if (s.arrangements.hard.edited && !confirm('Changing this rebuilds Hard from the detected notes: your note fixes to Hard will be replaced (fingering and markings are kept). Continue?')) return;
+    const next = withPianoCover(s, to === 'cover');
+    useStudio.getState().editSong(() => ({ pianoCover: next.pianoCover, arrangements: next.arrangements }));
+    toast.success(to === 'cover' ? 'Hard is now a piano cover' : 'Hard now has every note heard', 'Easy and Medium stay as they are.');
+  };
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="piano-cover">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[12.5px] text-ink-200">Hard plays</span>
+        <Segmented<'cover' | 'all'>
+          size="sm"
+          ariaLabel="Hard plays"
+          value={value}
+          onChange={change}
+          options={[
+            { value: 'cover', label: 'Piano cover' },
+            { value: 'all', label: 'Every note' },
+          ]}
+        />
+      </div>
+      <p className="text-[11.5px] leading-snug text-ink-400">
+        Piano cover: the tune in the right hand, and a steady broken-chord pattern that follows the song&apos;s chords in the left. Every note: everything the band plays, kept within each hand&apos;s reach.
+      </p>
     </div>
   );
 }
@@ -410,6 +447,7 @@ export function ArrangementPanel() {
           </div>
         )}
         {hasNoteLength(song) && <NoteLengthControl />}
+        {fromWholeSong(song.transcription) && <PianoCoverControl />}
         <dl className="grid grid-cols-2 gap-y-1 text-[12.5px]">
           <dt className="text-ink-300">Tempo</dt>
           <dd className="text-right text-ink-100" data-testid="tempo-value">

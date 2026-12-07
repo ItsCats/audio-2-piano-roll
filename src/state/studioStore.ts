@@ -18,9 +18,9 @@ const HISTORY_LIMIT = 200;
  * The song fields an edit can touch; undo entries are references to them (edits make new
  * objects), so one stack covers piano-roll edits, sheet edits and song-level changes together.
  */
-export type HistorySnap = Pick<Song, 'arrangements' | 'base' | 'basePedal' | 'tempo' | 'duration' | 'key' | 'sheet' | 'autoPedal' | 'noteLength' | 'notesAsPlayed' | 'thumbnail' | 'guitar'>;
+export type HistorySnap = Pick<Song, 'arrangements' | 'base' | 'basePedal' | 'tempo' | 'duration' | 'key' | 'sheet' | 'autoPedal' | 'noteLength' | 'pianoCover' | 'notesAsPlayed' | 'thumbnail' | 'guitar'>;
 
-const SNAP_KEYS: (keyof HistorySnap)[] = ['arrangements', 'base', 'basePedal', 'tempo', 'duration', 'key', 'sheet', 'autoPedal', 'noteLength', 'notesAsPlayed', 'thumbnail', 'guitar'];
+const SNAP_KEYS: (keyof HistorySnap)[] = ['arrangements', 'base', 'basePedal', 'tempo', 'duration', 'key', 'sheet', 'autoPedal', 'noteLength', 'pianoCover', 'notesAsPlayed', 'thumbnail', 'guitar'];
 
 const snapOf = (s: Song): HistorySnap => ({
   arrangements: s.arrangements,
@@ -32,6 +32,7 @@ const snapOf = (s: Song): HistorySnap => ({
   sheet: s.sheet,
   autoPedal: s.autoPedal,
   noteLength: s.noteLength,
+  pianoCover: s.pianoCover,
   notesAsPlayed: s.notesAsPlayed,
   thumbnail: s.thumbnail,
   guitar: s.guitar,
@@ -49,6 +50,7 @@ function withSnap(song: Song, snap: HistorySnap): Song {
   if (!snap.sheet) delete out.sheet;
   if (snap.autoPedal === undefined) delete out.autoPedal;
   if (snap.noteLength === undefined) delete out.noteLength;
+  if (snap.pianoCover === undefined) delete out.pianoCover;
   if (snap.notesAsPlayed === undefined) delete out.notesAsPlayed;
   if (snap.thumbnail === undefined) delete out.thumbnail;
   if (snap.guitar === undefined) delete out.guitar;
