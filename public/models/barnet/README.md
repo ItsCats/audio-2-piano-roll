@@ -7,10 +7,10 @@ sheet music's bars, time signature, pickup and tempo marks from it. Any failure 
 
 | | |
 |---|---|
-| File | `barnet.onnx` (float32, ≈ 0.6 MB, ≈ 146 k numbers) |
+| File | `barnet.onnx` (float32, ≈ 1.9 MB, ≈ 460 k numbers) |
 | Input | `x` [1, 176, T] float32 at 50 frames/s: 88 onset rows (velocity 0..1 at the note's first frame) and 88 sounding rows (1 while the key is down or the sustain pedal holds the note, at most 8 s longer); row 0 = MIDI 21 (`features.ts`) |
 | Output | `act` [1, 3, T] float32, sigmoid inside: beat, downbeat and compound (6/8-like) activations |
-| Network | front convolutions 176 → 64 → 48, 11 dilated residual blocks (kernel 3, dilation 1 … 1024, ≈ 41 s of context each way), skip sum, 3 outputs |
+| Network | front convolutions 176 → 64 → 96, 11 dilated residual blocks (kernel 3, dilation 1 … 1024, ≈ 41 s of context each way), skip sum, 3 outputs |
 | License | AGPL-3.0-only, like the app (see [LICENSE](LICENSE)) |
 
 ## Decoding (`decode.ts`)
@@ -30,9 +30,12 @@ Trained from scratch on scores from **PDMX** (Phillip Long, Zachary Novack, Tayl
 Julian McAuley, "PDMX: A Large-Scale Public Domain MusicXML Dataset for Symbolic Music Processing",
 2024; dataset CC BY 4.0, Zenodo record 15571083), using only scores marked public domain or CC0 with no
 license conflict, solo piano, 16–400 bars. The scores' bar lines gave the answers (beats, bar starts,
-compound meter). Each score was played by a "humanizer" on the fly: tempo drift and jumps, phrase
+compound meter); about 3 hours of training on one GPU. Each score was played by a "humanizer" on the fly: tempo drift and jumps (some 30–60% faster or
+slower, like a slow intro into a fast verse), phrase
 slowdowns, fermatas, uneven timing, rolled chords, pedal, dropped and added notes. No score files are
 included here.
 
 Tuned (decoder settings) on the validation split and measured once on the test split of the Gangqinpu
 dataset (CC BY-NC-SA 4.0); none of it was used for training and none of it is in this repository.
+On that test split (503 played songs), bar starts found within 70 ms: F = 0.76 (the app's old beat
+guess: 0.50); time signature exactly right: 81%.
