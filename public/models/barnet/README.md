@@ -21,8 +21,9 @@ sheet music's bars, time signature, pickup and tempo marks from it. Any failure 
 3. Bars: a Viterbi search over (bar length 3/4/6/8, position) with bars outside the family costing more;
    bars of 6 or 8 mean the beats were 8th notes, so every second beat is kept.
 4. Compound time when the compound activation at the beats averages over 0.5.
-5. A pickup when the music starts more than half a beat (and less than a bar) before the first bar line
-   and its first note sounds less like a bar start than that bar line does.
+5. A pickup when the music starts more than 3/4 of a beat (and at least half a beat less than a bar)
+   before the first bar line, and its first note's downbeat activation is under 0.6 times that bar
+   line's (songs that open with a bar of rests otherwise read as pickups).
 
 ## How it was made
 

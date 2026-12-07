@@ -213,6 +213,9 @@ function windowMax(a: Float32Array, t: number, w = 3): number {
   return m;
 }
 
+
+export const PICKUP_MIN_LEAD = 0.75;
+export const PICKUP_MAX_RATIO = 0.6;
 /**
  * act: [beat, downbeat, compound] activations (0..1), one value per frame each; firstNote: start
  * of the music (s). Bars of 6 or 8 beats mean the beats were 8th notes: they are thinned to every
@@ -266,6 +269,12 @@ export function decodeBars(act: [Float32Array, Float32Array, Float32Array], firs
   let first = downs.findIndex((d) => beats[d] >= firstNote - 0.25 * ibi);
   if (first < 0) first = downs.length - 1;
   const lead = beats[downs[first]] - firstNote;
-  const pickup = lead > 0.5 * ibi && lead < mRaw * ibi - 0.25 * ibi && windowMax(act[1], firstNote) < windowMax(act[1], beats[downs[first]]);
+  // a pickup: the music starts over 3/4 of a beat (and at least half a beat less than a bar) before
+  // that bar line, and its first note sounds much less like a bar start than the bar line does
+  // (tuned on the Gangqinpu validation split: songs that open with rests otherwise read as pickups)
+  const pickup =
+    lead > PICKUP_MIN_LEAD * ibi &&
+    lead < mRaw * ibi - 0.5 * ibi &&
+    windowMax(act[1], firstNote) < PICKUP_MAX_RATIO * windowMax(act[1], beats[downs[first]]);
   return { beats, downs, beatsPerBar, compound, first, pickup };
 }
