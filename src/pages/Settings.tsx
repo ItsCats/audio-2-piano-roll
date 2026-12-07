@@ -12,6 +12,7 @@ import { PIANO_PRESETS } from '../lib/audio/presets';
 import { SOURCE_CODE_LABEL, SOURCE_CODE_URL } from '../lib/credits';
 import { toast } from '../state/toastStore';
 import { rememberServerHealth } from '../state/importStore';
+import { MySharedLinks } from '../components/share/MySharedLinks';
 
 const SHORTCUTS: [string, string][] = [
   ['Space', 'Play / pause'],
@@ -213,6 +214,7 @@ export default function SettingsPage() {
               song to another device.
             </p>
           </Section>
+          <MySharedLinks />
         </div>
 
         <div className="panel overflow-hidden">
@@ -247,7 +249,7 @@ export default function SettingsPage() {
           </Section>
           <Section title="Privacy & terms">
             <p className="text-[12.5px] leading-relaxed text-ink-300">
-              No account, no tracking: your songs stay on this device.
+              No account, no tracking: your songs stay on this device, unless you share one with a link.
             </p>
             <p className="flex flex-wrap gap-x-4 gap-y-1 text-[12.5px]">
               <Link to="/privacy" className="text-accent-400 hover:text-accent-300">Privacy</Link>

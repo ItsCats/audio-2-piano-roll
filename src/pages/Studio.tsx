@@ -26,6 +26,7 @@ import {
   Maximize,
   X,
   Image as ImageIcon,
+  Link2,
 } from 'lucide-react';
 import { useStudio, currentArrangement } from '../state/studioStore';
 import { useSettings } from '../state/settingsStore';
@@ -40,6 +41,7 @@ import { ExportVideoDialog } from '../components/studio/ExportVideoDialog';
 import { ThumbnailDialog } from '../components/studio/ThumbnailDialog';
 import { AnalyzeAgainDialog } from '../components/studio/AnalyzeAgainDialog';
 import { SheetPdfDialog } from '../components/studio/SheetPdfDialog';
+import { ShareDialog } from '../components/studio/ShareDialog';
 import { FullscreenStage } from '../components/studio/FullscreenStage';
 import { isFullscreenKey, isStageFullscreen, toggleStageFullscreen } from '../state/fullscreenStore';
 import { LookPanel } from '../components/studio/panels/LookPanel';
@@ -153,7 +155,7 @@ function ViewSwitch({ className }: { className?: string }) {
  * `tabNote`: the Guitar view is showing: the menu says these exports don't come from the tab ('heard': a
  * guitar part found in a recording; 'from-piano': one made from the song's piano notes).
  */
-function ExportMenu({ onVideo, onThumbnail, onSheetPdf, tabNote = false }: { onVideo: () => void; onThumbnail: () => void; onSheetPdf: () => void; tabNote?: 'heard' | 'from-piano' | false }) {
+function ExportMenu({ onVideo, onThumbnail, onSheetPdf, onShare, tabNote = false }: { onVideo: () => void; onThumbnail: () => void; onSheetPdf: () => void; onShare: () => void; tabNote?: 'heard' | 'from-piano' | false }) {
   const [open, setOpen] = useState(false);
   const [wav, setWav] = useState<{ progress: number; abort: AbortController } | null>(null);
   const song = useStudio((s) => s.song)!;
@@ -225,6 +227,7 @@ function ExportMenu({ onVideo, onThumbnail, onSheetPdf, tabNote = false }: { onV
             </p>
           )}
           {[
+            { icon: Link2, label: `Share sheet music link (${difficulty})…`, onClick: () => { setOpen(false); onShare(); } },
             { icon: Film, label: 'Video (MP4 / WebM)…', onClick: () => { setOpen(false); onVideo(); } },
             { icon: ImageIcon, label: 'Thumbnail (JPEG)…', onClick: () => { setOpen(false); onThumbnail(); } },
             { icon: Music2, label: `MIDI file (${difficulty})`, onClick: () => { setOpen(false); void downloadMidi(song, difficulty).catch((e) => console.error(e)); showExportNoticeOnce(); } },
@@ -502,6 +505,7 @@ export default function StudioPage() {
   const [tab, setTab] = useState<PanelTab>('look');
   const [exportOpen, setExportOpen] = useState(false);
   const [pdfOpen, setPdfOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [thumbOpen, setThumbOpen] = useState(false);
   const view = useSettings((s) => s.sheet.view);
   // the sheet's edit tools: a row under the header, a dock above the transport, or (a phone held
@@ -546,6 +550,17 @@ export default function StudioPage() {
     useStudio.getState().setAnalyzeOpen(true);
     navigate(`/studio/${encodeURIComponent(loadedId)}`, { replace: true });
   }, [wantsAnalyze, loadedId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // /studio/:id?level=medium (a share page's "Open in Studio", src/pages/Share.tsx): that level, on the sheet
+  // music; the parameter goes once applied
+  const wantsLevel = search.get('level');
+  useEffect(() => {
+    if (!wantsLevel || !loadedId) return;
+    if ((['easy', 'medium', 'hard'] as string[]).includes(wantsLevel)) {
+      useStudio.getState().setDifficulty(wantsLevel as Difficulty);
+      useSettings.getState().setSheet({ view: 'sheet' });
+    }
+    navigate(`/studio/${encodeURIComponent(loadedId)}`, { replace: true });
+  }, [wantsLevel, loadedId]); // eslint-disable-line react-hooks/exhaustive-deps
   // "Analyze again" opened from elsewhere (the Reset toast): show the Notes tab under it
   const analyzeOpen = useStudio((s) => s.analyzeOpen);
   useEffect(() => {
@@ -693,7 +708,7 @@ export default function StudioPage() {
             <span className="hidden lg:inline">Export Video</span>
           </Button>
           )}
-          <ExportMenu onVideo={() => setExportOpen(true)} onThumbnail={() => setThumbOpen(true)} onSheetPdf={() => setPdfOpen(true)} tabNote={guitarOn ? (activePart(song.guitar)?.source.kind === 'from-piano' ? 'from-piano' : 'heard') : false} />
+          <ExportMenu onVideo={() => setExportOpen(true)} onThumbnail={() => setThumbOpen(true)} onSheetPdf={() => setPdfOpen(true)} onShare={() => setShareOpen(true)} tabNote={guitarOn ? (activePart(song.guitar)?.source.kind === 'from-piano' ? 'from-piano' : 'heard') : false} />
           <IconButton className="max-md:hidden" label={panelOpen ? 'Hide panel' : 'Show panel'} onClick={() => setPanelOpen((o) => !o)}>
             {panelOpen ? <PanelRightClose size={18} /> : <PanelRightOpen size={18} />}
           </IconButton>
@@ -809,6 +824,7 @@ export default function StudioPage() {
       <ThumbnailDialog open={thumbOpen} onClose={() => setThumbOpen(false)} />
       <AnalyzeAgainDialog />
       <SheetPdfDialog open={pdfOpen} onClose={() => setPdfOpen(false)} />
+      <ShareDialog open={shareOpen} onClose={() => setShareOpen(false)} />
     </div>
   );
 }
