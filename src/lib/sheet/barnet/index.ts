@@ -6,50 +6,17 @@
  * the song as it was.
  */
 import type { Note, PedalRange, SheetTempo, Song, TempoInfo } from '../../music/types';
-import { watchWorker } from '../../newVersion';
 import { gridFromLock, gridParams, sheetTempo } from '../grid';
 import { inferredTempoMarks } from '../score';
 import type { BarResult } from './decode';
-import type { BarnetRequest, BarnetResponse } from './worker';
+import { runBarnetWorker } from './run';
+import type { BarnetRequest } from './worker';
 
-const MODEL_VERSION = '3';
 /** Longer songs keep the estimate (the model's input grows with the song). */
 const MAX_SECONDS = 20 * 60;
 
-let nextId = 1;
-
-function runWorker(req: Omit<BarnetRequest, 'id' | 'modelUrl'>, signal?: AbortSignal, timeoutMs = 120_000): Promise<BarResult | null> {
-  const base = typeof location === 'undefined' ? 'http://localhost/' : location.href;
-  const modelUrl = new URL(`${import.meta.env.BASE_URL}models/barnet/barnet.onnx?v=${MODEL_VERSION}`, base).href;
-  const id = nextId++;
-  return new Promise((resolve, reject) => {
-    const worker = watchWorker(new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'barline-model' }));
-    const done = () => {
-      clearTimeout(timer);
-      signal?.removeEventListener('abort', onAbort);
-      worker.terminate();
-    };
-    const onAbort = () => {
-      done();
-      reject(new DOMException('Aborted', 'AbortError'));
-    };
-    const timer = setTimeout(() => {
-      done();
-      reject(new Error('barline model: timed out'));
-    }, timeoutMs);
-    signal?.addEventListener('abort', onAbort, { once: true });
-    worker.onmessage = (e: MessageEvent<BarnetResponse>) => {
-      if (e.data.id !== id) return;
-      done();
-      if (e.data.ok) resolve(e.data.result);
-      else reject(new Error(e.data.error));
-    };
-    worker.onerror = (e) => {
-      done();
-      reject(new Error(e.message || 'barline model: worker failed'));
-    };
-    worker.postMessage({ ...req, id, modelUrl } satisfies BarnetRequest);
-  });
+async function runWorker(req: Omit<BarnetRequest, 'id' | 'modelUrl'>, signal?: AbortSignal): Promise<BarResult | null> {
+  return (await runBarnetWorker(req, signal)).result;
 }
 
 /**

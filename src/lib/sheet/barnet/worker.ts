@@ -3,11 +3,13 @@
  * Dedicated module worker: the barline model (public/models/barnet/, our own small network trained
  * on public-domain / CC0 scores from PDMX) on onnxruntime-web's WASM backend, one thread. Makes the
  * input frames (features.ts), runs the model (beat, downbeat and compound activations) and decodes
- * the bars (decode.ts), all off the main thread.
+ * the bars (decode.ts) — for a song made from audio also the tracker's tempo refined with them
+ * (audio.ts) — all off the main thread.
  */
 import * as ort from 'onnxruntime-web/wasm';
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
-import type { PedalRange } from '../../music/types';
+import type { PedalRange, TempoInfo } from '../../music/types';
+import { refineTempo, type Refined } from './audio';
 import { decodeBars, type BarResult } from './decode';
 import { barnetFrames, type BarnetNote } from './features';
 
@@ -21,8 +23,10 @@ export interface BarnetRequest {
   firstNote: number;
   /** Beats per bar of the old estimate (a nudge toward its meter family). */
   hintBeatsPerBar?: number;
+  /** A song made from audio: the beat tracker's tempo, refined with the model (audio.ts refineTempo). */
+  tracker?: TempoInfo;
 }
-export type BarnetResponse = { id: number; ok: true; result: BarResult | null } | { id: number; ok: false; error: string };
+export type BarnetResponse = { id: number; ok: true; result: BarResult | null; refined?: Refined } | { id: number; ok: false; error: string };
 
 let session: Promise<ort.InferenceSession> | null = null;
 
@@ -42,7 +46,7 @@ function getSession(url: string): Promise<ort.InferenceSession> {
 }
 
 self.onmessage = async (e: MessageEvent<BarnetRequest>) => {
-  const { id, modelUrl, notes, pedal, firstNote, hintBeatsPerBar } = e.data;
+  const { id, modelUrl, notes, pedal, firstNote, hintBeatsPerBar, tracker } = e.data;
   try {
     const s = await getSession(modelUrl);
     const { data, frames: T } = barnetFrames(notes, pedal);
@@ -52,7 +56,8 @@ self.onmessage = async (e: MessageEvent<BarnetRequest>) => {
     const a = act.data as Float32Array;
     const rows: [Float32Array, Float32Array, Float32Array] = [a.subarray(0, T), a.subarray(T, 2 * T), a.subarray(2 * T, 3 * T)];
     const result = decodeBars(rows, firstNote, { hintBeatsPerBar }) ?? null;
-    self.postMessage({ id, ok: true, result } satisfies BarnetResponse);
+    const refined = tracker && result ? refineTempo(tracker, rows, firstNote, result) : undefined;
+    self.postMessage({ id, ok: true, result, ...(refined ? { refined } : {}) } satisfies BarnetResponse);
   } catch (err) {
     self.postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) } satisfies BarnetResponse);
   }

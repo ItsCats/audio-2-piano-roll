@@ -40,3 +40,12 @@ Tuned (decoder settings) on the validation split and measured once on the test s
 dataset (CC BY-NC-SA 4.0); none of it was used for training and none of it is in this repository.
 On that test split (503 played songs), bar starts found within 70 ms: F = 0.76 (the app's old beat
 guess: 0.50); time signature exactly right: 81%.
+
+## Songs made from audio
+
+The same model also runs on the notes of a transcribed recording (`src/lib/sheet/barnet/transcribed.ts`,
+rules in `audio.ts`). There the beat tracker keeps its beats unless the model clearly hears better ones
+at the same tempo; the model moves beat 1 (and with it the pickup) and picks 3 or 4 beats per bar when
+its downbeat activation is clearly more bar-like than the tracker's guess. A newer model with the same
+input and output only needs this file replaced (and `MODEL_VERSION` in `run.ts` raised, the cache key).
+
