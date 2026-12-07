@@ -57,6 +57,8 @@ export function buildSheet(song: Song, difficulty: Difficulty): Score {
     pedal: arr.showPedal ? arr.pedal : undefined,
     // a song read from sheet music keeps the key signatures written in it
     autoKeys: song.transcription?.method !== 'score-file',
+    // a transcribed recording: its repeats written alike where they nearly agree (notation only)
+    repeats: song.transcription?.method === 'basic-pitch' || song.transcription?.method === 'piano-specialist',
   });
   cache.delete(arr);
   cache.set(arr, { tempo: song.tempo, key: song.key, duration: song.duration, sheet: song.sheet, score });
