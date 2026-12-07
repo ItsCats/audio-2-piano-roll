@@ -1,0 +1,14 @@
+barnet.onnx — the Piano2Vision barline model
+
+Copyright (C) 2026 The Piano2Vision contributors
+
+The model weights are part of Piano2Vision and are licensed under the GNU Affero General Public License,
+version 3 only (AGPL-3.0-only), the same license as the app's code (see LICENSE at the top of this
+repository).
+
+Training data (attribution): PDMX — Phillip Long, Zachary Novack, Taylor Berg-Kirkpatrick, Julian McAuley,
+"PDMX: A Large-Scale Public Domain MusicXML Dataset for Symbolic Music Processing" (2024),
+https://zenodo.org/records/15571083, licensed CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Only scores marked public domain or CC0 were used. The
+weights were learned from these scores; no score is included in this file. Changes: the scores were turned
+into simulated performances to train the model.

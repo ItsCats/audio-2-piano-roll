@@ -1,0 +1,38 @@
+# Barline model (ONNX)
+
+Our own small network that finds the beats, bar lines, time signature and pickup in a **played-in MIDI
+file** (one recorded on a keyboard, whose own tempo map doesn't fit its notes). The app runs it on
+MIDI import when it would otherwise have to guess the beats (`src/lib/sheet/barnet/`), and writes the
+sheet music's bars, time signature, pickup and tempo marks from it. Any failure keeps the old estimate.
+
+| | |
+|---|---|
+| File | `barnet.onnx` (float32, ≈ 0.6 MB, ≈ 146 k numbers) |
+| Input | `x` [1, 176, T] float32 at 50 frames/s: 88 onset rows (velocity 0..1 at the note's first frame) and 88 sounding rows (1 while the key is down or the sustain pedal holds the note, at most 8 s longer); row 0 = MIDI 21 (`features.ts`) |
+| Output | `act` [1, 3, T] float32, sigmoid inside: beat, downbeat and compound (6/8-like) activations |
+| Network | front convolutions 176 → 64 → 48, 11 dilated residual blocks (kernel 3, dilation 1 … 1024, ≈ 41 s of context each way), skip sum, 3 outputs |
+| License | AGPL-3.0-only, like the app (see [LICENSE](LICENSE)) |
+
+## Decoding (`decode.ts`)
+
+1. Beats: a Viterbi search over (beat period, position) on the beat activation, 40–210 beats per minute.
+2. Meter family (bars of 3 or 6, or of 2, 4 or 8 beats): the better-scoring bar search on the downbeat
+   activation at the beats, with a small nudge toward the old estimate's family.
+3. Bars: a Viterbi search over (bar length 3/4/6/8, position) with bars outside the family costing more;
+   bars of 6 or 8 mean the beats were 8th notes, so every second beat is kept.
+4. Compound time when the compound activation at the beats averages over 0.5.
+5. A pickup when the music starts more than half a beat (and less than a bar) before the first bar line
+   and its first note sounds less like a bar start than that bar line does.
+
+## How it was made
+
+Trained from scratch on scores from **PDMX** (Phillip Long, Zachary Novack, Taylor Berg-Kirkpatrick,
+Julian McAuley, "PDMX: A Large-Scale Public Domain MusicXML Dataset for Symbolic Music Processing",
+2024; dataset CC BY 4.0, Zenodo record 15571083), using only scores marked public domain or CC0 with no
+license conflict, solo piano, 16–400 bars. The scores' bar lines gave the answers (beats, bar starts,
+compound meter). Each score was played by a "humanizer" on the fly: tempo drift and jumps, phrase
+slowdowns, fermatas, uneven timing, rolled chords, pedal, dropped and added notes. No score files are
+included here.
+
+Tuned (decoder settings) on the validation split and measured once on the test split of the Gangqinpu
+dataset (CC BY-NC-SA 4.0); none of it was used for training and none of it is in this repository.

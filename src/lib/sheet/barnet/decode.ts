@@ -107,10 +107,18 @@ export function beatViterbi(act: Float32Array | number[], o: BeatOptions = {}): 
   return beats.reverse();
 }
 
-/** Downbeats among the beats: indices of the bar starts and the beats per bar at each beat. */
-export function barViterbi(dact: number[], meters: number[] = [3, 4], pChange = 1e-3): { downs: number[]; meter: number[] } {
+/**
+ * Downbeats among the beats: indices of the bar starts, the beats per bar at each beat, and the
+ * path's log score. `bias`: a log weight added for every bar of that many beats.
+ */
+export function barViterbi(
+  dact: number[],
+  meters: number[] = [3, 4],
+  pChange = 1e-3,
+  bias?: Record<number, number>,
+): { downs: number[]; meter: number[]; score: number } {
   const B = dact.length;
-  if (!B) return { downs: [], meter: [] };
+  if (!B) return { downs: [], meter: [], score: -Infinity };
   const states: [number, number][] = [];
   for (const m of meters) for (let i = 0; i < m; i++) states.push([m, i]);
   const n = states.length;
@@ -121,6 +129,10 @@ export function barViterbi(dact: number[], meters: number[] = [3, 4], pChange = 
     else
       for (const m2 of meters) logT[j * n + idx(m2, 0)] = m2 === m ? Math.log(1 - pChange) : Math.log(pChange / Math.max(1, meters.length - 1));
   });
+  if (bias)
+    states.forEach(([m, i], j) => {
+      if (i === 0) for (let r = 0; r < n; r++) logT[r * n + j] += bias[m] ?? 0;
+    });
   const clip = (x: number) => Math.min(1 - 1e-3, Math.max(1e-3, x));
   let delta = states.map(([, i]) => (i === 0 ? Math.log(clip(dact[0])) : Math.log(1 - clip(dact[0]))) - Math.log(n));
   const back = new Int32Array(B * n);
@@ -145,6 +157,7 @@ export function barViterbi(dact: number[], meters: number[] = [3, 4], pChange = 
   }
   let j = 0;
   for (let i = 1; i < n; i++) if (delta[i] > delta[j]) j = i;
+  const score = delta[j];
   const path = new Array<number>(B);
   path[B - 1] = j;
   for (let b = B - 1; b > 0; b--) path[b - 1] = j = back[b * n + j];
@@ -154,7 +167,7 @@ export function barViterbi(dact: number[], meters: number[] = [3, 4], pChange = 
     if (states[s][1] === 0) downs.push(b);
     meter.push(states[s][0]);
   });
-  return { downs, meter };
+  return { downs, meter, score };
 }
 
 /** Largest activation within ±w frames of each beat. */
@@ -168,26 +181,91 @@ export function atBeats(a: Float32Array | number[], beats: number[], w = 2): num
 }
 
 export interface BarResult {
-  /** Tactus beats (quarter notes, or dotted quarters in compound time), seconds. */
+  /** Beats in seconds: quarter notes, or dotted quarters in compound time (6/8 9/8 12/8). */
   beats: number[];
   /** Indices into `beats` of the bar starts. */
   downs: number[];
-  /** Beats per bar (3 or 4) that most bars have. */
+  /** Beats per bar (of `beats`) that most bars have. */
   beatsPerBar: number;
   compound: boolean;
+  /** Index into `downs` of the first bar line of the music (bars of silence before it skipped). */
+  first: number;
+  /** The music starts with a pickup (an incomplete bar before downs[first]). */
+  pickup: boolean;
 }
 
-/** act: [beat, downbeat, compound] activations (0..1), one value per frame each. */
-export function decodeBars(act: [Float32Array, Float32Array, Float32Array], o: BeatOptions & { meters?: number[] } = {}): BarResult | undefined {
-  const beats = beatViterbi(act[0], o);
-  if (beats.length < 4) return undefined;
-  const { downs, meter } = barViterbi(atBeats(act[1], beats), o.meters);
-  const comp = atBeats(act[2], beats);
-  const compound = comp.reduce((s, x) => s + x, 0) / comp.length > 0.5;
+/** Meter families: bars of 3 (or 6 fast) beats, bars of 2, 4 (or 8 fast) beats. */
+const FAMILY: Record<3 | 4, number[]> = { 3: [3, 6], 4: [2, 4, 8] };
+
+export interface DecodeOptions extends BeatOptions {
+  /** Beats per bar the old estimate found (3-like or 4-like): a small nudge toward that family. */
+  hintBeatsPerBar?: number;
+  /** Log bonus for the hinted family. */
+  hintBonus?: number;
+  /** Log cost of each bar outside the chosen family. */
+  offFamilyCost?: number;
+}
+
+function windowMax(a: Float32Array, t: number, w = 3): number {
+  const f = Math.round(t * BARNET_FPS);
+  let m = 0;
+  for (let i = Math.max(0, f - w); i <= f + w && i < a.length; i++) m = Math.max(m, a[i]);
+  return m;
+}
+
+/**
+ * act: [beat, downbeat, compound] activations (0..1), one value per frame each; firstNote: start
+ * of the music (s). Bars of 6 or 8 beats mean the beats were 8th notes: they are thinned to every
+ * second beat (counted from each bar start).
+ */
+export function decodeBars(act: [Float32Array, Float32Array, Float32Array], firstNote: number, o: DecodeOptions = {}): BarResult | undefined {
+  const raw = beatViterbi(act[0], o);
+  if (raw.length < 4) return undefined;
+  const db = atBeats(act[1], raw);
+  // meter family: decoder score, plus a nudge toward the old estimate's family
+  const hint = o.hintBeatsPerBar ? (o.hintBeatsPerBar % 3 === 0 ? 3 : 4) : undefined;
+  let fam: 3 | 4 = 4;
+  let best = -Infinity;
+  for (const f of [3, 4] as const) {
+    const sc = barViterbi(db, FAMILY[f]).score + (f === hint ? (o.hintBonus ?? 3) : 0);
+    if (sc > best) [best, fam] = [sc, f];
+  }
+  const cost = o.offFamilyCost ?? 1;
+  const bias: Record<number, number> = {};
+  for (const m of [3, 4, 6, 8]) bias[m] = (m % 3 === 0) === (fam === 3) ? 0 : -cost;
+  const { downs: rawDowns, meter } = barViterbi(db, [3, 4, 6, 8], 1e-3, bias);
+  // thin 8th-note bars (6 or 8 beats) to every second beat
+  const beats: number[] = [];
+  const downs: number[] = [];
+  for (let k = 0; k < rawDowns.length; k++) {
+    const a = rawDowns[k];
+    const b = k + 1 < rawDowns.length ? rawDowns[k + 1] : raw.length;
+    const fast = meter[a] === 6 || meter[a] === 8;
+    downs.push(beats.length);
+    for (let i = a; i < b; i += fast ? 2 : 1) beats.push(raw[i]);
+  }
+  // beats before the first bar line (a decoder path can start mid-bar)
+  if (rawDowns.length && rawDowns[0] > 0) {
+    const lead = raw.slice(0, rawDowns[0]);
+    beats.unshift(...lead);
+    for (let k = 0; k < downs.length; k++) downs[k] += lead.length;
+  }
+  if (beats.length < 4 || !downs.length) return undefined;
+  // the most common bar length (ties: the shorter); 6 or 8 beats: the beats were 8th notes
   const count = new Map<number, number>();
-  for (const d of downs) count.set(meter[d], (count.get(meter[d]) ?? 0) + 1);
-  let beatsPerBar = 4;
-  let most = -1;
-  for (const [m, c] of [...count].sort((a, b) => a[0] - b[0])) if (c > most) [beatsPerBar, most] = [m, c];
-  return { beats, downs, beatsPerBar, compound };
+  for (const d of rawDowns) count.set(meter[d], (count.get(meter[d]) ?? 0) + 1);
+  let mRaw = fam === 3 ? 3 : 4;
+  let most = 0;
+  for (const [m, c] of [...count].sort((x, y) => x[0] - y[0])) if (c > most) [mRaw, most] = [m, c];
+  const beatsPerBar = mRaw === 6 || mRaw === 8 ? mRaw / 2 : mRaw;
+  const comp = atBeats(act[2], raw);
+  const compound = comp.reduce((s, x) => s + x, 0) / comp.length > 0.5;
+  // the first bar line of the music, and whether the music starts with a pickup before it
+  const ibis = raw.slice(1).map((t, i) => t - raw[i]).sort((x, y) => x - y);
+  const ibi = ibis[ibis.length >> 1];
+  let first = downs.findIndex((d) => beats[d] >= firstNote - 0.25 * ibi);
+  if (first < 0) first = downs.length - 1;
+  const lead = beats[downs[first]] - firstNote;
+  const pickup = lead > 0.5 * ibi && lead < mRaw * ibi - 0.25 * ibi && windowMax(act[1], firstNote) < windowMax(act[1], beats[downs[first]]);
+  return { beats, downs, beatsPerBar, compound, first, pickup };
 }

@@ -63,7 +63,7 @@ function swingMark(time: TimeMap, marks: TempoMark[]): TempoMark[] {
 }
 
 /** `startBpm`: the opening speed in beat units (default: the grid's). */
-function inferredTempoMarks(time: TimeMap, measureStartTimes: number[], measureCount: number, startBpm?: number): TempoMark[] {
+export function inferredTempoMarks(time: TimeMap, measureStartTimes: number[], measureCount: number, startBpm?: number): TempoMark[] {
   const qPerBeat = 4 / time.beatUnit;
   const markBpm = (bpm: number) => (time.compound ? bpm / 3 : bpm);
   const round = (x: number) => (time.source === 'estimated' ? Math.max(5, Math.round(x / 5) * 5) : Math.round(x));
