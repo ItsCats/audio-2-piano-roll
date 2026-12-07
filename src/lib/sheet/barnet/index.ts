@@ -12,7 +12,7 @@ import { inferredTempoMarks } from '../score';
 import type { BarResult } from './decode';
 import type { BarnetRequest, BarnetResponse } from './worker';
 
-const MODEL_VERSION = '1';
+const MODEL_VERSION = '2';
 /** Longer songs keep the estimate (the model's input grows with the song). */
 const MAX_SECONDS = 20 * 60;
 
