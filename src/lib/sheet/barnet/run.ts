@@ -6,7 +6,7 @@
 import { watchWorker } from '../../newVersion';
 import type { BarnetRequest, BarnetResponse } from './worker';
 
-export const MODEL_VERSION = '3';
+export const MODEL_VERSION = '4';
 
 let nextId = 1;
 
