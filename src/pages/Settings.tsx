@@ -13,6 +13,7 @@ import { SOURCE_CODE_LABEL, SOURCE_CODE_URL } from '../lib/credits';
 import { toast } from '../state/toastStore';
 import { rememberServerHealth } from '../state/importStore';
 import { MySharedLinks } from '../components/share/MySharedLinks';
+import { SheetDisplayToggles } from '../components/studio/sheet/SheetShowMenu';
 
 const SHORTCUTS: [string, string][] = [
   ['Space', 'Play / pause'],
@@ -148,6 +149,9 @@ export default function SettingsPage() {
             <Button size="sm" variant="ghost" className="self-start" onClick={s.resetAudio}>
               Reset sound settings
             </Button>
+          </Section>
+          <Section title="Sheet music">
+            <SheetDisplayToggles />
           </Section>
           <Section title="Visual">
             <Slider label="Note speed (seconds visible)" min={0.8} max={10} step={0.1} value={s.visual.lookahead} onChange={(lookahead) => s.setVisual({ lookahead })} format={(x) => `${x.toFixed(1)}s`} />

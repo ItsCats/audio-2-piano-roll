@@ -11,6 +11,7 @@ import { spelled } from './spellNotes';
 import { writtenIndex } from './written';
 import type { DynamicValue, SheetMark } from '../music/types';
 import { DYNAMIC_LEVEL } from './dynamics';
+import { KIND_TEXT } from './chordSymbols';
 
 export const CREDIT_LINE = 'Transcribed with Piano2Vision';
 
@@ -108,6 +109,13 @@ interface Dir {
   order: number;
 }
 
+/**
+ * A chord symbol inside a longer note or rest: its <offset> from that item's start (where it is
+ * written). Rare: a symbol goes with an item starting right at it in either staff when there is one.
+ */
+const atOffset = (d: Dir, itemPos: number) =>
+  d.pos > itemPos && d.xml.startsWith('<harmony') ? d.xml.replace('<staff>', `<offset>${d.pos - itemPos}</offset><staff>`) : d.xml;
+
 const DYN_SOUND = (v: DynamicValue) => Math.round(((DYNAMIC_LEVEL[v] * 127) / 90) * 10000) / 100;
 const dirXml = (placement: 'above' | 'below', type: string, staff: Staff, sound = '') =>
   `<direction placement="${placement}"><direction-type>${type}</direction-type><staff>${staff}</staff>${sound}</direction>`;
@@ -140,8 +148,9 @@ interface MarkPlan {
 
 /** Everything the markings add to the measures [from, to). */
 function planMarks(score: Score, from: number, to: number): MarkPlan | null {
-  const marks = score.marks ?? [];
-  if (!marks.length && !score.noteMarks && !score.pedals) return null;
+  // inferred dynamics (display option) are written like the ones placed on the sheet
+  const marks = score.autoMarks?.length ? [...(score.marks ?? []), ...score.autoMarks] : (score.marks ?? []);
+  if (!marks.length && !score.noteMarks && !score.pedals && !score.harmonies?.length) return null;
   const t = score.time;
   const A = t.measureStart(from);
   const B = t.measureStart(to);
@@ -234,6 +243,13 @@ function planMarks(score: Score, from: number, to: number): MarkPlan | null {
       for (const c of l.changes) if (c > Math.max(A, l.on) && c < B) push(2, c, ped('change'), 1);
       push(2, Math.min(B, l.off), ped('stop'), 0, true);
     }
+  }
+  // chord symbols over the treble staff
+  for (const h of score.harmonies ?? []) {
+    if (h.pos < A || h.pos >= B) continue;
+    const root = `<root><root-step>${h.root.step}</root-step>${h.root.alter ? `<root-alter>${h.root.alter}</root-alter>` : ''}</root>`;
+    const bass = h.bass ? `<bass><bass-step>${h.bass.step}</bass-step>${h.bass.alter ? `<bass-alter>${h.bass.alter}</bass-alter>` : ''}</bass>` : '';
+    push(1, h.pos, `<harmony print-frame="no">${root}<kind text="${KIND_TEXT[h.kind]}">${h.kind}</kind>${bass}<staff>1</staff></harmony>`, 3);
   }
   for (const a of plan.dirs.values()) a.sort((x, y) => x.pos - y.pos || x.order - y.order);
   return plan;
@@ -350,7 +366,7 @@ export function toMusicXml(score: Score, opts: MusicXmlOptions): string {
       const dirs = (placed.get(si) ?? []).sort((x, y) => x.pos - y.pos || x.order - y.order);
       let di = 0;
       for (const it of st.items) {
-        while (di < dirs.length && dirs[di].pos < it.piece.pos + it.piece.dur && dirs[di].pos < b) x.push(dirs[di++].xml);
+        while (di < dirs.length && dirs[di].pos < it.piece.pos + it.piece.dur && dirs[di].pos < b) x.push(atOffset(dirs[di++], it.piece.pos));
         if (it.kind === 'forward') {
           x.push(`<forward><duration>${it.piece.dur}</duration><voice>${voiceNo}</voice><staff>${st.staff}</staff></forward>`);
           continue;

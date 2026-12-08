@@ -262,6 +262,63 @@ describe('sheet voices', () => {
       [36, 48],
     ]);
   });
+  it('right hand: a tune held over a moving lower part keeps its length in voice 1', () => {
+    // tune: dotted quarter, 8th, half; under it 8th-note dyads that start between the tune's notes
+    const tune = [qn(76, 0, 18), qn(74, 18, 24), qn(72, 24, 48)];
+    const lower: QNote[] = [];
+    for (let on = 6; on < 48; on += 12) lower.push(qn(64, on, on + 6), qn(60, on, on + 6));
+    const [v1, v2] = assignVoices([...tune, ...lower], 1, LEVEL_RULES.hard, vctx());
+    // (where both parts strike together for the same length they are one chord)
+    expect(v1.map((c) => [c.on, c.off, c.midis])).toEqual([
+      [0, 18, [76]],
+      [18, 24, [60, 64, 74]],
+      [24, 48, [72]],
+    ]);
+    expect(v2.map((c) => [c.on, c.off])).toEqual([
+      [6, 12],
+      [30, 36],
+      [42, 48],
+    ]);
+    // the left hand (and the levels without a free second voice) cut held notes as before
+    const [l1] = assignVoices([...tune, ...lower].map((n) => ({ ...n, staff: 2 as const })), 2, LEVEL_RULES.hard, vctx());
+    expect(l1[0].off).toBe(6);
+  });
+  it('right hand: a held chord under single tune notes keeps its length in voice 2', () => {
+    const chord = [qn(64, 0, 18), qn(67, 0, 18), qn(69, 0, 18), qn(64, 18, 36), qn(67, 18, 36), qn(71, 18, 36)];
+    const tune = [qn(74, 6, 12), qn(74, 12, 18), qn(74, 18, 30), qn(72, 30, 36)];
+    const [v1, v2] = assignVoices([...chord, ...tune], 1, LEVEL_RULES.hard, vctx());
+    expect(v2.map((c) => [c.on, c.off, c.midis])).toEqual([
+      [0, 18, [64, 67, 69]],
+      [18, 36, [64, 67, 71]],
+    ]);
+    expect(v1.map((c) => [c.on, c.off, c.midis])).toEqual([
+      [6, 12, [74]],
+      [12, 18, [74]],
+      [18, 30, [74]],
+      [30, 36, [72]],
+    ]);
+  });
+  it('right hand: block chords and a legato line stay in one voice', () => {
+    const blocks = [0, 12, 24, 36].flatMap((on) => [qn(60, on, Math.min(48, on + 14)), qn(64, on, Math.min(48, on + 14)), qn(67, on, Math.min(48, on + 14))]);
+    const [b1, b2] = assignVoices(blocks, 1, LEVEL_RULES.hard, vctx());
+    expect(b2).toHaveLength(0);
+    expect(b1.map((c) => [c.on, c.off])).toEqual([
+      [0, 12],
+      [12, 24],
+      [24, 36],
+      [36, 48],
+    ]);
+    // a line overlapping into its next note (played legato), also where a single lower note comes in
+    const line = [qn(72, 0, 14), qn(74, 12, 26), qn(76, 24, 32), qn(67, 30, 36)];
+    const [l1, l2] = assignVoices(line, 1, LEVEL_RULES.hard, vctx());
+    expect(l1.map((c) => [c.on, c.off])).toEqual([
+      [0, 12],
+      [12, 24],
+      [24, 30],
+      [30, 36],
+    ]);
+    expect(l2).toHaveLength(0);
+  });
   it('never uses more than two voices and keeps every onset exactly once', () => {
     const r = rng(11);
     for (let trial = 0; trial < 20; trial++) {

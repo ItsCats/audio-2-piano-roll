@@ -18,10 +18,17 @@ function lowerBoundAbove(xs: number[], t: number): number {
 /**
  * Legato trimming: a note still sounding when the next onset of the staff arrives is cut there,
  * if it ends at most `maxOverhang` later and does not span two or more later onsets (those are
- * real held notes and stay).
+ * real held notes and stay). `keepParts` (> 0): a note held at least that long past the onset stays
+ * when what comes in there is another part (otherPart: a tune over its accompaniment).
  */
-export function trimLegato(notes: QNote[], maxOverhang: number): QNote[] {
+export function trimLegato(notes: QNote[], maxOverhang: number, keepParts = 0): QNote[] {
   const onsets = [...new Set(notes.map((n) => n.on))].sort((a, b) => a - b);
+  const byOn = new Map<number, QNote[]>();
+  for (const n of notes) {
+    let g = byOn.get(n.on);
+    if (!g) byOn.set(n.on, (g = []));
+    g.push(n);
+  }
   return notes.map((a) => {
     if (a.pinned) return a;
     const i = lowerBoundAbove(onsets, a.on);
@@ -30,8 +37,27 @@ export function trimLegato(notes: QNote[], maxOverhang: number): QNote[] {
     const second = onsets[i + 1];
     if (second !== undefined && second < a.off) return a;
     if (a.off - b > maxOverhang) return a;
+    if (keepParts && a.off - b >= keepParts && otherPart(byOn.get(a.on)!.filter((n) => n.off > b), byOn.get(b)!)) return a;
     return { ...a, off: b };
   });
+}
+
+/**
+ * Whether the notes struck at the next onset (`next`) are another part than the notes held across
+ * it (`held`, struck together): a tune note held over a lower figure of two or more notes, or a
+ * held chord under a single tune note above it. Those are written in two voices (each note keeps
+ * its length) instead of being cut as legato (a line played overlapping into its next note).
+ */
+function otherPart(held: QNote[], next: QNote[]): boolean {
+  let hLo = Infinity;
+  let hHi = -Infinity;
+  for (const n of held) [hLo, hHi] = [Math.min(hLo, n.midi), Math.max(hHi, n.midi)];
+  let gLo = Infinity;
+  let gHi = -Infinity;
+  for (const n of next) [gLo, gHi] = [Math.min(gLo, n.midi), Math.max(gHi, n.midi)];
+  if (next.length >= 2 && gHi < hLo - 2) return true;
+  if (held.length >= 2 && next.length === 1 && gLo > hHi) return true;
+  return false;
 }
 
 /** A chord of notes (ascending), with their Song note ids; pinned when any note is. */
@@ -136,9 +162,11 @@ export interface VoiceContext {
   plain?: (on: number, off: number) => boolean;
 }
 
-export function assignVoices(notesIn: QNote[], _staff: Staff, rules: SheetLevelRules, ctx: VoiceContext): [Chord[], Chord[]] {
+export function assignVoices(notesIn: QNote[], staff: Staff, rules: SheetLevelRules, ctx: VoiceContext): [Chord[], Chord[]] {
   const beatLen = ctx.beatLen;
-  const notes = trimLegato(notesIn, Math.max(beatLen, 6));
+  // the right hand: a tune over its own accompaniment keeps both parts' lengths (two voices); on
+  // played timing (note ends only known roughly) when held at least the rest grid (an 8th) on
+  const notes = trimLegato(notesIn, Math.max(beatLen, 6), staff === 1 && rules.secondVoice === 'always' ? rules.restGrid : 0);
   const groups = new Map<number, QNote[]>();
   for (const n of notes) {
     let g = groups.get(n.on);
