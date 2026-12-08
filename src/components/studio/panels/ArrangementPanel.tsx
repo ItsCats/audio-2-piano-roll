@@ -2,7 +2,7 @@ import { resolveMeter } from '../../../lib/sheet/grid';
 import { readByBeta, readFromSheet, readerWhat } from '../SheetReaderNotice';
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, CheckCircle2, History, Loader2, RotateCcw, Wand2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, History, Loader2, RotateCcw, Wand2 } from 'lucide-react';
 import { useStudio } from '../../../state/studioStore';
 import { detectionParams, useSettings } from '../../../state/settingsStore';
 import { getOtherVersion, getPosteriors, type StoredOther } from '../../../lib/storage/db';
@@ -18,7 +18,7 @@ import { detectKey } from '../../../lib/music/theory';
 import { generateAllArrangements } from '../../../lib/music/difficulty';
 import { DIFFICULTIES, type CoverStyle, type Difficulty, type ExtractionParams, type NoteLength, type Song, type TempoInfo } from '../../../lib/music/types';
 import { COVER_STYLES } from '../../../lib/music/coverStyles';
-import { doubleTempo, halveTempo, setDownbeatAt } from '../../../lib/music/tempoFix';
+import { AUDIO_METERS, audioMeterOf, doubleTempo, gridTempoText, halveTempo, setDownbeatAt, shiftBarlines, withMeter, type AudioMeter } from '../../../lib/music/tempoFix';
 import { getPlayer } from '../../../state/playback';
 import { Badge, Button, Section, Segmented, Slider, Toggle, cn } from '../../ui';
 import { toast } from '../../../state/toastStore';
@@ -236,22 +236,26 @@ function CoverStyleControl() {
 }
 
 /**
- * Quick fixes for the beat grid of a song arranged from a whole band: the tempo found at half or
- * twice the speed, or bar 1 in the wrong place. Every level is re-arranged on the new grid (one
- * undo step); the audio is not analyzed again.
+ * One-tap rhythm fixes for every song made from audio (music/tempoFix.ts): the tempo found at half or
+ * twice the speed, the wrong time signature (4/4, 3/4, 6/8, 2/2), or the bar lines on the wrong beat.
+ * Every level is re-arranged on the new grid (one undo step, with Undo in the toast); the audio is not
+ * analyzed again. The sheet music, Easy and Medium, practice and every export follow the new grid.
  */
-function TempoFixButtons() {
-  const fix = (what: string, make: (t: TempoInfo) => TempoInfo) => {
+function RhythmFixes() {
+  const song = useStudio((s) => s.song)!;
+  const meter = audioMeterOf(song.tempo);
+  const fix = (what: string, make: (t: TempoInfo) => TempoInfo, body = 'Every level was re-arranged on the new beat grid.') => {
     const s = useStudio.getState().song;
     if (!s) return;
     const edited = DIFFICULTIES.filter((d) => s.arrangements[d].edited);
     if ((edited.length || s.sheet) && !confirm(`${what} rebuilds every level on the new beat grid: your edits${edited.length ? ` to ${joinAnd(edited.map(levelName))}` : ''}${s.sheet ? ', the sheet’s bar lines and its key/time/tempo marks' : ''} will be replaced. Continue?`)) return;
     const next = withTempo(s, make(s.tempo));
     useStudio.getState().editSong(() => ({ tempo: next.tempo, sheet: undefined, arrangements: next.arrangements }));
-    toastWithUndo(`${what}: ${next.tempo.bpm} BPM`, 'Every level was re-arranged on the new beat grid.');
+    toastWithUndo(make === doubleTempo || make === halveTempo ? `${what}: ${gridTempoText(next.tempo)}` : what, body);
   };
   return (
-    <div className="flex flex-col gap-1.5" data-testid="tempo-fix">
+    <div className="flex flex-col gap-2.5 border-t border-ink-700/70 pt-3" data-testid="tempo-fix">
+      <p className="text-[12.5px] font-medium text-ink-100">Fix the rhythm</p>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" variant="subtle" onClick={() => fix('Tempo doubled', doubleTempo)}>
           Tempo ×2
@@ -259,16 +263,45 @@ function TempoFixButtons() {
         <Button size="sm" variant="subtle" onClick={() => fix('Tempo halved', halveTempo)}>
           Tempo ÷2
         </Button>
-        <Button size="sm" variant="subtle" onClick={() => fix('Bar 1 moved', (t) => setDownbeatAt(t, getPlayer().getTime()))}>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[12.5px] text-ink-200">Time signature</span>
+        <Segmented<AudioMeter>
+          size="sm"
+          ariaLabel="Time signature"
+          value={(meter ?? '') as AudioMeter}
+          onChange={(m) => {
+            if (m !== audioMeterOf(useStudio.getState().song?.tempo ?? song.tempo)) fix(`Time signature: ${m}`, (t) => withMeter(t, m), METER_HINT[m]);
+          }}
+          options={AUDIO_METERS.map((m) => ({ value: m, label: m, title: METER_HINT[m] }))}
+        />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="mr-auto text-[12.5px] text-ink-200">Bar lines</span>
+        <Button size="sm" variant="subtle" icon={<ChevronLeft size={14} />} aria-label="Move bar lines one beat earlier" title="Move every bar line one beat earlier" onClick={() => fix('Bar lines moved a beat earlier', (t) => shiftBarlines(t, -1))}>
+          Earlier
+        </Button>
+        <Button size="sm" variant="subtle" aria-label="Move bar lines one beat later" title="Move every bar line one beat later" onClick={() => fix('Bar lines moved a beat later', (t) => shiftBarlines(t, 1))}>
+          Later <ChevronRight size={14} />
+        </Button>
+        <Button size="sm" variant="subtle" onClick={() => fix('Beat 1 moved', (t) => setDownbeatAt(t, getPlayer().getTime()))}>
           Beat 1 is here
         </Button>
       </div>
       <p className="text-[11.5px] leading-snug text-ink-400">
-        If the count feels twice too fast or too slow, use Tempo ×2 or ÷2. If the bars start on the wrong beat, stop playback on a strong first beat and press Beat 1 is here.
+        If the count feels twice too fast or too slow, use Tempo ×2 or ÷2. If the bars start on the wrong beat, move them a beat, or stop playback on a strong first beat and press Beat 1 is here.
       </p>
     </div>
   );
 }
+
+/** What each time signature means for the song, said in its toast and as its button's tip. */
+const METER_HINT: Record<AudioMeter, string> = {
+  '4/4': 'Four beats in each bar.',
+  '3/4': 'Three beats in each bar, like a waltz.',
+  '6/8': 'Two beats in each bar, each split in three (the same bars as 3/4, grouped in threes).',
+  '2/2': 'Two half-note beats in each bar (the same bars as 4/4).',
+};
 
 /**
  * "Analyze again" (AnalyzeAgainDialog): what the song was analyzed with, the button, and, after a
@@ -497,10 +530,10 @@ export function ArrangementPanel() {
     if ((edited.length || song.sheet) && !confirm(`Setting the tempo rebuilds every level from the detected notes: your edits${edited.length ? ` to ${edited.join(', ')}` : ''}${song.sheet ? ', the sheet’s bar lines and its key/time/tempo marks' : ''} will be replaced. Continue?`)) return;
     const first = song.tempo.beats[song.tempo.downbeatIndex] ?? song.base[0]?.start ?? 0;
     const tempo = { ...song.tempo, bpm: v, beats: regularBeats(v, first, song.duration), downbeatIndex: 0, source: 'manual' as const, confidence: 1 };
-    const { sheet: _sheet, ...rest } = song;
-    void _sheet;
-    replaceSong({ ...rest, tempo, arrangements: generateAllArrangements(song.base, song.basePedal, tempo, song.duration, arrangementOptions(song)) });
-    toast.success('Tempo updated', 'The beat grid and the Easy/Medium arrangements were regenerated.');
+    // one undo step (Undo in the toast), like the rhythm fixes
+    const next = withTempo(song, tempo);
+    useStudio.getState().editSong(() => ({ tempo: next.tempo, sheet: undefined, arrangements: next.arrangements }));
+    toastWithUndo(`Tempo set: ${gridTempoText(tempo)}`, 'A steady beat grid. Every level was re-arranged on it.');
   };
 
   return (
@@ -567,7 +600,7 @@ export function ArrangementPanel() {
               </>
             ) : (
               <>
-                {song.tempo.bpm} BPM {song.tempo.source === 'estimated' && song.tempo.confidence < 0.2 && <Badge tone="warn">uncertain</Badge>}
+                {gridTempoText(song.tempo)} {song.tempo.source === 'estimated' && song.tempo.confidence < 0.2 && <Badge tone="warn">uncertain</Badge>}
               </>
             )}
           </dd>
@@ -690,7 +723,7 @@ export function ArrangementPanel() {
       <Section title="Tempo">
         <div className="flex items-end gap-2">
           <label className="flex flex-1 flex-col gap-1 text-[12.5px] text-ink-200">
-            BPM
+            BPM{(song.tempo.beatUnit ?? 4) === 8 ? ' (eighth notes)' : (song.tempo.beatUnit ?? 4) === 2 ? ' (half notes)' : ''}
             <input
               value={bpm}
               onChange={(e) => setBpm(e.target.value)}
@@ -703,7 +736,7 @@ export function ArrangementPanel() {
           </Button>
         </div>
         <p className="text-[11.5px] text-ink-400">Sets a steady grid for the metronome, quantizing and the simplified levels.</p>
-        {fromWholeSong(t) && song.pianoCover && <TempoFixButtons />}
+        {audioSong && <RhythmFixes />}
       </Section>
       )}
 

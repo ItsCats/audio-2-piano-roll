@@ -301,6 +301,31 @@ A typed-array port of Basic Pitch's `output_to_notes_polyphonic` (peak-picked on
 * **Full song + piano model** (section 3c): Hard is the blended notes; Easy and Medium are built from them by the same rules, except that the fills only fill holes of the tune line they follow (Medium keeps the others only as chord tones with an app note), and re-strikes are Hard-only; lead notes added in holes (off) would be Hard-only.
 * Quantisation strength is scaled by tempo confidence so a poorly tracked tempo never drags notes onto a wrong grid.
 
+### Rhythm fixes for songs from audio (`music/tempoFix.ts`, Notes tab → Tempo → "Fix the rhythm")
+
+Every song made from audio (Piano solo, Full song with or without the band model, guitar, recordings) gets
+one-tap fixes for the beat grid; MIDI files, sheet music and written songs keep their exact grid and their own
+tempo setting. Each fix rebuilds every level from the stored notes on the new grid (no analysis runs again),
+drops the sheet's grid lock (laid out again when opened) and is one undo step, with Undo in its toast. A fix
+starts from the beats the sheet shows (an estimated grid at ≥ 180 BPM is written at half speed, under 45 at
+double: `sheet/grid.ts sheetBeats`), and the result is the user's own grid (`source: 'manual'`), which the
+sheet takes as it is.
+
+* **Tempo ×2 / ÷2**: a beat between each pair, or every other beat from beat 1. Bars keep their beat count.
+* **Time signature** 4/4, 3/4, 6/8, 2/2: the quarter notes stay where they are and keep beat 1. 3/4 ↔ 6/8 and
+  4/4 ↔ 2/2 keep every bar line and change only the grouping (6/8 counts eighth notes, `beatUnit` 8, in two
+  dotted-quarter groups; 2/2 counts half notes); 4/4 ↔ 3/4 makes the bars a beat shorter or longer from beat 1 on.
+* **Bar lines Earlier / Later**: every bar line one beat earlier or later (the beats stay). **Beat 1 is here**:
+  the beat nearest the playhead starts a bar; the grid moves when the playhead is between beats.
+* The levels count the grid in quarter notes whatever the time signature (`ArrangementOptions.quarterGrid`,
+  `tempoFix.ts quarterGrid`): Easy stays on 8ths and Medium on 16ths, and 4/4 and 2/2 (or 3/4 and 6/8) give the
+  same Easy and Medium notes. The piano cover follows a 6/8 grid's own beats (chord windows of a dotted quarter).
+  The sheet music, the MIDI and MusicXML exports, practice and the metronome follow the new grid; the Tempo row
+  shows the felt beat ("♩. = 80" in 6/8, "𝅗𝅥 = 60" in 2/2).
+* Not covered: a grid found at 2/3 or 3/2 of the right speed (the beat tracker's "ternary" mistakes, 3 of the 19
+  band test songs) needs a grid with three beats where it found two; "Beat 1 is here" and the BPM field are the
+  way out there for now.
+
 ### Piano cover (songs from the band model, `Song.pianoCover`)
 
 Hard is a piano cover (`difficulty.ts generateCover`), and Easy and Medium are made from the cover itself (`coverMedium`, `coverEasy`), so every level is the same arrangement:
@@ -310,7 +335,7 @@ Hard is a piano cover (`difficulty.ts generateCover`), and Easy and Medium are m
 * **Repeated sections** (`coverSections.ts`): bars are compared by their chord and bass profiles; runs of 4+ matching bars are repeats. Each chord is voted across the repeats (the mean profile of the same place in every repeat), each repeat strikes the same left-hand steps, choruses (repeated and at least 12 % louder) play a little louder and the last chorus a little fuller (the bass doubled, right-hand stabs on beat 1).
 * **Styles** (`coverStyles.ts`, `Song.coverStyle`, the Notes tab's "Cover style" chips and the Import page's "Piano cover style"): Auto (the band's own bass and rhythm under a broken chord; a waltz in 3/4), Ballad (broken chords on every 8th with the pedal), Pop (bass on the beat, short chords between), Energetic (octaves on every 8th, right-hand stabs on 2 and 4), Waltz (oom-pah-pah). The band's repeated bass riffs win in every style. Changing the style rebuilds every level from the stored notes (no analysis), in one undo step.
 * **Finishing**: a clean intro (only the tune until the first full chord window), a held final chord, and each hand within reach (right 12, left 14 semitones; `limitReach`).
-* **Tempo fixes** (`tempoFix.ts`, Notes tab → Tempo, for these songs): Tempo ×2, Tempo ÷2 and Beat 1 is here (the beat nearest the playhead starts a bar; the grid moves when the playhead is between beats). The levels are rebuilt on the new grid and the sheet's grid lock is dropped (laid out again when opened), in one undo step.
+* **Rhythm fixes**: the same one-tap fixes as every song made from audio (see "Rhythm fixes for songs from audio" below).
 
 Measured on the 19 BabySlakh benchmark songs (the saved band-model runs; odd songs tuned, even songs confirm), Auto against the cover before: lead on top 0.21 → 0.27 / 0.33 → 0.41, bass root 0.63 → 0.67 / 0.64 → 0.73 (Pop: 0.72 / 0.80), pitch-class note F 0.73 → 0.77 / 0.72 → 0.74, wide right-hand strikes 2 % → 0 %.
 

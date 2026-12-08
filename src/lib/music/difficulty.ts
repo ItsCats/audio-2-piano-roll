@@ -53,6 +53,7 @@ import { autoPedal } from './autoPedal';
 import { asHeard } from './noteLength';
 import { clusterOnsets } from './hands';
 import { beatPeriodAt, beatToTime, timeToBeat } from './beats';
+import { quarterGrid } from './tempoFix';
 import { quantizeNotes } from './quantize';
 import { newNoteId, songDuration, sortNotes } from './cleanup';
 import { BAND_TUNE, fixOctaveOutliers, instrumentLine, rightHandShifts, tuneCandidates, type TuneOptions } from './melody';
@@ -208,6 +209,21 @@ export interface ArrangementOptions {
    * from the cover too. Absent: 'auto'.
    */
   coverStyle?: CoverStyle;
+  /**
+   * A song made from audio (songs.ts arrangementOptions): Easy, Medium, the cover's simpler levels and
+   * the automatic pedal count the grid in quarter notes (tempoFix.ts quarterGrid), whatever time
+   * signature was chosen for it (6/8 counts eighth notes, 2/2 half notes). So Easy's 8th-note grid stays
+   * 8th notes, and 4/4 or 2/2 give the same notes. The cover itself follows a 6/8 grid's own beats.
+   * Off (MIDI files, sheet music, the demo): their levels keep the grid they always had.
+   */
+  quarterGrid?: boolean;
+}
+
+/** The grids a level is made on: `q` for quantizing and the pedal, `cover` for the piano cover (see quarterGrid). */
+function levelGrids(tempo: TempoInfo, opts: ArrangementOptions): { q: TempoInfo; cover: TempoInfo } {
+  if (!opts.quarterGrid) return { q: tempo, cover: tempo };
+  const q = quarterGrid(tempo);
+  return { q, cover: (tempo.beatUnit ?? 4) === 8 ? tempo : q };
 }
 
 export function generateHard(base: Note[], opts: ArrangementOptions = {}): Note[] {
@@ -826,25 +842,26 @@ export function generateArrangement(
   /** the cover already made with these options (generateAllArrangements makes it once for the three levels) */
   madeCover?: Note[],
 ): Arrangement {
-  const cover = opts.cover ? (madeCover ?? generateCover(base, tempo, duration, opts.coverStyle)).map((n) => ({ ...n })) : null;
+  const grid = levelGrids(tempo, opts);
+  const cover = opts.cover ? (madeCover ?? generateCover(base, grid.cover, duration, opts.coverStyle)).map((n) => ({ ...n })) : null;
   const generated = cover
     ? difficulty === 'hard'
       ? cover
       : difficulty === 'medium'
-        ? coverMedium(cover, tempo)
-        : coverEasy(cover, tempo, duration)
+        ? coverMedium(cover, grid.q)
+        : coverEasy(cover, grid.q, duration)
     : difficulty === 'hard'
       ? generateHard(base, opts)
       : difficulty === 'medium'
-        ? generateMedium(base, tempo, !!opts.handLimits)
-        : generateEasy(opts.easyAsHeard ? asHeard(base, basePedal) : base, tempo, duration, !!opts.handLimits);
+        ? generateMedium(base, grid.q, !!opts.handLimits)
+        : generateEasy(opts.easyAsHeard ? asHeard(base, basePedal) : base, grid.q, duration, !!opts.handLimits);
   // no note sounds past the end of the audio (Easy's bass slots and minimum lengths could reach past it)
   const notes = duration > 0 ? clampToDuration(generated, duration) : generated;
   // a Ballad cover's broken chords ring under the pedal
-  const pedalOn = opts.autoPedal || (!!cover && patternOf(opts.coverStyle, tempo) === 'ballad');
+  const pedalOn = opts.autoPedal || (!!cover && patternOf(opts.coverStyle, grid.cover) === 'ballad');
   return {
     notes,
-    pedal: difficulty === 'easy' ? [] : pedalOn ? autoPedal(notes, tempo, duration > 0 ? duration : Infinity) : basePedal.map((p) => ({ ...p })),
+    pedal: difficulty === 'easy' ? [] : pedalOn ? autoPedal(notes, grid.q, duration > 0 ? duration : Infinity) : basePedal.map((p) => ({ ...p })),
     edited: false,
     generatedAt: Date.now(),
   };
@@ -859,7 +876,7 @@ export function generateAllArrangements(
   /** with `opts.cover`: the cover to make the levels from (Easy & Medium from Hard pass Hard's notes) */
   madeCover?: Note[],
 ): Record<Difficulty, Arrangement> {
-  const cover = opts.cover ? (madeCover ?? generateCover(base, tempo, duration, opts.coverStyle)) : undefined;
+  const cover = opts.cover ? (madeCover ?? generateCover(base, levelGrids(tempo, opts).cover, duration, opts.coverStyle)) : undefined;
   return {
     easy: generateArrangement('easy', base, basePedal, tempo, duration, opts, cover),
     medium: generateArrangement('medium', base, basePedal, tempo, duration, opts, cover),

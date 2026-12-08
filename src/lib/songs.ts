@@ -1,6 +1,7 @@
 import { DIFFICULTIES, type Arrangement, type Difficulty, type Note, type NoteLength, type CoverStyle, type PedalRange, type Song, type SongSource, type TempoInfo, type TranscriptionInfo, type KeyInfo } from './music/types';
 import { generateAllArrangements, generateArrangement, type ArrangementOptions } from './music/difficulty';
 import { autoPedal, isAudioSong } from './music/autoPedal';
+import { quarterGrid } from './music/tempoFix';
 import { detectKey } from './music/theory';
 import { songDuration } from './music/cleanup';
 import { newId } from './storage/db';
@@ -61,6 +62,7 @@ export function arrangementOptions(song: { transcription: TranscriptionInfo; aut
     autoPedal: song.autoPedal === true && isAudioSong(song),
     ...(song.noteLength === 'played' ? { easyAsHeard: true } : {}),
     ...(fromWholeSong(t) ? { handLimits: true } : {}),
+    ...(isAudioSong(song) && t.estimated ? { quarterGrid: true } : {}),
     ...(fromWholeSong(t) && song.pianoCover ? { cover: true, ...(song.coverStyle && song.coverStyle !== 'auto' ? { coverStyle: song.coverStyle } : {}) } : {}),
   };
 }
@@ -89,10 +91,10 @@ export function withAutoPedal(song: Song, on: boolean, opts?: { replaceEdited?: 
     if (a.pedalEdited) {
       const { pedalEdited: _p, ...rest } = a;
       void _p;
-      arrangements[d] = { ...rest, pedal: on ? autoPedal(a.notes, song.tempo, song.duration > 0 ? song.duration : Infinity) : song.basePedal.map((p) => ({ ...p })) };
+      arrangements[d] = { ...rest, pedal: on ? autoPedal(a.notes, quarterGrid(song.tempo), song.duration > 0 ? song.duration : Infinity) : song.basePedal.map((p) => ({ ...p })) };
       continue;
     }
-    arrangements[d] = { ...a, pedal: on ? autoPedal(a.notes, song.tempo, song.duration > 0 ? song.duration : Infinity) : song.basePedal.map((p) => ({ ...p })) };
+    arrangements[d] = { ...a, pedal: on ? autoPedal(a.notes, quarterGrid(song.tempo), song.duration > 0 ? song.duration : Infinity) : song.basePedal.map((p) => ({ ...p })) };
   }
   return { ...song, autoPedal: on, arrangements, updatedAt: Date.now() };
 }
