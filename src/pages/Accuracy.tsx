@@ -123,8 +123,8 @@ function PianoModelsSpotlight() {
             answer key (the basic model it replaces: {pct(m.basic)}), works on phones and takes about 6 seconds per minute of music on a computer.
           </p>
           <p className="mt-3 text-[13px] text-ink-300">
-            To choose: <b className="text-ink-100">Import</b> → <b className="text-ink-100">Piano solo</b> → <b className="text-ink-100">Piano model</b>. For
-            instrumental band songs High accuracy can also be added to <b className="text-ink-100">Full song</b> (“Add the high-accuracy piano model”).{' '}
+            To choose: <b className="text-ink-100">Import</b> → <b className="text-ink-100">Piano solo</b> → <b className="text-ink-100">Piano model</b>. Songs with a
+            band use <b className="text-ink-100">Full song</b>, whose band model is made for them.{' '}
             <a href="#piano-models" className="text-accent-300 underline-offset-2 hover:underline">
               Details
             </a>
@@ -734,11 +734,11 @@ export default function AccuracyPage() {
           <h2 className="text-[15px] font-semibold text-ink-50">Getting the best result</h2>
           <ol className="mt-3 flex flex-col gap-2 text-[13px] leading-relaxed text-ink-200">
             {[
-              'Choose the right detection preset when importing: Piano solo for piano recordings, Full song for songs with a band or singer. Piano solo’s Normal piano model suits most songs; pick High accuracy for the hardest pieces when you can wait a few minutes. For instrumental band songs, “Full song” with “Add the high-accuracy piano model” adds keyboard parts the basic model misses.',
+              'Choose the right detection preset when importing: Piano solo for piano recordings, Full song for songs with a band or singer. Piano solo’s Normal piano model suits most songs; pick High accuracy for the hardest pieces when you can wait a few minutes. Full song uses the band model (on by default), which gets the most notes right on band songs.',
               'For songs with a singer, keep “Separate vocals & drums” on: the right hand then follows the singer. To play only the piano part of a song with singing, pick Piano solo and tick “Remove singing and drums”.',
               'Use the cleanest recording you can. Less echo, crowd noise and background music means better notes.',
               'In the Studio, blend in the original recording (Sound tab → Original recording) to hear differences.',
-              'Tweak detection in the Notes tab. It redoes the notes in seconds without analyzing the audio again.',
+              'Bars or speed off? In the Notes tab, Tempo ×2 or ÷2, the time signature and “Beat 1 is here” fix them in one tap. To try another model, use Analyze again there.',
               'Fix remaining mistakes in Edit mode; your edits are saved per difficulty level.',
               'Have a MIDI file? Import that instead. It’s exact.',
               'Printed piano music? A PDF or photo can be read too. Check the notes afterward.',

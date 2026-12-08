@@ -8,7 +8,8 @@ Piano2Vision is a **local-first single-page app**. The browser does the heavy li
 │   Home · Import · Studio · Library · Settings                   │
 │                                                                  │
 │  Import ─► decode (Web Audio / mediabunny) ─► 22.05 kHz mono     │
-│         ─► Web Worker: TF.js Basic Pitch (WebGL ▸ WASM ▸ CPU)    │
+│         ─► Web Worker: piano / band / guitar models (ONNX) or    │
+│            TF.js Basic Pitch (WebGL ▸ WASM ▸ CPU)                │
 │         ─► note extraction ─► cleanup ─► hands ─► beats ─► key   │
 │         ─► Easy / Medium / Hard arrangements ─► IndexedDB        │
 │                                                                  │
@@ -21,7 +22,7 @@ Piano2Vision is a **local-first single-page app**. The browser does the heavy li
                 │ static files + 1 function     │ optional, user-configured
         ┌───────▼────────┐              ┌───────▼───────────────────┐
         │    Netlify     │  token (HMAC)│ Processing server (FastAPI)│
-        │  dist/, CDN    ├─────────────►│ yt-dlp · SCNet · ffmpeg    │
+        │  dist/, CDN    ├─────────────►│ SCNet · ffmpeg             │
         │ backend-token  │              │ Docker; local/Fly/Cloud Run│
         └────────────────┘              └───────────────────────────┘
 ```
@@ -32,7 +33,7 @@ Piano2Vision is a **local-first single-page app**. The browser does the heavy li
 | --- | --- | --- |
 | UI | React 19 + TypeScript + Vite + Tailwind v4 | Requested stack; fast builds; code-split pages |
 | State | zustand | Tiny, selector-based; high-frequency values (playback time, pressed keys) stay **outside** React so playback never re-renders the UI |
-| Transcription | Spotify **Basic Pitch** model on **TensorFlow.js** | Polyphonic, instrument-agnostic, small (≈0.9 MB), runs client-side. A piano-only model (Onsets & Frames / ByteDance) would be more accurate on solo piano but is 10–200× larger and fails on full mixes. |
+| Transcription | **Piano models** (Fast, Normal, High accuracy) for Piano solo, the **band model** for Full song, the **guitar models** for guitar, all ONNX on onnxruntime-web; Spotify **Basic Pitch** on **TensorFlow.js** for Sensitive, Full song without the band model, and as the fallback | See TRANSCRIPTION.md for each model, its size, speed and accuracy. Basic Pitch is polyphonic, instrument-agnostic and small (≈0.9 MB). |
 | Inference runtime | TF.js WebGL → WASM (SIMD) → CPU | Best available backend is picked automatically; software WebGL is detected and skipped in favour of WASM |
 | Source separation | **SCNet** int8 ONNX on **onnxruntime-web** (WASM, multi-threaded when the page is cross-origin isolated); the optional server runs the same model faster | MIT-licensed weights (Demucs weights are research-only, so it was removed), trained on MUSDB18-HQ, whose songs are "educational purposes only" (a grey area, noted on the Credits page and in `public/models/scnet/README.md`); 13 MB; the vocals stem feeds the right-hand melody, the accompaniment stem has no drums or vocals |
 | Piano sound | Own Web Audio sampler + **Salamander Grand V3** (5 velocity layers) and **Upright KW** | Tone.js's Sampler has no velocity layers and doesn't run in `OfflineAudioContext` exports; our engine runs identically live and offline |
@@ -107,7 +108,7 @@ The Studio's view (piano roll or sheet music) goes full screen with **F** or its
 ## Known limitations
 
 * **Transcription is an estimate.** On solo piano it is good (note-onset F1 ≈ 0.94 on our rendered benchmark); on dense full mixes it is noticeably worse — use the *Full song* preset with "Separate vocals & drums" (in the browser or on the processing server), or edit the result. The UI labels every audio transcription as AI-estimated.
-* Sustain pedal is not transcribed from audio (Basic Pitch doesn't predict it); note durations already include the ringing. MIDI imports keep their pedal.
+* The sustain pedal is not heard directly: the piano models work it out from where the notes end (see TRANSCRIPTION.md, note length), and other audio songs get an automatic pedal from the notes. MIDI imports keep their pedal.
 * Hand assignment and the Easy/Medium arrangements are heuristics — good starting points, not engraved editions. The same goes for sheet music written from audio: bar lines depend on the estimated beat and meter, and Hard keeps the performance's timing.
 * Sound from other sites: the **Computer sound** tab records another tab's sound with the browser's screen-sharing dialog (Chrome / Edge on a computer, real time; `src/lib/audio/tabAudio.ts`). Phones can't share another app's sound with a website; there a screen recording uploaded as a video does the same. The YouTube tab (embedded player, server download) was removed in 2026-11.
 * Video export needs WebCodecs for the fast path; older browsers fall back to real-time WebM recording.

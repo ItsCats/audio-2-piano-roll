@@ -286,7 +286,7 @@ A typed-array port of Basic Pitch's `output_to_notes_polyphonic` (peak-picked on
 
 * **Hands**: per 1.5 s window the split point is the widest pitch gap among sounding notes (biased toward middle C and the previous split, median-smoothed); chords struck together are checked for reach. Notes still held from earlier onsets are handled per level by the playability pass (section 7).
 * **Tempo & beats**: onset-strength envelope at 100 fps → autocorrelation with a log-normal tempo prior plus the periodicity of the lowest voice → dynamic-programming beat tracker → meter and downbeat. There is no tempo answer key for the real recordings; doubled or halved tempi still occur.
-* **Key**: Krumhansl–Schmuckler profiles on a duration-weighted pitch-class histogram; drives sharps/flats in labels.
+* **Key** (`theory.ts detectKey`): of the 24 keys, the one with the fewest notes outside its scale (minor's raised 6th and 7th count half), helped by a small Krumhansl–Schmuckler term (how much the duration-weighted pitch classes center on the tonic), a slight lean to major and to fewer sharps or flats. Matched the key signature on 86.6% of 492 played pieces (Gangqinpu validation split). Drives sharps/flats in labels and the sheet's key signature.
 
 ## 7. Difficulty levels
 
