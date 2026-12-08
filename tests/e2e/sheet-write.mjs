@@ -387,7 +387,7 @@ try {
     const hidden = await page.evaluate(({ x, y }) => !document.elementFromPoint(x, y)?.closest('[data-testid="sheet-music"]'), { x: c0.x + 1, y: c0.top + (c0.bottom - c0.top) * 0.45 });
     const st = await status(page);
     await page.screenshot({ path: path.join(shots, 'w-phone-start.png') });
-    check('phone: the score opens in Add mode with the cursor in view; the status says to tap the staff', !!c0 && !hidden && /tap the staff/.test(st) && (await page.getByTestId('sheet-add').getAttribute('aria-pressed')) === 'true', { c0, st, hidden });
+    check('phone: the score opens in Write mode with the cursor in view; the status says to tap a key or the staff', !!c0 && !hidden && /tap a key or the staff/.test(st) && (await page.locator('[data-testid="sheet-edit-dock"][data-writing="true"]').count()) === 1, { c0, st, hidden });
     // tap the treble staff a little after the cursor (bar 1, beat 1)
     await edit(page, () => page.touchscreen.tap(c0.x + 1, c0.top + (c0.bottom - c0.top) * 0.45));
     const s = await savedWhen(page, id, (s) => s.arrangements.hard.notes.length === 1);

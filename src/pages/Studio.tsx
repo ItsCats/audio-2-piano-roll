@@ -83,6 +83,7 @@ const guitarShown = (song: Song | null | undefined, view: boolean): boolean => v
 const loadSheetView = () => import('../components/studio/SheetMusicView');
 const SheetMusicView = lazy(() => loadSheetView().then((m) => ({ default: m.SheetMusicView })));
 const SheetEditBar = lazy(() => import('../components/studio/sheet/SheetEditBar').then((m) => ({ default: m.SheetEditBar })));
+const SheetPianoStrip = lazy(() => import('../components/studio/sheet/SheetPiano').then((m) => ({ default: m.SheetPianoStrip })));
 let warmed = false;
 /**
  * Starts loading the notation code when the switch is approached, so the sheet shows sooner. Not
@@ -285,6 +286,7 @@ function useStudioKeyboard(computerKeys: boolean) {
           st.selection.size > 0 || !!st.markSel,
           !!(document.activeElement as HTMLElement | null)?.closest?.('[data-testid="sheet-scroll"]'),
           useSheetUi.getState().addMode,
+          !!useSheetUi.getState().barSel && useSheetUi.getState().barSel!.key === `${st.song?.id}:${st.difficulty}`,
         );
         if (a) {
           e.preventDefault();
@@ -527,6 +529,8 @@ export default function StudioPage() {
   // the sheet's edit tools: a row under the header, a dock above the transport, or (a phone held
   // sideways) a column beside the music that the sheet view draws itself
   const sheetTools = useSheetDockLayout();
+  const writing = useSheetUi((s) => s.addMode);
+  const writePiano = useSettings((s) => s.sheet.writePiano);
   const [computerKeys, setComputerKeys] = useState(false);
   const importDemo = useImport((s) => s.importDemo);
   const guitarView = useGuitarUi((s) => s.view);
@@ -784,6 +788,12 @@ export default function StudioPage() {
             <PianoRollView />
           )}
         </FullscreenStage>
+        {/* Write mode on a computer: a piano under the music (a key writes that note at the cursor) */}
+        {editMode && !guitarOn && view === 'sheet' && sheetTools === 'row' && writing && writePiano && (
+          <Suspense fallback={<div className="h-[121px] border-t border-ink-800 bg-ink-900" />}>
+            <SheetPianoStrip />
+          </Suspense>
+        )}
         {/* phones and tablets: the sheet's edit tools as a dock above the transport */}
         {editMode && !guitarOn && view === 'sheet' && sheetTools === 'dock' && (
           <Suspense fallback={null}>

@@ -18,6 +18,7 @@ import { useSheetUi } from '../../../state/sheetUi';
 import { useStudio } from '../../../state/studioStore';
 import { getPlayer } from '../../../state/playback';
 import { cursorAfterNotes, nextLength, writeState } from './sheetWrite';
+import { selectBar } from './sheetBars';
 import { snapForLength } from '../../../lib/sheet/write';
 
 export interface SheetGhost {
@@ -38,10 +39,39 @@ interface OverlayState {
   marquee: { x0: number; y0: number; x1: number; y1: number } | null;
   /** Boxes of the selected noteheads: each gets a ring, drawn above the playback cursor. */
   sel: { x: number; y: number; w: number; h: number }[];
+  /** The bar a click would select (the pointer is over its bar number area), or null. */
+  barHover: number | null;
   set: (p: Partial<Omit<OverlayState, 'set'>>) => void;
 }
 
-export const useSheetOverlay = create<OverlayState>((set) => ({ ghost: null, ring: null, marquee: null, sel: [], set: (p) => set(p) }));
+export const useSheetOverlay = create<OverlayState>((set) => ({ ghost: null, ring: null, marquee: null, sel: [], barHover: null, set: (p) => set(p) }));
+
+/**
+ * The bar whose bar number area is under a point: the band above the treble staff (where the bar
+ * numbers are), clear of the notes' usual ledger lines, or null.
+ */
+export function barHeadAt(r: SheetRenderer, p: { x: number; y: number }): number | null {
+  const sc = r.drawnScore;
+  if (!sc) return null;
+  for (let m = 0; m < sc.measureCount; m++) {
+    const b = r.box(m);
+    const tops = r.staffTopsAt(m);
+    if (!b || !tops || !b.gap) continue;
+    if (p.x >= b.x && p.x <= b.x + b.w && p.y >= tops[0] - b.gap * 4.6 && p.y <= tops[0] - b.gap * 2.2) return m;
+  }
+  return null;
+}
+
+/** The bar under a point anywhere on its staves (a long press on a phone), or null. */
+export function barUnder(r: SheetRenderer, p: { x: number; y: number }): number | null {
+  const sc = r.drawnScore;
+  if (!sc) return null;
+  for (let m = 0; m < sc.measureCount; m++) {
+    const b = r.box(m);
+    if (b && p.x >= b.x && p.x <= b.x + b.w && p.y >= b.top && p.y <= b.bottom) return m;
+  }
+  return null;
+}
 
 /** The marking under a point, as a selection id (lib/sheet/marks.ts resolveMark), or null. */
 export function markUnder(r: SheetRenderer, x: number, y: number, pointerType: string): string | null {
@@ -147,6 +177,19 @@ export function useSheetPointer(opts: {
     navigator.vibrate?.(12);
     useSheetUi.getState().set({ menu: { x: d.cx, y: d.cy, touch: true, chordIds, barIds }, chips: [] });
   };
+  /** A long press on the paper of a bar (touch): select the bar and open the bar tools. */
+  const longPressBar = (d: Down) => {
+    const r = opts.renderer();
+    if (down.current !== d || d.moved || !r) return;
+    const m = barUnder(r, d);
+    if (m === null) return;
+    d.mode = 'done';
+    pressedAt.current = performance.now();
+    navigator.vibrate?.(12);
+    useSheetOverlay.getState().set({ ghost: null });
+    selectBar(m);
+    useSheetUi.getState().set({ barsSheet: true, picker: null });
+  };
   /** Chips for notes close together under the pointer (repeated taps cycle through them). */
   const pick = (hits: NoteHit[], p: { x: number; y: number }, touch: boolean): NoteHit | null => {
     if (!hits.length) {
@@ -186,6 +229,17 @@ export function useSheetPointer(opts: {
       }
     }
     const base: Down = { x: p.x, y: p.y, cx: e.clientX, cy: e.clientY, t: performance.now(), type: e.pointerType, hit: null, moved: false, mode: 'tap', additive: e.shiftKey || e.ctrlKey || e.metaKey };
+    // a click on a bar's number area selects the bar (Shift: from the first one selected)
+    if (!touch && !r.notesAt(p.x, p.y, e.pointerType).length) {
+      const bm = barHeadAt(r, p);
+      if (bm !== null && !markUnder(r, p.x, p.y, e.pointerType)) {
+        selectBar(bm, e.shiftKey);
+        useSheetOverlay.getState().set({ ghost: null, barHover: null });
+        down.current = null;
+        e.preventDefault();
+        return;
+      }
+    }
     if (ui.addMode) {
       // a click right on a notehead selects that note and puts the cursor after it (a tap: on release)
       const on = headAt(r, p);
@@ -195,7 +249,13 @@ export function useSheetPointer(opts: {
         e.preventDefault();
         return;
       }
-      down.current = { ...base, mode: 'add' };
+      const d: Down = { ...base, mode: 'add' };
+      down.current = d;
+      if (touch) {
+        clearPress();
+        pressTimer.current = window.setTimeout(() => longPressBar(d), 550);
+        return;
+      }
       const s = r.slotAt(p.x, p.y);
       useSheetOverlay.getState().set({ ghost: ghostAt(s) });
       return;
@@ -222,7 +282,7 @@ export function useSheetPointer(opts: {
       const d: Down = { ...base, hit: hits[0] ?? null };
       down.current = d;
       clearPress();
-      if (d.hit) pressTimer.current = window.setTimeout(() => longPress(d), 500);
+      pressTimer.current = d.hit ? window.setTimeout(() => longPress(d), 500) : window.setTimeout(() => longPressBar(d), 550);
       return;
     }
     const hit = pick(hits, p, false);
@@ -273,10 +333,15 @@ export function useSheetPointer(opts: {
     const d = down.current;
     const ui = useSheetUi.getState();
     if (!d) {
+      if (e.pointerType === 'touch') return;
+      // over a bar number area: that bar would be selected
+      const bm = r.notesAt(p.x, p.y, e.pointerType).length ? null : barHeadAt(r, p);
+      const ov = useSheetOverlay.getState();
+      if (bm !== ov.barHover) ov.set({ barHover: bm });
       // Add mode hover: the note that a click would place
-      if (ui.addMode && e.pointerType !== 'touch') {
-        const s = r.slotAt(p.x, p.y);
-        useSheetOverlay.getState().set({ ghost: ghostAt(s) });
+      if (ui.addMode) {
+        const s = bm === null ? r.slotAt(p.x, p.y) : null;
+        ov.set({ ghost: ghostAt(s) });
       }
       return;
     }
@@ -391,7 +456,7 @@ export function useSheetPointer(opts: {
   };
 
   const onPointerLeave = () => {
-    if (!down.current) useSheetOverlay.getState().set({ ghost: null });
+    if (!down.current) useSheetOverlay.getState().set({ ghost: null, barHover: null });
   };
 
   const onDoubleClick = (e: React.MouseEvent) => {

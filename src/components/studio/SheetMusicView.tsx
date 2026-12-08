@@ -17,7 +17,7 @@ import { barMarkRefs, markSelOfHit } from '../../state/sheetMarks';
 import { useSheetDockLayout, useSheetUi } from '../../state/sheetUi';
 import { SheetHelp } from './sheet/SheetHelp';
 import { SheetShowMenu } from './sheet/SheetShowMenu';
-import { SheetEditBar, DOCK_PAD } from './sheet/SheetEditBar';
+import { SheetEditBar, DOCK_PAD, DOCK_PAD_WRITE } from './sheet/SheetEditBar';
 import { SheetEditOverlay } from './sheet/SheetEditOverlay';
 import { SheetContextMenu } from './sheet/SheetContextMenu';
 import { useSheetOverlay, useSheetPointer } from './sheet/useSheetPointer';
@@ -424,7 +424,7 @@ export function SheetMusicView() {
     const r = el.getBoundingClientRect();
     const v = sc.getBoundingClientRect();
     const top = v.top + 64;
-    const bottom = v.bottom - (dock ? DOCK_PAD : 0) - 16;
+    const bottom = v.bottom - (dock ? (addMode ? DOCK_PAD_WRITE : DOCK_PAD) : 0) - 16;
     if (r.top >= top && r.bottom <= bottom) return;
     userScrollAt.current = performance.now();
     sc.scrollTop += r.top - top - Math.max(0, (bottom - top) * 0.3);
@@ -470,7 +470,8 @@ export function SheetMusicView() {
 
   const touchUi = layout !== 'row';
   const zoomHint = editMode && touchUi && !zoomHintClosed && zoom < 0.9 && status === 'ready';
-  const banner = editMode && (added || zoomHint || (touchUi && addMode));
+  // (the phone's write pad has its own Done; sideways, the rail has no room for one)
+  const banner = editMode && (added || zoomHint || (layout === 'rail' && addMode));
   return (
     <>
     <div
@@ -524,7 +525,7 @@ export function SheetMusicView() {
           )}
         </div>
       </div>
-      <div ref={pageRef} className="mx-auto -mt-12 w-full max-w-[1180px] px-0 pb-24 sm:px-4" style={dock ? { paddingBottom: DOCK_PAD } : undefined}>
+      <div ref={pageRef} className="mx-auto -mt-12 w-full max-w-[1180px] px-0 pb-24 sm:px-4" style={dock ? { paddingBottom: addMode ? DOCK_PAD_WRITE : DOCK_PAD } : undefined}>
         <div className="min-h-full bg-white px-2 pt-14 pb-10 text-black shadow-xl sm:rounded-b-lg sm:px-5">
           <div className="mb-3 px-2 text-center">
             <h2 className="font-serif text-[22px] leading-tight font-semibold break-words text-black sm:text-[26px]">{song.title || 'Untitled'}</h2>
@@ -558,6 +559,7 @@ export function SheetMusicView() {
               <div ref={hostRef} className="relative" />
               {editMode && <SheetEditOverlay />}
               {editMode && addMode && status === 'ready' && <WriteCursor renderer={() => rendererRef.current} tick={drawTick} />}
+              {editMode && status === 'ready' && <BarSelection renderer={() => rendererRef.current} tick={drawTick} />}
               <div ref={tintRef} className="pointer-events-none absolute top-0 left-0 hidden rounded-sm bg-accent-500/10" />
               <div ref={cursorRef} className="pointer-events-none absolute top-0 left-0 hidden w-[3px] rounded-full bg-accent-500/80" data-testid="sheet-cursor" />
               {status !== 'ready' && (
@@ -604,7 +606,7 @@ export function SheetMusicView() {
               Undo
             </Button>
           </div>
-        ) : touchUi && addMode ? (
+        ) : layout === 'rail' && addMode ? (
           <div className="pointer-events-auto flex items-center gap-2 rounded-xl bg-accent-500 py-1 pr-1 pl-3 text-[13px] font-medium text-white shadow-lg" data-testid="sheet-add-banner">
             Tap the staff to place a note
             <button type="button" className="focus-ring h-11 rounded-lg bg-white/15 px-3 text-[13px] hover:bg-white/25" onClick={() => useSheetUi.getState().set({ addMode: false })}>
@@ -672,5 +674,60 @@ function WriteCursor({ renderer, tick }: { renderer: () => SheetRenderer | null;
       data-hand={c!.hand}
       data-pos={c!.pos}
     />
+  );
+}
+
+/**
+ * The bars selected for the bar tools: a tint over each bar (both staves) and its label, and the
+ * bar the pointer is over when a click would select it (useSheetPointer: the bar number area).
+ */
+function BarSelection({ renderer, tick }: { renderer: () => SheetRenderer | null; tick: number }) {
+  const sel = useSheetUi((s) => s.barSel);
+  const song = useStudio((s) => s.song);
+  const level = useStudio((s) => s.difficulty);
+  const hover = useSheetOverlay((s) => s.barHover);
+  void tick;
+  const r = renderer();
+  const sc = r?.drawnScore;
+  if (!r || !sc || !song) return null;
+  const rect = (m: number) => {
+    const b = r.box(m);
+    const tops = r.staffTopsAt(m);
+    if (!b || !tops || !b.gap) return null;
+    return { x: b.x, y: tops[0] - b.gap * 3.2, w: b.w, h: tops[1] - tops[0] + b.gap * 7.4 };
+  };
+  const rects: { m: number; x: number; y: number; w: number; h: number }[] = [];
+  const on = sel && sel.key === `${song.id}:${level}`;
+  if (on) {
+    const last = sc.measureCount - 1;
+    for (let m = Math.max(0, Math.min(sel.from, sel.to)); m <= Math.min(last, Math.max(sel.from, sel.to)); m++) {
+      const q = rect(m);
+      if (q) rects.push({ m, ...q });
+    }
+  }
+  const hv = hover !== null && !(on && hover >= Math.min(sel!.from, sel!.to) && hover <= Math.max(sel!.from, sel!.to)) ? rect(hover) : null;
+  if (!rects.length && !hv) return null;
+  const k = sc.time.pickup ? 0 : 1;
+  const lo = on ? Math.min(sel!.from, sel!.to) : 0;
+  const hi = on ? Math.max(sel!.from, sel!.to) : 0;
+  return (
+    <svg className="pointer-events-none absolute inset-0 z-[9] h-full w-full overflow-visible" aria-hidden data-testid="sheet-bar-sel" data-from={on ? lo : undefined} data-to={on ? hi : undefined}>
+      {rects.map((q) => (
+        <rect key={q.m} x={q.x} y={q.y} width={q.w} height={q.h} rx={4} fill="rgba(109,140,255,0.13)" stroke="rgba(109,140,255,0.75)" strokeWidth={1.2} />
+      ))}
+      {rects.length > 0 && (
+        <text x={rects[0].x + 2} y={rects[0].y - 4} fontSize={12} fontWeight={600} fill="#4a63d8">
+          {lo === hi ? `Bar ${lo + k}` : `Bars ${lo + k}–${hi + k}`}
+        </text>
+      )}
+      {hv && (
+        <g data-testid="sheet-bar-hover">
+          <rect x={hv.x} y={hv.y} width={hv.w} height={hv.h} rx={4} fill="rgba(109,140,255,0.06)" stroke="rgba(109,140,255,0.45)" strokeDasharray="4 3" />
+          <text x={hv.x + 2} y={hv.y - 4} fontSize={11} fill="#4a63d8">
+            Select bar {hover! + k}
+          </text>
+        </g>
+      )}
+    </svg>
   );
 }

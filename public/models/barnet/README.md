@@ -1,7 +1,8 @@
 # Barline model (ONNX)
 
 Our own small network that finds the beats, bar lines, time signature and pickup in a **played-in MIDI
-file** (one recorded on a keyboard, whose own tempo map doesn't fit its notes). The app runs it on
+file** (one recorded on a keyboard, whose own tempo map doesn't fit its notes) and in the notes of a
+song made from audio. The app runs it on
 MIDI import when it would otherwise have to guess the beats (`src/lib/sheet/barnet/`), and writes the
 sheet music's bars, time signature, pickup and tempo marks from it. Any failure keeps the old estimate.
 
@@ -27,7 +28,7 @@ sheet music's bars, time signature, pickup and tempo marks from it. Any failure 
 
 ## How it was made
 
-Trained from scratch on scores from **PDMX** (Phillip Long, Zachary Novack, Taylor Berg-Kirkpatrick,
+Round 1 was trained from scratch on scores from **PDMX** (Phillip Long, Zachary Novack, Taylor Berg-Kirkpatrick,
 Julian McAuley, "PDMX: A Large-Scale Public Domain MusicXML Dataset for Symbolic Music Processing",
 2024; dataset CC BY 4.0, Zenodo record 15571083), using only scores marked public domain or CC0 with no
 license conflict, solo piano, 16–400 bars. The scores' bar lines gave the answers (beats, bar starts,
@@ -36,16 +37,27 @@ slower, like a slow intro into a fast verse), phrase
 slowdowns, fermatas, uneven timing, rolled chords, pedal, dropped and added notes. No score files are
 included here.
 
+This file is **round 2**: it started from round 1 and trained 3 more hours on the same PDMX scores
+(lower learning rate), with 40% of the practice songs made to look like the notes an audio
+transcription writes: missed notes (more of the soft and inner ones), ghost notes an octave or a
+twelfth up, long notes chopped into repeated onsets, looser timing, squashed velocities and no pedal.
+Same input, output and size as round 1.
+
 Tuned (decoder settings) on the validation split and measured once on the test split of the Gangqinpu
 dataset (CC BY-NC-SA 4.0); none of it was used for training and none of it is in this repository.
-On that test split (503 played songs), bar starts found within 70 ms: F = 0.76 (the app's old beat
-guess: 0.50); time signature exactly right: 81%.
+On that test split (503 played songs), bar starts found within 70 ms: F = 0.77 (round 1: 0.76; the
+app's old beat guess: 0.50); time signature exactly right: 81% (round 1: 81%); pickup right: 86%
+(round 1: 87%). On transcribed-looking versions of the same 503 songs (made with fixed seeds the way
+round 2's practice songs are): F = 0.70 (round 1: 0.66).
 
 ## Songs made from audio
 
 The same model also runs on the notes of a transcribed recording (`src/lib/sheet/barnet/transcribed.ts`,
-rules in `audio.ts`). There the beat tracker keeps its beats unless the model clearly hears better ones
-at the same tempo; the model moves beat 1 (and with it the pickup) and picks 3 or 4 beats per bar when
-its downbeat activation is clearly more bar-like than the tracker's guess. A newer model with the same
+rules in `audio.ts`). There the beat tracker keeps its beats unless the model hears different, stronger
+ones at the same tempo; the model moves beat 1 (and with it the pickup) and picks 3 or 4 beats per bar
+when its downbeat activation is more bar-like than the tracker's guess. The rules' thresholds were
+re-tuned for round 2 on the transcribed-looking validation songs; on the transcribed-looking test songs
+the sheet's bar lines are found within 70 ms with F = 0.58 (round 1 with its rules: 0.55; the beat
+tracker alone: 0.47). A newer model with the same
 input and output only needs this file replaced (and `MODEL_VERSION` in `run.ts` raised, the cache key).
 

@@ -1,12 +1,13 @@
 /**
  * The barline model on a song made from audio: the beat tracker (music/beats.ts estimateTempo) keeps
- * its beats when they are fine; the model decides where beat 1 is (the downbeat phase, and with it
- * the pickup) and the beats per bar, and replaces the beats only where it clearly hears them better.
+ * its beats when the model agrees with them; the model decides where beat 1 is (the downbeat phase,
+ * and with it the pickup) and the beats per bar, and replaces the beats where it hears them better.
  *
- * Rules (thresholds tuned on the odd BabySlakh tracks, checked on the even ones):
+ * Rules (first set on the odd BabySlakh tracks, checked on the even ones; re-tuned for the round-2
+ * model on transcribed-looking versions of the Gangqinpu validation songs, checked on BabySlakh):
  * - beats: the model's beats replace the tracker's when both are at the same tempo level (within
- *   15 %), they disagree (beat F < 0.8 at ±70 ms) and the model's own beat activation is clearly
- *   higher on its beats than on the tracker's (by BEAT_GAIN);
+ *   15 %), they disagree (beat F < BEAT_AGREE at ±70 ms) and the model's own beat activation is
+ *   at least as high on its beats as on the tracker's (BEAT_GAIN);
  * - bars: the model's downbeat activation at the beats, averaged per (beats per bar, phase); the
  *   best phase replaces the tracker's when it is clearly more bar-like (DOWNBEAT_GAIN) — the
  *   tracker's own bar guess from bass and onset accents is often a beat off;
@@ -19,13 +20,13 @@ import type { TempoInfo } from '../../music/types';
 import { atBeats, decodeBars, type BarResult } from './decode';
 
 /** Beat F between the tracker's and the model's beats below this: they disagree. */
-export const BEAT_AGREE = 0.8;
+export const BEAT_AGREE = 0.95;
 /** Mean beat activation on the model's beats over the tracker's by at least this: the model's beats. */
-export const BEAT_GAIN = 0.025;
+export const BEAT_GAIN = 0;
 /** Tempo levels within this ratio count as the same level. */
 const SAME_LEVEL = 0.15;
 /** Downbeat contrast gain (mean activation on bar starts minus elsewhere) needed to move beat 1. */
-export const DOWNBEAT_GAIN = 0.12;
+export const DOWNBEAT_GAIN = 0.04;
 
 export type Activations = [Float32Array, Float32Array, Float32Array];
 

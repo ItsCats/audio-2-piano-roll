@@ -167,6 +167,48 @@ export function chordOp(ctx: SheetCtx, at: { cursor: number; hand: WriteHand; le
   return { edit: res, cursor: at.cursor, midi };
 }
 
+/**
+ * Adds a tone of an exact pitch (an on-screen piano key) to the chord just written; the cursor
+ * stays. Null when no chord of the hand ends at the cursor.
+ */
+export function chordPitchOp(ctx: SheetCtx, at: { cursor: number; hand: WriteHand; midi: number }): WriteResult | null {
+  const chord = chordEndingAt(ctx, at.hand, at.cursor);
+  if (!chord) return null;
+  const midi = onPiano(at.midi);
+  if (chord.notes.some((n) => n.midi === midi)) return { edit: null, cursor: at.cursor };
+  const n = newNote(ctx, at.hand, midi, chord.on, at.cursor);
+  return { edit: finish(ctx, [...ctx.song.arrangements[ctx.level].notes, n], new Set([n.id]), [...chord.notes.map((x) => x.id), n.id]), cursor: at.cursor };
+}
+
+/**
+ * A piano key at the cursor: that exact pitch (no key-signature guess), written like a letter, or
+ * added to the chord just written (`chord`: Shift+click, or the Chord toggle on a phone). With no
+ * chord ending at the cursor a chord tone is written as a new note. `chord` in the result: it was
+ * added to a chord.
+ */
+export function writePitchOp(ctx: SheetCtx, at: { cursor: number; hand: WriteHand; midi: number; len: number; chord?: boolean }): WriteResult & { chord: boolean } {
+  if (at.chord) {
+    const r = chordPitchOp(ctx, at);
+    if (r) return { ...r, chord: true };
+  }
+  return { ...writeOp(ctx, { cursor: at.cursor, hand: at.hand, midi: onPiano(at.midi), len: at.len }), chord: false };
+}
+
+/**
+ * The first key (a C) of the on-screen piano for a hand: the right hand from C4 (to C6 with two
+ * octaves), the left hand from C2 (to C4); a narrow piano (about an octave) starts the left hand
+ * at C3, around the bass staff. With `near` (the hand's last note): the octave that shows it.
+ */
+export function pianoStartFor(hand: WriteHand, whites: number, near?: number | null): number {
+  const base = hand === 'R' ? 60 : whites >= 14 ? 36 : 48;
+  if (near === null || near === undefined) return base;
+  const span = Math.max(1, Math.floor(whites / 7)) * 12;
+  let s = base;
+  while (near < s && s > 24) s -= 12;
+  while (near >= s + span && s + 12 <= 96) s += 12;
+  return s;
+}
+
 /** A rest at the cursor: the hand's notes in its span go (a note sounding into it is cut); the cursor moves past it. */
 export function restOp(ctx: SheetCtx, at: { cursor: number; hand: WriteHand; len: number }): WriteResult {
   const on = Math.max(0, at.cursor);

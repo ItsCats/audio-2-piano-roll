@@ -17,6 +17,7 @@ import { easyMediumFromHard } from '../../../lib/songs';
 import type { Articulation, DynamicValue, SheetMark } from '../../../lib/music/types';
 import { DYNAMIC_VALUES } from '../../../lib/music/types';
 import { moveCursor, setWriteLength, switchHand, toggleWriteDot, toggleWriteTriplet, writeBack, writeLetter, writeRest } from './sheetWrite';
+import { sheetBars } from './sheetBars';
 
 const sel = () => useStudio.getState().selection;
 const selectedMidis = () => {
@@ -169,8 +170,10 @@ export function performSheetAction(a: SheetAction): boolean {
       return true;
     case 'escape':
       if (ui.help) ui.set({ help: false });
+      else if (ui.barsMenu || ui.barsSheet) ui.set({ barsMenu: false, barsSheet: false });
       else if (ui.picker || ui.panel) ui.set({ picker: null, panel: null });
       else if (ui.menu) ui.set({ menu: null });
+      else if (ui.barSel) ui.set({ barSel: null });
       else if (ui.addMode) ui.set({ addMode: false });
       else st.clearSelection();
       return true;
@@ -245,6 +248,10 @@ export function performSheetAction(a: SheetAction): boolean {
       return true;
     case 'writeBack':
       writeBack();
+      return true;
+    case 'bars':
+      if (a.op === 'paste') sheetBars.paste();
+      else sheetBars[a.op]();
       return true;
   }
 }
