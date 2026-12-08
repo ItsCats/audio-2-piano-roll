@@ -91,6 +91,17 @@ describe('creating a share link', () => {
     expect((await create(deps, payload(), { origin: 'https://custom.example' })).status).toBe(201);
   });
 
+  it('accepts the site it is called on when Netlify gives no URL variables (deploy previews)', async () => {
+    const { deps } = setup();
+    vi.stubEnv('URL', '');
+    vi.stubEnv('DEPLOY_PRIME_URL', '');
+    vi.stubEnv('DEPLOY_URL', '');
+    vi.stubEnv('EXTRA_ALLOWED_ORIGINS', '');
+    expect((await create(deps, payload(), { origin: SITE })).status).toBe(201);
+    expect((await create(deps, payload(), { origin: 'https://evil.example' })).status).toBe(403);
+    expect((await report(deps, { id: 'nope', reason: 'spam' }, 'https://evil.example')).status).toBe(403);
+  });
+
   it('refuses invalid data, with the reason', async () => {
     const { kv, deps } = setup();
     const p = payload();

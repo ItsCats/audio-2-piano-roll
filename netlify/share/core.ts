@@ -89,8 +89,20 @@ export function json(status: number, body: unknown, headers: Record<string, stri
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...NO_STORE, ...headers } });
 }
 
-export function allowedOrigin(origin: string | null): boolean {
+/**
+ * Whether a POST comes from the app: its Origin is the site the function was called on (`reqUrl`;
+ * Netlify doesn't always give functions URL / DEPLOY_PRIME_URL at run time, e.g. on deploy
+ * previews) or one of the configured origins.
+ */
+export function allowedOrigin(origin: string | null, reqUrl?: string): boolean {
   if (!origin) return false;
+  if (reqUrl) {
+    try {
+      if (new URL(reqUrl).origin === origin) return true;
+    } catch {
+      /* not a URL: check the list */
+    }
+  }
   const allowed = [env('URL'), env('DEPLOY_PRIME_URL'), env('DEPLOY_URL'), ...env('EXTRA_ALLOWED_ORIGINS').split(',')].map((s) => s.trim()).filter(Boolean);
   return allowed.includes(origin);
 }
@@ -232,7 +244,7 @@ async function readBody(req: Request, max: number): Promise<Uint8Array | null> {
 
 async function createShare(req: Request, deps: Deps): Promise<Response> {
   const origin = req.headers.get('origin');
-  if (!allowedOrigin(origin)) return json(403, { error: 'Forbidden origin' });
+  if (!allowedOrigin(origin, req.url)) return json(403, { error: 'Forbidden origin' });
   const { kv } = deps;
   const now = (deps.now ?? Date.now)();
   const ipHash = ipHashOf(clientIp(req, deps));
@@ -335,7 +347,7 @@ export function shareIdIn(s: string): string | null {
 
 export async function handleReport(req: Request, deps: Deps): Promise<Response> {
   if (req.method !== 'POST') return json(405, { error: 'Method not allowed' }, { Allow: 'POST' });
-  if (!allowedOrigin(req.headers.get('origin'))) return json(403, { error: 'Forbidden origin' });
+  if (!allowedOrigin(req.headers.get('origin'), req.url)) return json(403, { error: 'Forbidden origin' });
   const { kv } = deps;
   const now = (deps.now ?? Date.now)();
   const ipHash = ipHashOf(clientIp(req, deps));
