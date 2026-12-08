@@ -10,7 +10,10 @@ const TOUCH: [string, string][] = [
   ['Press and hold a note', 'More actions: select the chord or the bar, fingering, hands, delete'],
   ['More', 'Taps add notes to the selection, or take them out'],
   ['Add, then tap the staff', 'Place a note at that pitch (Undo in the message takes it back)'],
-  ['Rest · L/R · Back', 'While adding: skip ahead with a rest, switch hands, or take back the last note'],
+  ['Piano keys', 'While writing: tap a key to write that note at the cursor. ‹ Oct › moves the piano'],
+  ['Chord', 'While on, each key you tap joins the chord just written'],
+  ['Rest · L/R · ⌫', 'While writing: skip ahead with a rest, switch hands, or take back the last note'],
+  ['Press and hold a bar', 'Select it for the bar tools: copy, paste, repeat, insert, clear or delete bars'],
   ['Notes · Marks · Bar', 'Fix notes; add fingering, dynamics, slurs, pedal and words; change key, time or tempo'],
 ];
 
@@ -20,6 +23,8 @@ const TIPS = [
   'Staccato, accents, dynamics and hairpins change how the notes play. Slurs, words and fingering only change the page.',
   'A tempo mark changes the playback speed only in songs without a recording or hand video.',
   'Repeats are written out: edit each time through.',
+  'Bar tools work on whole bars of both hands, unless you pick one hand. Repeat, insert and delete move the music after them; clear keeps the time.',
+  'Paste goes to the cursor’s bar and writes over what is there. It adds bars at the end when needed.',
   'Undo (Ctrl/⌘+Z, or the arrow in the tools) takes back any edit, including loudness changes.',
 ];
 

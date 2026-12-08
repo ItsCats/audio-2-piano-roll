@@ -18,6 +18,7 @@ import {
   toggleDot,
   writeLength,
   writeOp,
+  writePitchOp,
   type Letter,
   type WriteHand,
   type WriteResult,
@@ -93,6 +94,19 @@ export function writeLetter(letter: Letter, chord: boolean): void {
   audition([midi]);
 }
 
+/**
+ * A key of the on-screen piano: that exact pitch at the cursor (`chord`: Shift+click, or the phone's
+ * Chord toggle: added to the chord just written). It sounds (the piano plays it when pressed).
+ */
+export function writePitch(midi: number, chord: boolean): void {
+  const ctx = sheetCtx();
+  if (!ctx) return;
+  const hand = useSheetUi.getState().writeHand;
+  const cursor = writeState(ctx)[hand];
+  const r = writePitchOp(ctx, { cursor, hand, midi, len: nextLength(ctx), chord });
+  run(ctx, hand, r, midi);
+}
+
 /** 0: a rest at the cursor. */
 export function writeRest(): void {
   const ctx = sheetCtx();
@@ -157,12 +171,14 @@ export function cursorAfterNotes(ids: number[]): void {
 }
 
 /** "Next: quarter note · right hand · bar 3, beat 2 · type A–G" */
-export function writeStatus(ctx: SheetCtx, touch: boolean): string {
+export function writeStatus(ctx: SheetCtx, touch: boolean, piano = false): string {
   const hand = useSheetUi.getState().writeHand;
   const pos = writeState(ctx)[hand];
   const { bar, beat } = barBeat(ctx, pos);
   const len = nextLength(ctx);
-  return `Next: ${lengthName(len)} note · ${hand === 'L' ? 'left' : 'right'} hand · bar ${bar}, beat ${beat} · ${touch ? 'tap the staff' : 'type A–G'}`;
+  const ui = useSheetUi.getState();
+  const how = touch ? (ui.chordNext ? 'taps add to the chord' : 'tap a key or the staff') : piano ? 'type A–G or click a key' : 'type A–G';
+  return `Next: ${lengthName(len)} note · ${hand === 'L' ? 'left' : 'right'} hand · bar ${bar}, beat ${beat} · ${how}`;
 }
 
 /** The hand and position the cursor of the open song is drawn at (null outside Write mode). */

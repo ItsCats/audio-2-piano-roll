@@ -29,9 +29,11 @@ export interface SheetSettings {
   chords: boolean;
   /** The pedal used for playback written as pedal marks. */
   pedal: boolean;
+  /** Write mode on a computer: the piano strip under the sheet ("Piano" in the Write tools). */
+  writePiano: boolean;
 }
 
-export const DEFAULT_SHEET: SheetSettings = { view: 'roll', zoom: null, paper: 'auto', follow: true, dynamics: true, chords: false, pedal: false };
+export const DEFAULT_SHEET: SheetSettings = { view: 'roll', zoom: null, paper: 'auto', follow: true, dynamics: true, chords: false, pedal: false, writePiano: true };
 
 export interface SavedExportPreset {
   id: string;

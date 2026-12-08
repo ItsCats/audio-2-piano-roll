@@ -18,7 +18,11 @@ import { toggleStageFullscreen, useStageFullscreen } from '../../../state/fullsc
 import { cn } from '../../ui';
 import { Tool, Sep } from './SheetTool';
 import { placeCursor, setWriteLength, toggleWriteDot, toggleWriteTriplet, writeBack, writeRest, writeState, writeStatus } from './sheetWrite';
-import { Delete as BackIcon } from 'lucide-react';
+import { Delete as BackIcon, Piano as PianoIcon, Rows3 } from 'lucide-react';
+import { useSettings } from '../../../state/settingsStore';
+import { barStatus } from './sheetBars';
+import { BarsMenuButton, BarsSheet } from './SheetBarsMenu';
+import { SheetWritePad } from './SheetPiano';
 
 export { useCompactSheetUi };
 
@@ -58,12 +62,17 @@ export function SheetEditBar({ layout, fixed = false }: { layout: 'row' | 'dock'
   const touch = dock;
   const key = ctx && span ? keyAt(ctx.score, ctx.score.time.measureOf(span.on)) : null;
 
+  const writePiano = useSettings((s) => s.sheet.writePiano);
+  const setSheet = useSettings((s) => s.setSheet);
   const markText = ctx && markSel && !has ? describeMark(ctx, markSel) : null;
   const markOn = !has && !!markText;
+  const barText = ctx && !has && !markText ? barStatus(ctx, touch) : null;
   const status = markText
     ? markText
+    : barText
+    ? barText
     : ui.addMode && ctx
-    ? writeStatus(ctx, touch)
+    ? writeStatus(ctx, touch, !dock && writePiano)
     : single
     ? `${pitchLabel(single.midi, key?.fifths ?? 0, key?.minorTonic)} · ${curLen ? lengthName(curLen) : ''} · bar ${bar} · ${single.hand === 'L' ? 'left' : 'right'} hand${single.finger ? ` · finger ${single.finger}` : ''}`
     : selected.length
@@ -169,6 +178,7 @@ export function SheetEditBar({ layout, fixed = false }: { layout: 'row' | 'dock'
         <Plus size={iconSize - 2} />
         {label('Bar')}
       </Tool>
+      {!dock && <BarsMenuButton />}
     </>
   );
 
@@ -243,10 +253,23 @@ export function SheetEditBar({ layout, fixed = false }: { layout: 'row' | 'dock'
         <BackIcon size={16} />
       </Tool>
       <Sep dock={false} />
+      <Tool dock={false} wide label="Piano" title="The piano under the music: click a key to write that note" active={writePiano} onClick={() => setSheet({ writePiano: !writePiano })} testId="sheet-write-piano">
+        <PianoIcon size={15} />
+        {label('Piano')}
+      </Tool>
+      <BarsMenuButton />
+      <Sep dock={false} />
       <Tool dock={false} wide label="Done writing" title="Back to selecting notes (Esc)" onClick={() => ui.set({ addMode: false })} testId="sheet-write-done">
         {label('Done')}
       </Tool>
     </>
+  );
+  // the phone's bar tools (a sheet above the dock)
+  const barsTool = (
+    <Tool dock wide label="Bar tools: copy, paste, repeat, insert, delete" active={ui.barsSheet} onClick={() => ui.set({ barsSheet: !ui.barsSheet, picker: null })} testId="sheet-bars-open">
+      <Rows3 size={iconSize - 2} />
+      {label('Bars')}
+    </Tool>
   );
   // the phone dock in Add mode: a rest, the hand and a step back, by taps
   const dockWrite = ui.addMode && (
@@ -259,6 +282,7 @@ export function SheetEditBar({ layout, fixed = false }: { layout: 'row' | 'dock'
         <BackIcon size={iconSize} />
         {label('Back')}
       </Tool>
+      {barsTool}
       <Sep dock />
     </>
   );
@@ -378,7 +402,10 @@ export function SheetEditBar({ layout, fixed = false }: { layout: 'row' | 'dock'
       ) : ui.tab === 'marks' ? (
         <MarksTools dock />
       ) : (
-        <BarTools dock />
+        <>
+          {barsTool}
+          <BarTools dock />
+        </>
       )}
       {ui.tab === 'marks' && copyFixes}
     </>
@@ -443,6 +470,7 @@ export function SheetEditBar({ layout, fixed = false }: { layout: 'row' | 'dock'
         {chips && <div className="flex shrink-0 flex-wrap gap-1 px-2 pt-1">{chips}</div>}
         {tabs}
         {picker}
+        {ui.barsSheet && <BarsSheet />}
         <div id="sheet-tab-panel" role="tabpanel" aria-labelledby={`sheet-tab-${ui.tab}`} className="flex min-h-0 flex-1 flex-wrap content-start items-center gap-1.5 overflow-y-auto overscroll-contain px-2 py-1.5 [&_.sheet-sep]:hidden">
           {ui.tab !== 'bar' && selectMore}
           {ui.tab === 'notes' && pinnedTools}
@@ -451,6 +479,34 @@ export function SheetEditBar({ layout, fixed = false }: { layout: 'row' | 'dock'
       </div>
     );
   }
+
+  // Write mode on a phone: the status, Done, and the write pad (lengths, piano, hands …) or the bar tools
+  if (ui.addMode)
+    return (
+      <div
+        className={cn('border-t border-ink-700 bg-ink-900/97', fixed && 'fixed inset-x-0 bottom-0 z-40 shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.6)] backdrop-blur')}
+        style={fixed ? { paddingBottom: 'env(safe-area-inset-bottom)' } : undefined}
+        data-testid="sheet-edit-dock"
+        data-layout="dock"
+        data-writing="true"
+        role="toolbar"
+        aria-label="Write notes"
+      >
+        <div className="flex items-center gap-1.5 pr-1 pl-3">
+          <span className="shrink-0 text-[11px] font-semibold text-accent-300 capitalize">{difficulty}</span>
+          <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-200" aria-live="polite" data-testid="sheet-status">
+            {status}
+          </span>
+          <Tool dock label={ui.collapsed ? 'Show the piano' : 'Hide the piano'} onClick={() => ui.set({ collapsed: !ui.collapsed })} testId="sheet-dock-collapse">
+            <ChevronsDown size={20} className={cn('transition-transform', ui.collapsed && 'rotate-180')} />
+          </Tool>
+          <button type="button" className="focus-ring h-11 shrink-0 rounded-lg bg-accent-500 px-3 text-[13px] font-medium text-white hover:bg-accent-600" style={{ touchAction: 'manipulation' }} onClick={() => ui.set({ addMode: false, barsSheet: false })} data-testid="sheet-write-done">
+            Done
+          </button>
+        </div>
+        {!ui.collapsed && (ui.barsSheet ? <BarsSheet /> : <SheetWritePad />)}
+      </div>
+    );
 
   return (
     <div
@@ -485,6 +541,7 @@ export function SheetEditBar({ layout, fixed = false }: { layout: 'row' | 'dock'
       {!ui.collapsed && (
         <>
           {picker}
+          {ui.barsSheet && <BarsSheet />}
           <div id="sheet-tab-panel" role="tabpanel" aria-labelledby={`sheet-tab-${ui.tab}`} className="flex items-center gap-1 pr-2 pb-1.5">
             <ScrollRow>
               {ui.tab !== 'bar' && selectMore}
@@ -500,6 +557,8 @@ export function SheetEditBar({ layout, fixed = false }: { layout: 'row' | 'dock'
 
 /** Height (px) the dock covers at the bottom of the sheet (padding so the last line can scroll above it). */
 export const DOCK_PAD = 210;
+/** The same while writing on a phone (the write pad with its piano is taller). */
+export const DOCK_PAD_WRITE = 330;
 
 /**
  * A row of tools that scrolls sideways inside the dock, with a fade and an arrow button at each
