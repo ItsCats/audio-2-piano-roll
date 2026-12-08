@@ -5,6 +5,7 @@ import { bandModelAvailable, bandModelChoice, pageBlendEnv, pianoBlendAvailabili
 import { useSeparationChoice } from './SeparationOption';
 import { PIANO_MODEL_IDS, PIANO_MODELS, pianoSpecialistSupport, type PianoModelId, type PianoSpecialistSupport } from '../../lib/pianoSpecialist';
 import type { TranscriptionEngine } from '../../lib/transcription/pipeline';
+import { COVER_STYLES } from '../../lib/music/coverStyles';
 
 /**
  * The piano solo model picker for the "Piano solo" preset (lib/pianoSpecialist): Fast, Normal (the
@@ -198,7 +199,38 @@ function FullSongOptions({ className, preset, seconds }: { className?: string; p
   return (
     <div className={cn('flex flex-col gap-2', className)}>
       <BandModelOption preset={preset} />
+      {band.checked && band.available && <CoverStyleOption />}
       {!band.checked && <PianoBlendOption preset={preset} seconds={seconds} />}
+    </div>
+  );
+}
+
+/** The piano cover's style for a song from the band model (Song.coverStyle; changeable later in the Studio). */
+function CoverStyleOption() {
+  const value = useImport((s) => s.prefs.coverStyle) ?? 'auto';
+  const setValue = useImport((s) => s.setCoverStylePref);
+  return (
+    <div className="flex flex-col gap-1.5 rounded-lg border border-ink-700 bg-ink-900/60 p-3" data-testid="import-cover-style">
+      <span className="text-[13px] font-medium text-ink-50">Piano cover style</span>
+      <div role="radiogroup" aria-label="Piano cover style" className="flex flex-wrap gap-1.5">
+        {COVER_STYLES.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            role="radio"
+            aria-checked={value === c.id}
+            title={c.hint}
+            onClick={() => setValue(c.id)}
+            className={cn(
+              'focus-ring h-7 rounded-full border px-3 text-[12px] font-medium transition-colors duration-150',
+              value === c.id ? 'border-accent-400/50 bg-accent-500/20 text-accent-300' : 'border-ink-600 text-ink-300 hover:text-ink-100',
+            )}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+      <span className="text-[12px] leading-relaxed text-ink-400">{COVER_STYLES.find((c) => c.id === value)?.hint} You can change it later in the Studio&apos;s Notes tab.</span>
     </div>
   );
 }

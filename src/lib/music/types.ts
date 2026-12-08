@@ -72,6 +72,10 @@ export interface NotePin {
 /** How long notes from the high-accuracy piano model are (Song.noteLength). */
 export type NoteLength = 'played' | 'heard';
 
+/** Piano cover styles (Song.coverStyle, music/coverStyles.ts). */
+export const COVER_STYLE_IDS = ['auto', 'ballad', 'pop', 'energetic', 'waltz'] as const;
+export type CoverStyle = (typeof COVER_STYLE_IDS)[number];
+
 /** Sustain pedal held from `start` to `end` (seconds). */
 export interface PedalRange {
   start: number;
@@ -246,9 +250,9 @@ export interface TranscriptionInfo {
   backend?: string;
   processingMs?: number;
   separated?: boolean;
-  /** Source separation that ran before transcription (SCNet, in the browser or on the server). */
+  /** Source separation that ran before transcription (SCNet in the browser or on the server, or the fast split: Spleeter in the browser). */
   separation?: {
-    engine: 'scnet-browser' | 'scnet-server';
+    engine: 'scnet-browser' | 'scnet-server' | 'spleeter-browser';
     vocals: boolean;
     /** no singing, or no melody line from it: the vocal stem was transcribed together with the accompaniment (pipeline.ts vocalsIntoAccomp) */
     vocalsInAccomp?: boolean;
@@ -341,6 +345,12 @@ export interface Song {
    * 2026-12; older songs have no value (every note heard) until it is switched in the Arrangement panel.
    */
   pianoCover?: boolean;
+  /**
+   * The piano cover's style (music/coverStyles.ts: the left-hand pattern under the tune), with
+   * `pianoCover`. Absent: 'auto' (the band's own groove; a waltz in 3/4). Changing it rebuilds
+   * every level from the detected notes, without analyzing the audio again.
+   */
+  coverStyle?: CoverStyle;
   /**
    * The notes and pedal as played, kept while `noteLength` is 'heard' after a switch from 'played',
    * so that switching back gives them back exactly (As heard is not exactly reversible). Absent

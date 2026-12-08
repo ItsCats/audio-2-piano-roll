@@ -3,7 +3,7 @@
  * while the user navigates around the app.
  */
 import { create } from 'zustand';
-import { transcribeAudio, type ProgressEvent, type TranscribeOptions, type TranscriptionEngine } from '../lib/transcription/pipeline';
+import { transcribeAudio, usesFastSplit, type ProgressEvent, type Splitter, type TranscribeOptions, type TranscriptionEngine } from '../lib/transcription/pipeline';
 import type { TranscriptionStage } from '../lib/transcription/workerProtocol';
 import { classifyFile, plainDecodeError } from '../lib/transcription/decode';
 import { parseMidi } from '../lib/music/midi';
@@ -38,10 +38,10 @@ import {
 } from '../lib/backend/client';
 // namespace import: fetchStems is read at call time, so this module still loads against an older client
 import * as backendApi from '../lib/backend/client';
-import { separationSupport, type SeparationSupport } from '../lib/separation';
+import { separationSupport, spleeterSupport, type SeparationSupport } from '../lib/separation';
 import { pianoSpecialistSupport, type PianoModelId } from '../lib/pianoSpecialist';
 import { isMemoryConstrained, pageDeviceInfo } from '../lib/transcription/backendChoice';
-import type { Song, SongSource } from '../lib/music/types';
+import { COVER_STYLE_IDS, type CoverStyle, type Song, type SongSource } from '../lib/music/types';
 import type { ImportTempo, ParsedScore, ScoreMeta } from '../lib/score';
 import type { Gray, Quad, ReadProgress } from '../lib/omr';
 import { isSheetReaderId, NO_TEMPO_READ_WARNING, quickStaysAfterCrash, readerOf, sheetReaderChoice, type SheetReaderId } from '../lib/omr/readers';
@@ -80,6 +80,8 @@ export interface ImportJob {
   pianoModel?: PianoModelId;
   /** "Remove singing and drums" (Piano solo with separation): only the piano part is transcribed */
   pianoPart?: boolean;
+  /** in-browser separation with the fast split (Spleeter: the singing only), "Full song" with the band model */
+  fastSplit?: boolean;
   /** a PDF or photos read by the sheet-music reader */
   sheet?: 'pdf' | 'photo';
   /** which sheet-music reader (src/lib/omr/readers.ts) */
@@ -136,6 +138,8 @@ export interface ReanalyzeOptions {
   pianoBlend: boolean;
   /** "Use the band model" as the dialog shows it (the import itself reads the same remembered choice) */
   bandModel?: boolean;
+  /** the Splitter on Fast with in-browser separation, as the dialog shows it (the import reads the remembered Splitter) */
+  fastSplit?: boolean;
 }
 
 /**
@@ -210,6 +214,10 @@ export interface ImportPrefs {
   pianoBlend?: boolean;
   /** "Use the band model" for the "Full song" preset, as the user last set it (absent: BAND_MODEL_DEFAULT) */
   bandModel?: boolean;
+  /** the "Splitter" for "Full song" with the band model, as the user last set it (absent: splitterDefault) */
+  splitter?: Splitter;
+  /** the piano cover's style for songs from the band model (Song.coverStyle; absent: 'auto') */
+  coverStyle?: CoverStyle;
   /** the sheet-music reader picked on the "MIDI / Sheet music" tab (absent: the device default, src/lib/omr/readers.ts) */
   sheetReader?: SheetReaderId;
   /**
@@ -236,6 +244,10 @@ interface ImportState {
   setPianoBlendPref: (value: boolean) => void;
   /** remember the "Use the band model" choice (Full song) */
   setBandModelPref: (value: boolean) => void;
+  /** remember the Splitter picked (Full song with the band model) */
+  setSplitterPref: (value: Splitter) => void;
+  /** remember the piano cover style picked (Full song with the band model) */
+  setCoverStylePref: (value: CoverStyle) => void;
   /** remember the sheet-music reader picked */
   setSheetReaderPref: (value: SheetReaderId) => void;
   /** remember the Guitar choices */
@@ -348,6 +360,8 @@ export function parsePrefs(raw: string | null): ImportPrefs {
       ...(p.pianoModel === true ? { pianoModel: true } : p.pianoFast === true ? { pianoFast: true } : {}),
       ...(typeof p.pianoBlend === 'boolean' ? { pianoBlend: p.pianoBlend } : {}),
       ...(typeof p.bandModel === 'boolean' ? { bandModel: p.bandModel } : {}),
+      ...(p.splitter === 'fast' || p.splitter === 'best' ? { splitter: p.splitter } : {}),
+      ...(p.coverStyle && p.coverStyle !== 'auto' && COVER_STYLE_IDS.includes(p.coverStyle) ? { coverStyle: p.coverStyle } : {}),
       ...(isSheetReaderId(p.sheetReader) ? { sheetReader: p.sheetReader } : {}),
       ...(p.guitar && typeof p.guitar === 'object'
         ? {
@@ -550,6 +564,47 @@ export function bandModelChoice(prefs: ImportPrefs, preset: PresetId, available:
 /** Whether the band model can run in this browser. */
 export function bandModelAvailable(): boolean {
   return pianoSpecialistSupport(undefined, undefined, undefined, 'band').available;
+}
+
+// ---------------------------------------------------------------- the Splitter (Full song with the band model)
+
+/**
+ * The Splitter's default on computers (docs/TRANSCRIPTION.md, "Fast split"): Best quality. Measured 2026-12-08 the
+ * fast split kept the band test within 0.01 F1 of SCNet (0.649 vs 0.657) but the 5 sung songs fell short of the
+ * 45 % bar (Easy right hand on the singer's note 42.5 % vs SCNet's 49.1 %), so on computers it stays opt-in.
+ * Phones and other memory-constrained devices default to 'fast' (splitterDefault): SCNet needs ~2 GB and minutes
+ * per song there, so without it they would not separate at all.
+ */
+export const SPLITTER_DEFAULT_COMPUTER: Splitter = 'best';
+
+/** The Splitter's default: 'fast' on memory-constrained devices (phones, <= 4 GB), SPLITTER_DEFAULT_COMPUTER elsewhere. */
+export function splitterDefault(constrained: boolean): Splitter {
+  return constrained ? 'fast' : SPLITTER_DEFAULT_COMPUTER;
+}
+
+/** memory-constrained device (phones, <= 4 GB: backendChoice.ts isMemoryConstrained), for this page */
+export function pageConstrained(): boolean {
+  const device = pageDeviceInfo();
+  return !!device && isMemoryConstrained(device);
+}
+
+/** The Splitter for "Full song" with the band model: the user's last choice, else splitterDefault. */
+export function splitterChoice(prefs: ImportPrefs, constrained: boolean = pageConstrained()): Splitter {
+  return prefs.splitter ?? splitterDefault(constrained);
+}
+
+/**
+ * Whether in-browser separation for `preset` is the fast split: "Full song" with the band model (where it can
+ * run) and the Splitter on 'fast'. Everything else separates with SCNet.
+ */
+export function fastSplitFor(prefs: ImportPrefs, preset: PresetId, env: { constrained?: boolean; bandAvailable?: boolean } = {}): boolean {
+  const band = bandModelChoice(prefs, preset, env.bandAvailable ?? bandModelAvailable());
+  return band && splitterChoice(prefs, env.constrained ?? pageConstrained()) === 'fast';
+}
+
+/** What separating `preset` in this browser takes and whether it is recommended here (SCNet or the fast split). */
+export function browserSeparationSupport(prefs: ImportPrefs, preset: PresetId, seconds?: number): SeparationSupport {
+  return fastSplitFor(prefs, preset) ? spleeterSupport(seconds) : separationSupport(seconds);
 }
 
 /** The device facts pianoBlendAvailability needs, for the page this runs in. */
@@ -1004,6 +1059,8 @@ interface Ctx {
   blend: boolean;
   /** "Full song" with the band model (replaces the blend) */
   band: boolean;
+  /** with `band`: the Splitter for in-browser separation (fast: Spleeter, best: SCNet) */
+  splitter?: Splitter;
   /** warnings from before transcription (kept in the song's warnings) */
   early: string[];
   signal: AbortSignal;
@@ -1093,6 +1150,7 @@ export const useImport = create<ImportState>((set, get) => {
       pianoModel,
       blend,
       band,
+      ...(band ? { splitter: splitterChoice(get().prefs) } : {}),
       early: [],
       signal: controller.signal,
       update,
@@ -1214,11 +1272,11 @@ export const useImport = create<ImportState>((set, get) => {
   const backendUrl = () => configuredBackendUrl(useSettings.getState().backendUrl);
 
   /** Which engine to use when the user asked for separation (server with stems first, else this browser). */
-  const pickEngine = async (separate: boolean): Promise<SeparationEngine | undefined> => {
+  const pickEngine = async (separate: boolean, preset: PresetId): Promise<SeparationEngine | undefined> => {
     if (!separate) return undefined;
     const url = backendUrl();
     const serverStems = url ? serverHasStems(await serverHealth(url)) : false;
-    const avail = separationAvailability(serverStems);
+    const avail = separationAvailability(serverStems, browserSeparationSupport(get().prefs, preset));
     return avail.engine ?? undefined;
   };
 
@@ -1226,7 +1284,7 @@ export const useImport = create<ImportState>((set, get) => {
     const preset = useSettings.getState().detectionPreset as PresetId;
     const url = backendUrl();
     const serverStems = url ? serverHasStems(await serverHealth(url)) : false;
-    return separationChoice(get().prefs, preset, separationAvailability(serverStems));
+    return separationChoice(get().prefs, preset, separationAvailability(serverStems, browserSeparationSupport(get().prefs, preset)));
   };
 
   /** "Remove singing and drums": the Piano solo preset with separation (only the piano part is transcribed). */
@@ -1292,7 +1350,7 @@ export const useImport = create<ImportState>((set, get) => {
       } catch (err) {
         if (isAbort(err) || signal.aborted) throw err;
         // fall back to this browser only where that is recommended (not on phones / low memory)
-        const fb = browserFallback();
+        const fb = browserFallback(browserSeparationSupport(get().prefs, ctx.preset));
         const why = (err as Error)?.message ?? String(err);
         if (fb.ok) {
           extraWarnings.push(`The processing server could not separate this song (${why}); it was separated in the browser instead.`);
@@ -1357,6 +1415,7 @@ export const useImport = create<ImportState>((set, get) => {
       opts = {
         ...opts,
         bandModel: true,
+        ...(ctx.splitter ? { splitter: ctx.splitter } : {}),
         onPhase: (phase) => {
           if (phase === 'band-model') {
             unmark();
@@ -1368,6 +1427,9 @@ export const useImport = create<ImportState>((set, get) => {
         },
       };
     }
+    // the fast split: its own words on the timeline ("Separating the singing")
+    const fastSplit = !!opts.separate && usesFastSplit(opts);
+    if (!!get().job?.fastSplit !== fastSplit) update({ fastSplit });
     let result: Awaited<ReturnType<typeof transcribeAudio>>;
     try {
       result = await transcribeAudio(original, params, progress, signal, opts);
@@ -1396,7 +1458,9 @@ export const useImport = create<ImportState>((set, get) => {
   ) => {
     const { update, signal } = ctx;
     // (the piano specialist's outputs are not stored: re-detection works on Basic Pitch posteriors only)
-    const song = buildSong(songInputFromResult(result, meta));
+    // (the cover style picked on the Import page; it applies to songs from the band model only)
+    const coverStyle = get().prefs.coverStyle;
+    const song = buildSong(songInputFromResult(result, { ...meta, ...(coverStyle ? { coverStyle } : {}) }));
     update({ warnings: result.info.warnings, stage: 'saving', progress: null, detail: 'Saving to your library' });
     const posteriors = result.posteriors;
     const storeOriginal = async () => {
@@ -1473,6 +1537,20 @@ export const useImport = create<ImportState>((set, get) => {
 
     setBandModelPref: (value) => {
       const prefs: ImportPrefs = { ...get().prefs, bandModel: value };
+      set({ prefs });
+      savePrefs(prefs);
+    },
+
+    setSplitterPref: (value) => {
+      const prefs: ImportPrefs = { ...get().prefs, splitter: value };
+      set({ prefs });
+      savePrefs(prefs);
+    },
+
+    setCoverStylePref: (value) => {
+      const { coverStyle: _old, ...rest } = get().prefs;
+      void _old;
+      const prefs: ImportPrefs = value === 'auto' ? rest : { ...rest, coverStyle: value };
       set({ prefs });
       savePrefs(prefs);
     },
@@ -1577,7 +1655,7 @@ export const useImport = create<ImportState>((set, get) => {
           fileName: file.name,
           separate,
         });
-        const engine = await pickEngine(separate);
+        const engine = await pickEngine(separate, ctx.preset);
         if (ctx.signal.aborted) return null;
         ctx.update({ plan: planFor('audio', engine, false, ctx.blend), separation: engine });
         return await transcribeAndSave(ctx, file, { title, source, fileName: file.name, keepVideo: opts.keepVideo }, engine);
@@ -1760,7 +1838,7 @@ export const useImport = create<ImportState>((set, get) => {
           fileName,
           separate,
         });
-        const engine = await pickEngine(separate);
+        const engine = await pickEngine(separate, ctx.preset);
         if (ctx.signal.aborted) return null;
         ctx.update({ plan: planFor(meta.source.kind, engine, false, ctx.blend), separation: engine });
         return await transcribeAndSave(ctx, blob, { ...meta, fileName }, engine);
@@ -1911,7 +1989,7 @@ export const useImport = create<ImportState>((set, get) => {
           skipSeparation(ctx);
           separate = false;
         }
-        const engine = await pickEngine(separate);
+        const engine = await pickEngine(separate, ctx.preset);
         if (signal.aborted) return null;
         const meta0 = { title: meta?.title ?? 'YouTube video', artist: meta?.artist };
         const sourceOf = (blob: Blob): SongSource => ({ kind: 'youtube', youtubeId: videoId, url: videoUrl, mimeType: blob.type, fileSize: blob.size });
@@ -2111,7 +2189,7 @@ export const useImport = create<ImportState>((set, get) => {
           skipSeparation(ctx);
           separate = false;
         }
-        const engine = await pickEngine(separate);
+        const engine = await pickEngine(separate, ctx.preset);
         if (ctx.signal.aborted) return null;
         ctx.update({ plan: planFor(kind, engine, false, ctx.blend), separation: engine });
         // the stored recording itself (not a copy), with its name and type: a large video is then decoded as a stream
@@ -2265,9 +2343,20 @@ export const SHEET_STAGE_LABELS: Partial<Record<ImportStage, string>> = {
 };
 
 /** A stage's label in the progress timeline of this job. */
-export function stageLabel(job: Pick<ImportJob, 'sheet' | 'pianoPart' | 'guitar'>, stage: ImportStage): string {
-  return (job.guitar && GUITAR_STAGE_LABELS[stage]) || (job.sheet && SHEET_STAGE_LABELS[stage]) || (job.pianoPart && PIANO_PART_STAGE_LABELS[stage]) || STAGE_LABELS[stage];
+export function stageLabel(job: Pick<ImportJob, 'sheet' | 'pianoPart' | 'guitar' | 'fastSplit'>, stage: ImportStage): string {
+  return (
+    (job.guitar && GUITAR_STAGE_LABELS[stage]) ||
+    (job.sheet && SHEET_STAGE_LABELS[stage]) ||
+    (job.pianoPart && PIANO_PART_STAGE_LABELS[stage]) ||
+    (job.fastSplit && FAST_SPLIT_STAGE_LABELS[stage]) ||
+    STAGE_LABELS[stage]
+  );
 }
+
+/** Timeline labels of an import that separates with the fast split (the rest as in STAGE_LABELS). */
+export const FAST_SPLIT_STAGE_LABELS: Partial<Record<ImportStage, string>> = {
+  separating: 'Separating the singing',
+};
 
 /** Timeline labels of a guitar import (the rest as in STAGE_LABELS). */
 export const GUITAR_STAGE_LABELS: Partial<Record<ImportStage, string>> = {

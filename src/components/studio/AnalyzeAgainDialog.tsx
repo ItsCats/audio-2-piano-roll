@@ -86,6 +86,7 @@ function Options({ song, onRun, busy }: { song: Song; onRun: (o: ReanalyzeOption
     ...(model.transcriber === 'piano-specialist' ? { pianoModel: model.choice } : {}),
     pianoBlend: !(band.offered && band.checked) && blend.offered && blend.checked,
     bandModel: band.offered && band.checked,
+    fastSplit: sep.checked && sep.fast,
   };
   const last = analysisLabel(song.transcription, custom);
   const same = sameAsLast(song.transcription, choice, custom);

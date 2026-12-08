@@ -96,6 +96,53 @@ Measured 2026-11-12 (the app's real pipeline in Chromium, whole recordings, 3 WA
 
 Licenses: trained weights **CC BY 4.0** (Zenodo record 4034264; changes: converted to ONNX with float16 weights, pedal model removed); inference code `piano_transcription_inference` **MIT** (PyPI metadata; the repository has no LICENSE file); training code `bytedance/piano_transcription` **Apache-2.0** (stated in its README); the STFT / log-mel layers in the graph come from torchlibrosa (MIT). Attribution is on the Credits page (`src/lib/credits.ts`). The model was trained on MAESTRO (CC BY-NC-SA 4.0); the dataset itself is not distributed.
 
+### Fast split (Spleeter, "Splitter: Fast")
+
+"Full song" with the band model only needs the singing apart from everything else: the singer gives the right-hand
+tune, and the band model hears the rest. So separating in the browser there can use a much smaller and faster
+model, **Spleeter's 2-stem model** (Deezer, MIT; int8 ONNX from the sherpa-onnx project, Apache-2.0;
+`public/models/spleeter/README.md`). The Import page shows a **Splitter** under the separation box when "Full song"
+uses the band model and separation runs in this browser: **Fast** (Spleeter) or **Best quality** (SCNet).
+
+* **Defaults** (`importStore.ts splitterDefault`, remembered as the `splitter` import pref): **Fast on phones** and
+  other memory-constrained devices (`isMemoryConstrained`), where SCNet is not recommended and separation was
+  otherwise off; **Best quality on computers** (`SPLITTER_DEFAULT_COMPUTER`), from the measurement below. A
+  processing server always runs SCNet; Piano solo ("Remove singing and drums") and the Basic Pitch Full song path
+  always use SCNet, because they need the drums or the bass apart (`pipeline.ts usesFastSplit`).
+* **How it runs** (`separation/spleeterDsp.ts`, `spleeter.worker.ts`, same ONNX Runtime Web and thread count as
+  SCNet): STFT of the 44.1 kHz stereo song (periodic Hann 4096, hop 1024, frames placed as Spleeter places them),
+  magnitudes of bins 0–1023 (0–11 kHz) in 512-frame chunks (11.9 s) with 64 frames (1.5 s) of overlap, one chunk
+  per net run (the int8 nets quantize per batch); vocals and accompaniment nets → Spleeter's soft mask
+  v² / (v² + a²), cross-faded over the overlap; the vocals are resynthesised straight at 22.05 kHz (half-rate
+  iSTFT), and the accompaniment is the mix minus the vocals (so it keeps the drums). Unit tests: perfect
+  reconstruction > 60 dB with a unit mask, no seams between chunks, cancel; a smoke run of the real nets.
+* **Routing** (`pipeline.ts transcribeAudioOnce`): the vocal stem gets the same presence gate as SCNet's; with a sung
+  line the band model hears the accompaniment (drums included: it was trained on full band mixes), and with no
+  singing or no sung line it hears **the whole decoded recording**, exactly as without separation (the fast
+  split's accompaniment plus its vocals is the mix itself). The progress says "Separating the singing", the song is
+  saved with `separation.engine = 'spleeter-browser'` ("singing separated (fast)"), and "Analyze again" counts the
+  Splitter as part of the choice.
+* **Measured** (2026-12-08, headless Chromium on a shared 4-core x86 VM, the app's real Full song + band model path,
+  `separateFast` vs `separateStems` on the same files):
+
+  | | Fast (Spleeter) | Best quality (SCNet) |
+  |---|---|---|
+  | Separation, 60 s clip, 1 thread (model load included) | 8.5 s | 115 s |
+  | Separation, 60 s clip, 3 threads | 5.5 s | 51 s |
+  | Separation per minute of song, 5 songs with a singer, 3 threads | 3.0–4.8 s | 34–37 s |
+  | Peak tab memory (60 s clip / 4–5-minute songs) | 0.61 / 0.73–0.77 GB | 1.7 / 2.1–2.2 GB |
+  | Download, once | 52 MB (two nets) | 13 MB |
+  | Band test (19 Slakh songs, note F1, mean) | 0.649 | 0.657 |
+  | 5 songs with a singer: Easy right hand plays the singer's note (any octave) | 42.5 % | 49.1 % |
+
+  The band test is within 0.01 F1 of SCNet, but the sung songs miss the 45 % bar set for making Fast the default
+  everywhere: on one of the five (a loud rock mix) Spleeter's vocal stem gives a much weaker sung line (Easy 21 %
+  vs 34 %); on the other four it is 0–8 points behind. So Fast is the phone default (where SCNet is off by default, so the
+  alternative is no separation) and an option on computers. The vocals net alone (`SPLEETER_MASK` 'vocals-only', half the
+  download) scored 43.9 % on the sung songs but 0.644 on the band test, hearing singing in 7 of its 19
+  instrumentals (both nets: 4, SCNet: 4), so both nets ship. The same transcription time follows the separation in
+  both cases (the band model, ≈ 7–12 s per minute of song with 3 threads).
+
 ## 3b2. Full song with the band model ("Use the band model", on by default)
 
 Since 2026-12-05 "Full song" (Basic Pitch engine, audio imports) runs **the band model** where the piano worker can run
@@ -253,6 +300,19 @@ A typed-array port of Basic Pitch's `output_to_notes_polyphonic` (peak-picked on
 * **Playability pass** (`music/playability.ts`, reach per level `MAX_SPAN`: Easy 7, Medium 12, Hard 14 semitones): on Medium, notes out of one hand's reach move to the other hand when it is free and in range, otherwise the least important (inner / doubled) notes are dropped — Medium never asks for more than an octave (was 4–10 % of moments). Hard only reassigns notes to the other hand and keeps every note, so some wide stretches remain where both hands are busy.
 * **Full song + piano model** (section 3c): Hard is the blended notes; Easy and Medium are built from them by the same rules, except that the fills only fill holes of the tune line they follow (Medium keeps the others only as chord tones with an app note), and re-strikes are Hard-only; lead notes added in holes (off) would be Hard-only.
 * Quantisation strength is scaled by tempo confidence so a poorly tracked tempo never drags notes onto a wrong grid.
+
+### Piano cover (songs from the band model, `Song.pianoCover`)
+
+Hard is a piano cover (`difficulty.ts generateCover`), and Easy and Medium are made from the cover itself (`coverMedium`, `coverEasy`), so every level is the same arrangement:
+
+* **Tune on top** (`cover.ts tuneOnTopV2`): the top note of each right-hand strike is the tune (or a higher sung note sounding then); held notes that would sound above the next tune note are cut there, the tune plays a little louder and the notes under it softer. The left hand stays under the right hand's lowest tune note (`rightHandCeiling`, `dropUnderLeft`).
+* **Chords** (`cover.ts chordsFromProfiles`, `coverChords.ts`): half-bar (4/4) or bar windows, key-aware triads, then 7ths, sus2/sus4 and slash chords on the band's own bass note, each from a clear share of the window's sound (e.g. "G7: F is 15 % of the window"; "C/E: E carries most of the low notes"; an Em with no B over that E where C sounds is C/E). An A-B-A passing chord plays A when A fits nearly as well.
+* **Repeated sections** (`coverSections.ts`): bars are compared by their chord and bass profiles; runs of 4+ matching bars are repeats. Each chord is voted across the repeats (the mean profile of the same place in every repeat), each repeat strikes the same left-hand steps, choruses (repeated and at least 12 % louder) play a little louder and the last chorus a little fuller (the bass doubled, right-hand stabs on beat 1).
+* **Styles** (`coverStyles.ts`, `Song.coverStyle`, the Notes tab's "Cover style" chips and the Import page's "Piano cover style"): Auto (the band's own bass and rhythm under a broken chord; a waltz in 3/4), Ballad (broken chords on every 8th with the pedal), Pop (bass on the beat, short chords between), Energetic (octaves on every 8th, right-hand stabs on 2 and 4), Waltz (oom-pah-pah). The band's repeated bass riffs win in every style. Changing the style rebuilds every level from the stored notes (no analysis), in one undo step.
+* **Finishing**: a clean intro (only the tune until the first full chord window), a held final chord, and each hand within reach (right 12, left 14 semitones; `limitReach`).
+* **Tempo fixes** (`tempoFix.ts`, Notes tab → Tempo, for these songs): Tempo ×2, Tempo ÷2 and Beat 1 is here (the beat nearest the playhead starts a bar; the grid moves when the playhead is between beats). The levels are rebuilt on the new grid and the sheet's grid lock is dropped (laid out again when opened), in one undo step.
+
+Measured on the 19 BabySlakh benchmark songs (the saved band-model runs; odd songs tuned, even songs confirm), Auto against the cover before: lead on top 0.21 → 0.27 / 0.33 → 0.41, bass root 0.63 → 0.67 / 0.64 → 0.73 (Pop: 0.72 / 0.80), pitch-class note F 0.73 → 0.77 / 0.72 → 0.74, wide right-hand strikes 2 % → 0 %.
 
 ## Presets
 

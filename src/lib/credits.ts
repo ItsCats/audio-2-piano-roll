@@ -137,6 +137,15 @@ export const CREDITS: CreditGroup[] = [
         note: 'int8 ONNX file from huggingface.co/audiojs/scnet, served unmodified from this site with the author’s permission to redistribute converted copies.',
       },
       {
+        name: 'Spleeter (2 stems)',
+        use: 'The “Fast” splitter for Full song: separates the singing from the instruments in a few seconds, so the tune can follow the singer on phones too.',
+        author: 'Romain Hennequin, Anis Khlif, Felix Voituret, Manuel Moussallam, Deezer Research (“Spleeter: a fast and efficient music source separation tool with pre-trained models”, JOSS 2020); ONNX conversion and int8 quantization by the sherpa-onnx project (k2-fsa)',
+        license: 'MIT (Spleeter code and pretrained models); Apache-2.0 (the ONNX conversion)',
+        licenseUrl: LIC.mit,
+        url: 'https://github.com/deezer/spleeter',
+        note: 'The int8 ONNX files of the sherpa-onnx release “source-separation-models”, unchanged, split into pieces under 10 MB. Trained by Deezer on its own music catalog, not on MUSDB18. See public/models/spleeter/README.md.',
+      },
+      {
         name: 'CREPE (tiny)',
         use: 'A small pitch tracker for the singer’s voice. Shipped with the site for vocal-melody work; the current import does not run it yet.',
         author: 'Jong Wook Kim, Justin Salamon, Peter Li, Juan Pablo Bello (CREPE); PyTorch weights from torchcrepe by Max Morrison',
@@ -338,7 +347,7 @@ export const CREDITS: CreditGroup[] = [
       { name: 'React Router', use: 'Pages and navigation.', author: 'Remix Software and contributors', license: 'MIT', licenseUrl: LIC.mit, url: 'https://reactrouter.com' },
       { name: 'Zustand', use: 'App state.', author: 'Poimandres', license: 'MIT', licenseUrl: LIC.mit, url: 'https://github.com/pmndrs/zustand' },
       { name: 'TensorFlow.js', use: 'Runs the Basic Pitch model (WebGL / WebAssembly).', author: 'Google and contributors', license: 'Apache-2.0', licenseUrl: LIC.apache, url: 'https://www.tensorflow.org/js' },
-      { name: 'ONNX Runtime Web', use: 'Runs the SCNet separation model, the piano models, the guitar models and both sheet-music readers (WebAssembly).', author: 'Microsoft and contributors', license: 'MIT', licenseUrl: LIC.mit, url: 'https://onnxruntime.ai' },
+      { name: 'ONNX Runtime Web', use: 'Runs the SCNet and Spleeter separation models, the piano models, the guitar models and both sheet-music readers (WebAssembly).', author: 'Microsoft and contributors', license: 'MIT', licenseUrl: LIC.mit, url: 'https://onnxruntime.ai' },
       { name: 'Mediabunny', use: 'Video export (MP4 / WebM) and decoding unusual file types.', author: 'Vanilagy', license: 'MPL-2.0', licenseUrl: LIC.mpl, url: 'https://mediabunny.dev' },
       { name: 'alphaTab', use: 'Opens Guitar Pro tab files (.gp, .gpx, .gp5, .gp4, .gp3) when you import one.', author: 'Daniel Kuschny and contributors', license: 'MPL-2.0', licenseUrl: LIC.mpl, url: 'https://alphatab.net' },
       {

@@ -10,7 +10,7 @@
  * A note is a tuple, [id, midi, start, dur, vel, hand (0 = left, 1 = right), extra?], so a whole song
  * stays small; `extra` holds the sheet fields (pin, fingering, articulations) and the note's role.
  */
-import { ARTICULATIONS, DIFFICULTIES, type Articulation, type Difficulty, type KeyInfo, type SheetMark, type SongSheet, type TempoInfo, type TranscriptionInfo } from '../music/types';
+import { ARTICULATIONS, COVER_STYLE_IDS, DIFFICULTIES, type Articulation, type CoverStyle, type Difficulty, type KeyInfo, type SheetMark, type SongSheet, type TempoInfo, type TranscriptionInfo } from '../music/types';
 import { cleanText, validMark, validSheet } from '../sheet/sanitize';
 
 export const SHARE_FORMAT = 'p2v-share';
@@ -78,6 +78,8 @@ export interface SharePayload {
   /** notes from a whole band (songs.ts fromWholeSong): Hard has hand limits */
   wholeSong?: true;
   pianoCover?: true;
+  /** with pianoCover: the cover's style (Song.coverStyle) */
+  coverStyle?: CoverStyle;
   autoPedal?: true;
   sheet?: SongSheet;
   levels: Partial<Record<Difficulty, ShareLevel>>;
@@ -250,6 +252,7 @@ export function validateSharePayload(raw: unknown): ShareCheck {
     need(METHODS.includes(r.method as TranscriptionInfo['method']), 'method');
     need(typeof r.estimated === 'boolean', 'estimated');
     for (const f of ['handsFromScore', 'wholeSong', 'pianoCover', 'autoPedal'] as const) need(r[f] === undefined || r[f] === true, f);
+    need(r.coverStyle === undefined || COVER_STYLE_IDS.includes(r.coverStyle as CoverStyle), 'coverStyle');
     let sheet: SongSheet | undefined;
     if (r.sheet !== undefined) {
       const s = validSheet(r.sheet);
@@ -285,6 +288,7 @@ export function validateSharePayload(raw: unknown): ShareCheck {
       ...(r.handsFromScore ? { handsFromScore: true as const } : {}),
       ...(r.wholeSong ? { wholeSong: true as const } : {}),
       ...(r.pianoCover ? { pianoCover: true as const } : {}),
+      ...(r.pianoCover && r.coverStyle ? { coverStyle: r.coverStyle as CoverStyle } : {}),
       ...(r.autoPedal ? { autoPedal: true as const } : {}),
       ...(sheet ? { sheet } : {}),
       levels,

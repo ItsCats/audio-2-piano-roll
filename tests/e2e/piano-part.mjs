@@ -24,6 +24,10 @@
  * after it." with the piano model ticked), unticked by default, and old prefs that ticked it while a server
  * separated stay unticked on the phone; shown on the Record tab.
  * Both: no console errors, no sideways scroll.
+ * 7. The Splitter (Full song with the band model, in this browser): shown on a computer with its default
+ *    (SPLITTER_DESKTOP) and on the iPhone on Fast; on Fast the option reads "Separate the singing", the choice
+ *    is remembered, and an import runs the fast split ("Separating the singing"), saves it as such and still
+ *    follows the singer, with no console (or CSP) errors. `--only splitter` runs just this part.
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -44,6 +48,8 @@ const devPort = Number(opt('dev-port', '5962'));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'p2v-piano-part-'));
 const shots = opt('shots', tmp);
 const timeoutMs = Number(opt('timeout-min', '8')) * 60000;
+/** `--only splitter`: only part 7 */
+const only = opt('only', '');
 if (!fs.existsSync(path.join(dist, 'index.html'))) {
   console.error('usage: node tests/e2e/piano-part.mjs --dist BUILD_DIR [--port N] [--dev-port N] [--shots DIR]');
   process.exit(2);
@@ -59,6 +65,8 @@ fs.mkdirSync(shots, { recursive: true });
 const F1_BAR = { basicPitch: 0.87, pianoModel: 0.8 };
 const SUNG_BAR = { basicPitch: 0.15, pianoModel: 0.4 };
 const LABEL = /Remove singing and drums/;
+/** the Splitter's default on a computer (importStore.ts SPLITTER_DEFAULT_COMPUTER) */
+const SPLITTER_DESKTOP = 'Best quality';
 const LIMITS = 'Guitars, synths and other instruments stay in: the separation can’t tell them apart from the piano.';
 
 const { chromium, devices } = await import('playwright');
@@ -176,6 +184,8 @@ const readSong = (page, id) =>
   );
 const upload = (page) => page.locator('input[type=file]:not([data-testid])').first().setInputFiles(wavPath);
 const card = (page) => page.locator('[data-import-card]');
+const splitterGroup = (page) => page.getByRole('radiogroup', { name: 'Splitter' });
+const splitterValue = (page) => splitterGroup(page).locator('[aria-checked=true]').innerText();
 
 /** Import the test song from the file tab and wait for the Studio; returns the saved song and what the card showed. */
 async function importSong(page) {
@@ -217,7 +227,7 @@ async function cancelDuring(page, when) {
 
 try {
   // ---- desktop
-  {
+  if (!only) {
     const { ctx, page, errors } = await open({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
     await preset(page, 'Piano solo');
     await box(page).waitFor();
@@ -239,7 +249,7 @@ try {
     await page.getByRole('radiogroup', { name: 'Detection preset' }).waitFor();
     check(await box(page).isChecked(), 'desktop    ', 'still ticked after a reload');
     await preset(page, 'Full song');
-    check((await page.getByRole('checkbox', { name: /Separate vocals/ }).count()) === 1 && (await box(page).count()) === 0, 'desktop    ', 'Full song: "Separate vocals & drums" as before');
+    check((await page.getByRole('checkbox', { name: SPLITTER_DESKTOP === 'Fast' ? /^Separate the singing/ : /Separate vocals/ }).count()) === 1 && (await box(page).count()) === 0, 'desktop    ', 'Full song: its own option, not "Remove singing and drums"');
     await preset(page, 'Piano solo');
     // the other tabs
     await page.goto(base + '/import?tab=record');
@@ -298,6 +308,7 @@ try {
 
     // 5. negative control: Full song + "Separate vocals & drums" still follows the singer
     await preset(page, 'Full song');
+    await splitterGroup(page).getByRole('radio', { name: 'Best quality' }).click();
     const sepFull = page.getByRole('checkbox', { name: /Separate vocals/ });
     if (!(await sepFull.isChecked())) await sepFull.check();
     const f = await importSong(page);
@@ -310,7 +321,7 @@ try {
     await ctx.close();
   }
   // ---- 6. a separation that fails: the whole recording, with the notice
-  {
+  if (!only) {
     const { ctx, page, errors } = await open({ viewport: { width: 1280, height: 860 } }, { separate: { piano: true }, engine: { piano: 'browser' } });
     await ctx.route('**/models/scnet/**', (r) => r.abort());
     await preset(page, 'Piano solo');
@@ -325,7 +336,7 @@ try {
     await ctx.close();
   }
   // ---- iPhone 14, with a "yes" given while a server separated
-  {
+  if (!only) {
     const { ctx, page, errors } = await open({ ...devices['iPhone 14'], deviceScaleFactor: 2 }, { separate: { piano: true }, engine: { piano: 'server' } }, 0);
     await preset(page, 'Piano solo');
     await box(page).waitFor();
@@ -352,6 +363,46 @@ try {
     check(rb.bottom <= rb.visible, 'iPhone     ', `Record tab: "Start recording" in view (${rb.bottom} px, ${rb.visible} px visible)`);
     await page.screenshot({ path: path.join(shots, 'piano-part-record-phone.png'), fullPage: true });
     check(!errors.length, 'iPhone     ', errors.length ? `console errors: ${errors.slice(0, 3).join(' | ')}` : 'no console errors');
+    await ctx.close();
+  }
+  // ---- 7. the Splitter
+  {
+    const { ctx, page, errors } = await open({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+    await preset(page, 'Full song');
+    await splitterGroup(page).waitFor();
+    const hint = () => page.getByTestId('splitter-option').innerText();
+    check((await splitterValue(page)) === SPLITTER_DESKTOP, 'splitter   ', `computer default: ${await splitterValue(page)}`);
+    await splitterGroup(page).getByRole('radio', { name: 'Fast' }).click();
+    const sepBox = page.getByRole('checkbox', { name: /^Separate the singing/ });
+    check((await sepBox.count()) === 1 && /It only separates the singing\./.test(await hint()), 'splitter   ', 'Fast: "Separate the singing" and its hint');
+    if (!(await sepBox.isChecked())) await sepBox.check();
+    check((await prefs(page)).splitter === 'fast', 'splitter   ', 'remembered');
+    await page.getByTestId('splitter-option').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(shots, 'splitter-desktop.png') });
+    await page.reload();
+    await splitterGroup(page).waitFor();
+    check((await splitterValue(page)) === 'Fast', 'splitter   ', 'still Fast after a reload');
+    const r = await importSong(page);
+    const sp = r.song.transcription.separation;
+    const melody = r.song.base.filter((n) => n.role === 'melody').length;
+    console.log(`fast split ${r.song.base.length} notes, ${melody} sung, ${(r.ms / 1000).toFixed(0)} s, ${JSON.stringify(sp)}`);
+    check(r.seen.some((l) => /^Separating the singing/.test(l)), 'splitter   ', 'the card said "Separating the singing"');
+    check(sp?.engine === 'spleeter-browser' && sp.vocals === true && r.song.transcription.bandModel?.status === 'ok', 'splitter   ', 'saved: fast split, band model');
+    check(melody > 0, 'splitter   ', `follows the singer (${melody} sung melody notes)`);
+    check((await sideScroll(page)) <= 0, 'splitter   ', 'no sideways scroll');
+    check(!errors.length, 'splitter   ', errors.length ? `console errors: ${errors.slice(0, 3).join(' | ')}` : 'no console errors');
+    await ctx.close();
+  }
+  {
+    const { ctx, page, errors } = await open({ ...devices['iPhone 14'], deviceScaleFactor: 2 }, null, 0);
+    await preset(page, 'Full song');
+    await splitterGroup(page).waitFor();
+    check((await splitterValue(page)) === 'Fast', 'splitter   ', 'iPhone default: Fast');
+    check((await page.getByRole('checkbox', { name: /^Separate the singing/ }).count()) === 1, 'splitter   ', 'iPhone: "Separate the singing"');
+    await page.getByTestId('splitter-option').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(shots, 'splitter-phone.png') });
+    check((await sideScroll(page)) <= 0, 'splitter   ', 'iPhone: no sideways scroll');
+    check(!errors.length, 'splitter   ', errors.length ? `iPhone console errors: ${errors.slice(0, 3).join(' | ')}` : 'iPhone: no console errors');
     await ctx.close();
   }
 } catch (err) {

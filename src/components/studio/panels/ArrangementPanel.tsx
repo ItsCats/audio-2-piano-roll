@@ -16,10 +16,13 @@ import { blendAddedNotes, redetectNotes, redetectedBlendInfo, withLeadPass, EXTR
 import { regularBeats } from '../../../lib/music/beats';
 import { detectKey } from '../../../lib/music/theory';
 import { generateAllArrangements } from '../../../lib/music/difficulty';
-import type { Difficulty, ExtractionParams, NoteLength } from '../../../lib/music/types';
-import { Badge, Button, Section, Segmented, Slider, Toggle } from '../../ui';
+import { DIFFICULTIES, type CoverStyle, type Difficulty, type ExtractionParams, type NoteLength, type Song, type TempoInfo } from '../../../lib/music/types';
+import { COVER_STYLES } from '../../../lib/music/coverStyles';
+import { doubleTempo, halveTempo, setDownbeatAt } from '../../../lib/music/tempoFix';
+import { getPlayer } from '../../../state/playback';
+import { Badge, Button, Section, Segmented, Slider, Toggle, cn } from '../../ui';
 import { toast } from '../../../state/toastStore';
-import { arrangementOptions, easyMediumFromHard, fromWholeSong, hasNoteLength, levelName, makeThumbnail, noteLengthOf, resetConfirmText, resetLevel as resetLevelOf, resetToastBody, withNoteLength, withPianoCover } from '../../../lib/songs';
+import { arrangementOptions, easyMediumFromHard, fromWholeSong, hasNoteLength, levelName, makeThumbnail, noteLengthOf, resetConfirmText, resetLevel as resetLevelOf, resetToastBody, withCoverStyle, withNoteLength, withPianoCover, withTempo, joinAnd } from '../../../lib/songs';
 import { followsWrittenTempo } from '../../../lib/sheet/retime';
 import { NO_TEMPO_READ_WARNING } from '../../../lib/omr/readers';
 import { SongTempoSection, TempoText, focusTempoInput, tempoFrom, tempoGuessed } from './TempoControl';
@@ -139,10 +142,10 @@ function PianoCoverControl() {
   const change = (to: 'cover' | 'all') => {
     const s = useStudio.getState().song;
     if (!s || to === (s.pianoCover ? 'cover' : 'all')) return;
-    if (s.arrangements.hard.edited && !confirm('Changing this rebuilds Hard from the detected notes: your note fixes to Hard will be replaced (fingering and markings are kept). Continue?')) return;
+    if (!confirmRebuild(s, 'Changing this')) return;
     const next = withPianoCover(s, to === 'cover');
     useStudio.getState().editSong(() => ({ pianoCover: next.pianoCover, arrangements: next.arrangements }));
-    toast.success(to === 'cover' ? 'Hard is now a piano cover' : 'Hard now has every note heard', 'Easy and Medium stay as they are.');
+    toast.success(to === 'cover' ? 'Hard is now a piano cover' : 'Hard now has every note heard', to === 'cover' ? 'Easy and Medium are made from the cover.' : 'Easy and Medium were rebuilt too.');
   };
   return (
     <div className="flex flex-col gap-1.5" data-testid="piano-cover">
@@ -160,7 +163,108 @@ function PianoCoverControl() {
         />
       </div>
       <p className="text-[11.5px] leading-snug text-ink-400">
-        Piano cover: the tune and the band&apos;s riffs in a tidy right hand, and a steady broken-chord pattern that follows the song&apos;s chords in the left. Every note: everything the band plays, kept within each hand&apos;s reach.
+        Piano cover: the tune on top of the right hand, and a left-hand pattern that follows the song&apos;s chords and bass. Every note: everything the band plays, kept within each hand&apos;s reach.
+      </p>
+      {song.pianoCover && <CoverStyleControl />}
+    </div>
+  );
+}
+
+/** A success toast for a song-level change just made with editSong, with an Undo button for it. */
+function toastWithUndo(title: string, body: string) {
+  const token = useStudio.getState().past.at(-1);
+  toast.success(title, body, {
+    actions: [
+      {
+        label: 'Undo',
+        onClick: () => {
+          const s = useStudio.getState();
+          if (token && s.past.at(-1) === token) {
+            s.undo();
+            toast.info('Undone');
+          } else toast.info('Can’t undo this from here', 'You changed the song since. Use Undo in the editor to step back.');
+        },
+      },
+    ],
+    ttl: 12000,
+  });
+}
+
+/** Asks before every level is rebuilt over edited notes (fingering and markings are carried over). */
+function confirmRebuild(s: Song, what: string): boolean {
+  const edited = DIFFICULTIES.filter((d) => s.arrangements[d].edited);
+  return !edited.length || confirm(`${what} rebuilds every level from the detected notes: your note fixes to ${joinAnd(edited.map(levelName))} will be replaced (fingering and markings are kept). Continue?`);
+}
+
+/** The piano cover's style (Song.coverStyle): chips that re-arrange every level at once (one undo step). */
+function CoverStyleControl() {
+  const song = useStudio((s) => s.song)!;
+  const value: CoverStyle = song.coverStyle ?? 'auto';
+  const change = (to: CoverStyle) => {
+    const s = useStudio.getState().song;
+    if (!s || to === (s.coverStyle ?? 'auto')) return;
+    if (!confirmRebuild(s, 'Changing the cover style')) return;
+    const next = withCoverStyle(s, to);
+    useStudio.getState().editSong(() => ({ coverStyle: next.coverStyle, arrangements: next.arrangements }));
+    toastWithUndo(`Cover style: ${COVER_STYLES.find((c) => c.id === to)?.label ?? to}`, 'Every level was re-arranged in this style.');
+  };
+  const hint = COVER_STYLES.find((c) => c.id === value)?.hint;
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="cover-style">
+      <span className="text-[12.5px] text-ink-200">Cover style</span>
+      <div role="radiogroup" aria-label="Cover style" className="flex flex-wrap gap-1.5">
+        {COVER_STYLES.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            role="radio"
+            aria-checked={value === c.id}
+            title={c.hint}
+            onClick={() => change(c.id)}
+            className={cn(
+              'focus-ring h-7 rounded-full border px-3 text-[12px] font-medium transition-colors duration-150',
+              value === c.id ? 'border-accent-400/50 bg-accent-500/20 text-accent-300' : 'border-ink-600 text-ink-300 hover:text-ink-100',
+            )}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+      {hint && <p className="text-[11.5px] leading-snug text-ink-400">{hint} The tune stays on top, and the riffs the band repeats are kept.</p>}
+    </div>
+  );
+}
+
+/**
+ * Quick fixes for the beat grid of a song arranged from a whole band: the tempo found at half or
+ * twice the speed, or bar 1 in the wrong place. Every level is re-arranged on the new grid (one
+ * undo step); the audio is not analyzed again.
+ */
+function TempoFixButtons() {
+  const fix = (what: string, make: (t: TempoInfo) => TempoInfo) => {
+    const s = useStudio.getState().song;
+    if (!s) return;
+    const edited = DIFFICULTIES.filter((d) => s.arrangements[d].edited);
+    if ((edited.length || s.sheet) && !confirm(`${what} rebuilds every level on the new beat grid: your edits${edited.length ? ` to ${joinAnd(edited.map(levelName))}` : ''}${s.sheet ? ', the sheet’s bar lines and its key/time/tempo marks' : ''} will be replaced. Continue?`)) return;
+    const next = withTempo(s, make(s.tempo));
+    useStudio.getState().editSong(() => ({ tempo: next.tempo, sheet: undefined, arrangements: next.arrangements }));
+    toastWithUndo(`${what}: ${next.tempo.bpm} BPM`, 'Every level was re-arranged on the new beat grid.');
+  };
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="tempo-fix">
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="subtle" onClick={() => fix('Tempo doubled', doubleTempo)}>
+          Tempo ×2
+        </Button>
+        <Button size="sm" variant="subtle" onClick={() => fix('Tempo halved', halveTempo)}>
+          Tempo ÷2
+        </Button>
+        <Button size="sm" variant="subtle" onClick={() => fix('Bar 1 moved', (t) => setDownbeatAt(t, getPlayer().getTime()))}>
+          Beat 1 is here
+        </Button>
+      </div>
+      <p className="text-[11.5px] leading-snug text-ink-400">
+        If the count feels twice too fast or too slow, use Tempo ×2 or ÷2. If the bars start on the wrong beat, stop playback on a strong first beat and press Beat 1 is here.
       </p>
     </div>
   );
@@ -599,6 +703,7 @@ export function ArrangementPanel() {
           </Button>
         </div>
         <p className="text-[11.5px] text-ink-400">Sets a steady grid for the metronome, quantizing and the simplified levels.</p>
+        {fromWholeSong(t) && song.pianoCover && <TempoFixButtons />}
       </Section>
       )}
 

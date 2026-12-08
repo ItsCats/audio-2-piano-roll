@@ -44,6 +44,8 @@ export interface AnalysisChoice {
   blend: boolean;
   /** "Full song" with the band model */
   band: boolean;
+  /** separated with the fast split (Spleeter: the singing only) */
+  fastSplit: boolean;
 }
 
 export function choiceOf(info: TranscriptionInfo, custom?: ExtractionParams): AnalysisChoice {
@@ -54,6 +56,7 @@ export function choiceOf(info: TranscriptionInfo, custom?: ExtractionParams): An
     separated: !!info.separation || !!info.separated,
     blend: !!info.pianoBlend,
     band: info.bandModel?.status === 'ok',
+    fastSplit: info.separation?.engine === 'spleeter-browser',
   };
 }
 
@@ -69,7 +72,7 @@ export function analysisLabel(info: TranscriptionInfo, custom?: ExtractionParams
   if (!isAudioInfo(info)) return '';
   const c = choiceOf(info, custom);
   const preset = c.preset ? PRESET_LABEL[c.preset] : 'Earlier settings';
-  const sep = info.separation?.pianoPart ? 'singing and drums removed' : c.separated ? 'vocals & drums separated' : null;
+  const sep = info.separation?.pianoPart ? 'singing and drums removed' : c.fastSplit ? 'singing separated (fast)' : c.separated ? 'vocals & drums separated' : null;
   const model =
     c.preset === 'piano'
       ? c.transcriber === 'piano-specialist'
@@ -94,6 +97,8 @@ export interface ReanalyzeChoice {
   pianoBlend: boolean;
   /** "Full song" with the band model (absent: no) */
   bandModel?: boolean;
+  /** separating with the fast split (the Splitter on Fast, in this browser; absent: no) */
+  fastSplit?: boolean;
 }
 
 /** The chosen options are the ones the song was analyzed with (the notes will most likely come out the same). */
@@ -102,5 +107,6 @@ export function sameAsLast(info: TranscriptionInfo, choice: ReanalyzeChoice, cus
   if (!c.preset || c.preset !== choice.presetId) return false;
   // the piano model outside Piano solo does not separate (importStore separationUnused)
   const sameModel = c.transcriber !== 'piano-specialist' || c.pianoModel === (choice.pianoModel ?? 'high');
-  return c.transcriber === choice.transcriber && sameModel && c.separated === choice.separate && c.blend === choice.pianoBlend && c.band === !!choice.bandModel;
+  const sameSplit = !c.separated || c.fastSplit === !!choice.fastSplit;
+  return c.transcriber === choice.transcriber && sameModel && c.separated === choice.separate && sameSplit && c.blend === choice.pianoBlend && c.band === !!choice.bandModel;
 }
