@@ -95,6 +95,9 @@ export function useBandModelChoice(opts: { preset?: PresetId } = {}): {
   available: boolean;
   downloadMB: number;
   estSecondsPerMinute: number;
+  /** phones and other memory-constrained devices: songs longer than this might not fit in memory */
+  warnAboveSeconds?: number;
+  phone?: boolean;
 } {
   const global = useSettings((s) => s.detectionPreset) as PresetId;
   const preset = opts.preset ?? global;
@@ -109,11 +112,29 @@ export function useBandModelChoice(opts: { preset?: PresetId } = {}): {
     available,
     downloadMB: support.downloadMB,
     estSecondsPerMinute: support.estSecondsPerMinute,
+    ...(support.warnAboveSeconds !== undefined ? { warnAboveSeconds: support.warnAboveSeconds } : {}),
+    ...(support.phone ? { phone: true } : {}),
   };
 }
 
-export function BandModelOption({ className, preset }: { className?: string; preset?: PresetId }) {
-  const { checked, setChecked, available, downloadMB, estSecondsPerMinute } = useBandModelChoice({ preset });
+/**
+ * The band model's memory note on phones and other memory-constrained devices (`seconds`: the song's length,
+ * when known); undefined elsewhere. The model still runs: the note says what to do if the page reloads.
+ */
+export function bandModelWarning(support: Pick<PianoSpecialistSupport, 'phone' | 'warnAboveSeconds'>, seconds?: number): string | undefined {
+  if (support.warnAboveSeconds === undefined) return undefined;
+  const max = Math.round(support.warnAboveSeconds / 60);
+  const where = support.phone ? 'this phone’s' : 'this device’s';
+  if (seconds !== undefined && seconds > support.warnAboveSeconds) {
+    return `This song is ${Math.round(seconds / 60)} minutes long and might not fit in ${where} memory. If the page reloads, untick this to use the older method.`;
+  }
+  if (seconds !== undefined) return undefined;
+  return `Songs over ${max} minutes might not fit in ${where} memory.`;
+}
+
+export function BandModelOption({ className, preset, seconds }: { className?: string; preset?: PresetId; seconds?: number }) {
+  const { checked, setChecked, available, downloadMB, estSecondsPerMinute, warnAboveSeconds, phone } = useBandModelChoice({ preset });
+  const memoryNote = available ? bandModelWarning({ warnAboveSeconds, phone }, seconds) : undefined;
   return (
     <label
       className={cn(
@@ -137,6 +158,11 @@ export function BandModelOption({ className, preset }: { className?: string; pre
           <span>
             {`Turns guitars, bass, keys and strings into piano notes, with the singer’s tune on top. Gets about 65% of notes right on our band test songs (older method: about 43%). Adds ${perMinuteText(estSecondsPerMinute)} per minute of song; downloads ${downloadMB} MB once.`}
           </span>
+          {memoryNote && (
+            <span className="text-warn" data-testid="band-model-memory">
+              {memoryNote}
+            </span>
+          )}
           {available ? (
             <span className="text-ink-400">Untick to use the older Full song method.</span>
           ) : (
@@ -198,7 +224,7 @@ function FullSongOptions({ className, preset, seconds }: { className?: string; p
   const band = useBandModelChoice({ preset });
   return (
     <div className={cn('flex flex-col gap-2', className)}>
-      <BandModelOption preset={preset} />
+      <BandModelOption preset={preset} seconds={seconds} />
       {band.checked && band.available && <CoverStyleOption />}
       {!band.checked && <PianoBlendOption preset={preset} seconds={seconds} />}
     </div>

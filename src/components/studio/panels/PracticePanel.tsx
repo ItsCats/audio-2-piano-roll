@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Keyboard, Usb, Target, RotateCcw } from 'lucide-react';
-import { midiInput, midiSupported, type MidiDevice } from '../../../lib/midiInput/webmidi';
+import { midiInput, midiSupported, noMidiMessage, type MidiDevice } from '../../../lib/midiInput/webmidi';
 import { useTransport } from '../../../state/transportStore';
 import { useSettings } from '../../../state/settingsStore';
 import { resetPracticeScore, startPractice, stopPractice } from '../../../state/practiceRuntime';
@@ -11,7 +11,12 @@ export function MidiDevices() {
   const [devices, setDevices] = useState<MidiDevice[]>(midiInput.devices);
   const [enabled, setEnabled] = useState(midiInput.enabled);
   useEffect(() => midiInput.onDevices(setDevices), []);
-  if (!midiSupported()) return <p className="text-[12.5px] text-ink-300">This browser has no Web MIDI support. Use Chrome, Edge or Firefox — or play with your computer keyboard.</p>;
+  if (!midiSupported())
+    return (
+      <p className="text-[12.5px] text-ink-300" data-testid="no-midi">
+        {noMidiMessage()}
+      </p>
+    );
   if (!enabled)
     return (
       <Button

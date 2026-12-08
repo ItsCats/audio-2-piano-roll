@@ -20,8 +20,27 @@
  * rules next to the 2026-11-12 High accuracy and basic-model runs. Fast and Normal were trained by us on MAESTRO's
  * train split only (public/models/piano-student/README.md), so the same 5 test pieces are fair for them too.
  * "Basic model" = Basic Pitch, which "Piano solo" used before (and still uses where the piano models can't run).
+ *
+ * Later sections (2026-12-08 refresh) copy figures measured elsewhere, not a new run of the round-2 songs:
+ * BAND_MODEL_EFFECT (pianoSpecialist/models.ts BAND_MODEL, docs/TRANSCRIPTION.md 3b2 and "Fast split"),
+ * BARS_FROM_NOTES (public/models/barnet/README.md, theory.ts detectKey) and GUITAR_EFFECT (docs/TRANSCRIPTION.md 3e).
+ * The round-2 song sections (the five sung songs, the instrumental track, separation, playability, speed) were
+ * measured with the Full song method before the band model; they say so. TEST_DATES lists when each part was
+ * measured; ACCURACY_UPDATED is when the page last changed.
  */
-export const ACCURACY_UPDATED = '2026-12-05';
+export const ACCURACY_UPDATED = '2026-12-08';
+
+/** When each part of the page was measured (shown in the footer, oldest first). */
+export const TEST_DATES: { what: string; date: string }[] = [
+  { what: 'Songs with a singer, the instrumental track, separation, playable levels and speed (older Full song method)', date: '2026-11-11' },
+  { what: 'High accuracy piano model', date: '2026-11-12' },
+  { what: 'Sheet music readers', date: '2026-11-13' },
+  { what: '“Remove singing and drums” and Full song + piano model', date: '2026-11-14' },
+  { what: 'Guitar tabs', date: '2026-11-28 to 2026-12-01' },
+  { what: 'Fast and Normal piano models', date: '2026-12-04' },
+  { what: 'Band model', date: '2026-12-05' },
+  { what: 'Splitters with the band model, bars and time signatures', date: '2026-12-08' },
+];
 
 export interface GlanceCard {
   icon: 'piano' | 'mic' | 'bass' | 'timer';
@@ -271,6 +290,9 @@ export const SONG_ROWS: SongRow[] = [
   { song: 'Song 5', detail: 'Dense, loud band mix, the hardest · 4:47', easy: 0.34, easyBefore: 0.11, medium: 0.35, mediumBefore: 0.11, best: 0.56, bass: 0.62, bassBefore: 0.39 },
 ];
 
+/** The round-2 song sections were measured before the band model (Full song's default since 2026-12-05). */
+export const OLDER_METHOD_NOTE = 'Measured on 2026-11-11 with the older Full song method, before the band model.';
+
 export const SONG_SUMMARY = {
   intro:
     'Five commercial songs with a singer, band and drums (we can’t share the audio). For every moment the singer sings, we check whether the Easy right hand plays the same note in any octave, because Easy and Medium move the tune into a comfortable right-hand octave on purpose. “Best possible” is the singer’s own pitch written out as notes and scored the same way: vibrato, slides and very short notes can’t be written as piano notes, so 100% is out of reach.',
@@ -278,6 +300,7 @@ export const SONG_SUMMARY = {
     'On average the Easy right hand now follows the singer 50% of the sung moments (was 19%; best possible 62%), Medium 53% (was 23%). The left hand plays the bass part’s note 71% of the time (was 52%).',
     'A second, independent pitch tracker (pYIN) agrees on the direction: on clearly sung moments the Easy right hand matches the singer 70% of the time, against 30% before.',
     'The singer’s pitch was traced by AI tools (Demucs to separate the voice, CREPE to trace it), not written by hand. Piano2Vision itself uses neither. The melody settings were tuned on these same five songs, so expect somewhat lower results on other songs.',
+    'Checked again on 2026-12-08 with the band model (the default since December 5): with the Best quality splitter the Easy right hand follows the singer 49% of the sung moments, with the Fast splitter 43%. The other numbers in this section were measured with the older Full song method.',
   ],
 };
 
@@ -301,7 +324,74 @@ export const INSTRUMENTAL = {
   notes: [
     'The tune line and the drum and hand-reach rules were tuned on this track, so these numbers are in-sample. Most of the gain comes from the smoother line held on the beat. Counted note by note (ignoring how long notes are held), the notes chosen are about as often right as before (58% → 59%).',
     'In the instrumental breaks of the sung songs, where the right hand also switches to the instruments’ tune, we could not show an improvement. Those breaks are short and the estimated tune is unreliable there.',
+    OLDER_METHOD_NOTE,
   ],
+};
+
+/**
+ * "Full song" with the band model (pianoSpecialist/models.ts BAND_MODEL, measured 2026-12-05: the 19 scored Slakh2100
+ * test songs Track00001-00020, never trained on; note F1, onset within 50 ms, every pitched instrument) and the
+ * splitters (docs/TRANSCRIPTION.md "Fast split", measured 2026-12-08 through the app; memory: models.ts
+ * BAND_CONSTRAINED_MAX_SECONDS).
+ */
+export const BAND_MODEL_EFFECT = {
+  title: 'Full song with the band model (the default)',
+  intro:
+    'Since December 5, “Full song” uses the band model: our Normal piano model trained further on band songs, so it writes guitars, bass, keys and strings as piano notes, with the singer’s tune on top. Measured on 19 band songs made from MIDI files (Slakh2100), so every note is known. The model never trained on them.',
+  rows: [
+    { what: 'Notes right, every instrument except the drums', before: '43%', after: '65%', note: '19 band songs. Older method with the piano-model option: 48%. Normal piano model alone: 50%. The band model did better on all 19 songs.' },
+    { what: 'The same, with the Fast splitter', before: 'n/a', after: '65%', note: 'Best quality splitter: 66%' },
+    { what: 'Easy right hand plays the singer’s note', before: '50%', after: '49% / 43%', note: 'The 5 songs with a singer above. Band model with the Best quality / Fast splitter (2026-12-08); older method 2026-11-11.' },
+    { what: 'Band model time per minute of song', before: 'n/a', after: '≈ 7–12 s', note: '3 threads, after the splitter. The Fast splitter takes 3–5 s per minute, Best quality 34–37 s.' },
+    { what: 'Peak memory of the browser tab', before: '1.9–2.2 GB', after: '0.6–0.8 GB', note: 'With the Fast splitter, 4–5-minute songs (Best quality: 2.1–2.2 GB). Band model without a splitter: 0.56 GB for 4 minutes, 0.83 GB for 20.' },
+  ] as CompareRow[],
+  notes: [
+    'These band songs are played by sampled instruments from MIDI and have no singing, so real recordings with effects and a singer will score lower. We have not yet measured the band model on the instrumental track above or on the playable-levels checks.',
+    'Phones use the Fast splitter by default. The band model has not been measured on a phone yet; on phones the Import page warns about songs over 10 minutes.',
+  ],
+};
+
+/**
+ * Bars, time signature and pickup from the barline model (public/models/barnet/README.md, round 2, measured once
+ * 2026-12-08 on the Gangqinpu test split, 503 played songs, never trained on; the "from audio" row uses
+ * transcribed-looking versions of the same songs, not real recordings). Key: theory.ts detectKey on the Gangqinpu
+ * validation split (492 songs), which its rule was tuned on.
+ */
+export const BARS_FROM_NOTES = {
+  title: 'Bars and time signatures',
+  intro:
+    'The sheet music needs bar lines, a time signature and beat 1. For played-in MIDI files and songs made from audio, our barline model finds them. Measured on 503 played piano songs with their written scores (Gangqinpu test set), which the model never trained on.',
+  rows: [
+    { what: 'Bar lines found (within 70 ms), played-in MIDI files', before: '50%', after: '77%' },
+    { what: 'Time signature right, played-in MIDI files', before: 'n/a', after: '81%' },
+    { what: 'Pickup bar right, played-in MIDI files', before: 'n/a', after: '86%' },
+    { what: 'Bar lines found (within 70 ms), songs from audio', before: '47%', after: '58%', note: 'Simulated: the same songs with missed, extra and chopped notes, like a transcription. Not real recordings.' },
+    { what: 'Key signature right', before: 'n/a', after: '87%', note: '492 other played songs. The key rule was tuned on these same songs.' },
+  ] as CompareRow[],
+  notes: [
+    'If the bars or the speed are off on a song from audio, fix them in one tap in the Notes tab: Tempo ×2 or ÷2, the time signature, or “Beat 1 is here”.',
+    'MIDI files with a real tempo map and sheet music you import keep their own bars.',
+  ],
+};
+
+/**
+ * Guitar tabs (docs/TRANSCRIPTION.md 3e): string+fret F1. Tuning rows: 10 GuitarSet recordings (first 20 s,
+ * 2026-11-30; the High column is the High accuracy model before 2026-12-01, which scored the same on clean
+ * GuitarSet). Check-set rows: day 16's High accuracy model (2026-12-01), the check sets that picked it. Speed:
+ * 2026-11-28, tests/e2e/guitar-timing.mjs.
+ */
+export const GUITAR_EFFECT = {
+  title: 'Guitar tabs',
+  intro:
+    'For guitar, a note counts only when it is on the right string and fret and starts at the right time. Normal is the default; High accuracy is bigger and slower.',
+  rows: [
+    { what: 'Clean guitar recordings, in tune', before: '85%', after: '88%', note: '10 GuitarSet recordings. The models may have heard this player in training, so read it as a best case.' },
+    { what: 'The same recordings 30 cents flat', before: '85%', after: '89%', note: 'The app measures the tuning and corrects it first. Without that: 70% / 78%.' },
+    { what: 'Solo guitar check set', before: 'not measured', after: '75%', note: 'Real recorded guitar (Guitar-TECHS). The set used to pick the model, so a little optimistic.' },
+    { what: 'Guitar inside a band (Full song)', before: 'not measured', after: '43%', note: 'Real guitar behind 2 synthesized bands, through the Best quality splitter' },
+    { what: 'Time per minute of audio', before: '12–13 s', after: '16–18 s', note: '3 threads (one thread: 28–29 s / 39–45 s)' },
+  ] as CompareRow[],
+  notes: ['Bends are marked only when the app is sure: few false marks, but most bends go unmarked (about 8% marked on recorded check clips).'],
 };
 
 /**
@@ -443,7 +533,7 @@ export const EXPECTATIONS: Expectation[] = [
     examples: 'Anime openings, pop, rock, game soundtracks',
     rating: 3,
     measured: true,
-    summary: 'With “Separate vocals & drums” the Easy right hand plays the singer’s tune about half of the sung time (best possible ≈ 62%), over a bass line that is right about 70% of the time. The rest of the accompaniment is a sketch.',
+    summary: 'With “Separate vocals & drums” the Easy right hand plays the singer’s tune about half of the sung time (best possible ≈ 62%). With the older Full song method the bass line was right about 70% of the time. The band model (the default) gets more of the accompaniment right, but it is still a sketch.',
     tips: 'Use “Full song” and keep “Separate vocals & drums” on (it takes about a minute per minute of audio). Expect to edit.',
   },
   {
@@ -451,7 +541,7 @@ export const EXPECTATIONS: Expectation[] = [
     examples: 'Soundtracks, instrumentals, game music',
     rating: 2,
     measured: true,
-    summary: 'The right hand follows one smooth lead line; it matches the lead tune about 40% of the time on our test track (an estimate). Busy arrangements become a simplified sketch.',
+    summary: 'On 19 band songs made from MIDI, the band model gets 65% of the notes right (older method: 43%). On our real instrumental track the older method’s right hand matched the lead tune about 40% of the time (an estimate; not yet measured with the band model). Busy arrangements become a simplified sketch.',
     tips: 'Use “Full song”. Check the right hand against the recording and move notes where it picked the wrong instrument.',
   },
 ];
@@ -493,6 +583,9 @@ export const DATASETS: Dataset[] = [
   { name: 'Demucs (Meta AI)', use: 'Separated vocal, bass, drum and lead tracks for the references (not used by the app)', license: 'MIT (code); weights for research use', url: 'https://github.com/facebookresearch/demucs' },
   { name: 'CREPE / torchcrepe', use: 'Pitch of the singer and the bass on those tracks', license: 'MIT', url: 'https://github.com/maxrmorrison/torchcrepe' },
   { name: 'librosa (pYIN) & mir_eval', use: 'Independent second pitch tracker; standard accuracy metrics', license: 'ISC; MIT', url: 'https://github.com/mir-evaluation/mir_eval' },
+  { name: 'Slakh2100', use: '19 band songs made from MIDI with every note known, the answer key for the band model (never trained on; other Slakh songs trained it)', license: 'CC BY 4.0', url: 'https://github.com/ethman/slakh-utils' },
+  { name: 'Gangqinpu', use: '503 played piano songs with their written scores, the answer key for bars, time signatures and pickups (never trained on)', license: 'CC BY-NC-SA 4.0', url: 'https://huggingface.co/datasets/Wayne42/gangqinpu' },
+  { name: 'GuitarSet & Guitar-TECHS', use: 'Recorded guitar with string and fret answer keys, to score the guitar models', license: 'CC BY 4.0', url: 'https://guitarset.weebly.com' },
   { name: 'Test songs and recordings', use: '5 songs with a singer, 1 instrumental soundtrack track, 4 piano recordings, used privately for measuring only and never copied into the app or shared', license: 'Copyrighted (not distributed)' },
 ];
 
@@ -513,7 +606,7 @@ export type ReaderScore = { notes: number; rhythm: number } | null;
  */
 export const SHEET_READER = {
   intro:
-    'Printed music in a PDF or a photo is read on your device by one of two readers. The Accurate reader (based on homr; the default on computers) got nearly every note and rhythm right on clear printed pages, and it is a 66 MB download that takes about 10–30 seconds per page on a computer. The Quick reader (the Sheet Music Transformer; Beta, the default on phones) is a smaller 24 MB download and needs less memory, but it makes more mistakes, most of all in rhythm. You choose the reader on the Import page. All photo numbers below come from simulated phone photos; real phone photos have not been measured yet.',
+    'Printed music in a PDF or a photo is read on your device by one of two readers. The Accurate reader (based on homr; the default on computers) got nearly every note and rhythm right on clear printed pages, and it is a 66 MB download that takes about 30–75 seconds per page on a computer. The Quick reader (the Sheet Music Transformer; Beta, the default on phones) is a smaller 24 MB download and needs less memory, but it makes more mistakes, most of all in rhythm. You choose the reader on the Import page. All photo numbers below come from simulated phone photos; real phone photos have not been measured yet.',
   rows: [
     { what: 'Clean printed pages', note: '16 new test pieces in many keys and time signatures, exact answer key (Quick reader on the vector PDFs: 88% / 81%)', accurate: { notes: 0.989, rhythm: 0.989 }, quick: { notes: 0.873, rhythm: 0.78 } },
     { what: 'Real printed scores', note: '6 public-domain pages (Mutopia Project: études, Bach chorales)', accurate: { notes: 0.984, rhythm: 0.973 }, quick: { notes: 0.798, rhythm: 0.588 } },
@@ -532,7 +625,7 @@ export const SHEET_READER = {
     { title: 'Rhythm is the Quick reader’s weak spot', body: 'It sometimes reads a note twice or gets a length wrong. A bar with too many beats is made longer so no note is lost; the notes after it then come a little later than on your page. The Accurate reader got the rhythm right on 97–99% of the notes in our tests.' },
     { title: 'Very high or very low notes', body: 'Notes with many ledger lines above or below the staff (or under an 8va sign) are the hardest part for both readers: on our ledger-line test piece the Accurate reader got 84% of the notes right, the Quick reader 55–73%. Some are missed or put in the wrong octave.' },
     { title: 'One key (Quick reader)', body: 'The key used most is kept for the whole piece; a key change partway through is not followed. If the key signature is misread, every sharp or flat note is a semitone off. The app warns when lines disagree.' },
-    { title: 'No handwriting, no text', body: 'Hand-written music is not supported. Lyrics, chord symbols, fingering, dynamics, tempo words and titles are not read.' },
+    { title: 'No handwriting, no text', body: 'Hand-written music is not supported. Lyrics, chord symbols, fingering, dynamics and titles are not read. A tempo mark at the top of the page (“♩ = 72” or a word like “Andante”) is read, so the song starts at that speed.' },
     { title: 'Check every song', body: 'Even the Accurate reader can misread a page it was not tested on: a wrong rhythm, a missing sharp or flat or a note in the wrong hand. Compare with your page and fix notes in Edit mode.' },
   ],
 } as const;

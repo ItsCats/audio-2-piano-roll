@@ -136,6 +136,16 @@ export const BAND_MODEL: PianoModelInfo = {
   thresholds: SMALL_THRESHOLDS,
 };
 
+/**
+ * The band model's memory, measured 2026-12-08 through the whole app ("Full song", band model on, no splitter,
+ * 3 WASM threads, desktop Chromium, synthetic band mixes): peak tab 558 MB for 4 minutes, 653 MB for 10 and 826
+ * MB for 20 (~17 MB more per minute, in line with memPerSecondMB). Phones were not measured. On memory-constrained
+ * devices (phones, tablets, <= 4 GB) the checkbox warns about songs longer than this; the model still runs, and if
+ * the page dies the band model is turned off (importStore checkCrashedBand). 10 minutes keeps the whole tab near
+ * 650 MB, about what the High accuracy piano model needs at its own phone limit (PTI_CONSTRAINED_MAX_SECONDS).
+ */
+export const BAND_CONSTRAINED_MAX_SECONDS = 10 * 60;
+
 /** Every model by key (the piano solo ones and the band model). */
 export const MODELS: Record<ModelKey, PianoModelInfo> = { ...PIANO_MODELS, band: BAND_MODEL };
 

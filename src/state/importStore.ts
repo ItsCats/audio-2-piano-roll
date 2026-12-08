@@ -554,7 +554,7 @@ export const BAND_MODEL_DEFAULT = true;
 /**
  * The band model's checkbox for `preset`: only "Full song", only where the piano worker runs (Web Workers and
  * WebAssembly SIMD: pianoSpecialistSupport); the user's last choice, else BAND_MODEL_DEFAULT. It is the Normal
- * piano model's size, so it also runs on phones.
+ * piano model's size, so it also runs on phones (with a length warning there: BAND_CONSTRAINED_MAX_SECONDS).
  */
 export function bandModelChoice(prefs: ImportPrefs, preset: PresetId, available: boolean): boolean {
   if (preset !== 'mix' || !available) return false;

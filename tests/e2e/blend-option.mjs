@@ -6,13 +6,16 @@
  *   npm run build
  *   node tests/e2e/blend-option.mjs --dist dist [--port 5399] [--shots DIR]
  *
+ * The blend is offered with the band model off (desktop unticks it; the iPhone starts with `bandModel: false`).
  * Desktop (1440x900, 16 GB reported): with "Full song" the option is shown, can be ticked, is off by
  * default (importStore PIANO_BLEND_DEFAULT) and the choice is remembered across a reload (import prefs
  * `pianoBlend`); unticking "Separate vocals & drums" disables it ("Needs in-browser instrument
- * separation."); "Piano solo" shows the solo "High-accuracy piano model" option instead.
+ * separation."); "Piano solo" shows the solo "Piano model" picker instead.
  * iPhone 14 (memory-constrained): the option is shown unticked and disabled with "Not recommended on this
  * device: it needs about 0.8 GB more memory and may close the tab.", also when the prefs say it was ticked.
  * Both: no console errors, no sideways scroll.
+ * The band model's memory note ("Use the band model", on by default for Full song): none on the desktop; on iPhone 14
+ * "Songs over 10 minutes might not fit in this phone’s memory." under the ticked checkbox, with no CSP violations.
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -70,13 +73,46 @@ async function open(contextOpts, initPrefs) {
 const preset = (page, name) => page.getByRole('radiogroup', { name: 'Detection preset' }).getByRole('radio', { name }).click();
 const sideScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
+const BAND = /Use the band model/;
+const BAND_NOTE = 'Songs over 10 minutes might not fit in this phone’s memory.';
+const cspWatch = (ctx) =>
+  ctx.addInitScript(() => {
+    window.__csp = [];
+    document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
+  });
+
 try {
+  // ---- the band model's memory note
+  for (const [label, contextOpts, note] of [
+    ['desktop    ', { viewport: { width: 1440, height: 900 } }, false],
+    ['iPhone     ', { ...devices['iPhone 14'], deviceScaleFactor: 2 }, true],
+  ]) {
+    const { ctx, page, errors } = await open(contextOpts);
+    await cspWatch(ctx);
+    await page.reload();
+    await preset(page, 'Full song');
+    const band = page.getByRole('checkbox', { name: BAND });
+    await band.waitFor();
+    await band.scrollIntoViewIfNeeded();
+    check((await band.isEnabled()) && (await band.isChecked()), label, 'band model: on by default');
+    const memo = page.getByTestId('band-model-memory');
+    if (note) check((await memo.count()) === 1 && (await memo.innerText()) === BAND_NOTE, label, `band model memory note: ${(await memo.count()) ? await memo.innerText() : 'none'}`);
+    else check((await memo.count()) === 0, label, 'band model: no memory note');
+    await page.screenshot({ path: path.join(shots, `band-model-memory-${note ? 'phone' : 'desktop'}.png`) });
+    const csp = await page.evaluate(() => window.__csp ?? ['(watcher missing)']);
+    check(!csp.length, label, csp.length ? `CSP violations: ${csp.join(' | ')}` : 'no CSP violations');
+    check((await sideScroll(page)) <= 0, label, 'no sideways scroll');
+    check(!errors.length, label, errors.length ? `console errors: ${errors.slice(0, 3).join(' | ')}` : 'no console errors');
+    await ctx.close();
+  }
+  if (args.includes('--band-only')) throw Object.assign(new Error('skip'), { skip: true });
   // ---- desktop
   {
     const { ctx, page, errors } = await open({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
     await page.addInitScript(() => Object.defineProperty(navigator, 'deviceMemory', { get: () => 16 }));
     await page.reload();
     await preset(page, 'Full song');
+    await page.getByRole('checkbox', { name: BAND }).click(); // the blend is offered with the band model off
     const box = page.getByRole('checkbox', { name: LABEL });
     await box.waitFor();
     const sep = page.getByRole('checkbox', { name: /Separate vocals/ });
@@ -97,14 +133,14 @@ try {
     check(!(await box2.isEnabled()) && !(await box2.isChecked()) && (await page.locator('#piano-blend-hint').innerText()).includes(NEEDS_SEP), 'desktop    ', 'separation off: disabled, "Needs in-browser instrument separation."');
     await page.getByRole('checkbox', { name: /Separate vocals/ }).click();
     await preset(page, 'Piano solo');
-    check((await page.getByRole('checkbox', { name: LABEL }).count()) === 0 && (await page.getByRole('checkbox', { name: /^High-accuracy piano model/ }).count()) === 1, 'desktop    ', 'Piano solo: the solo option instead');
+    check((await page.getByRole('checkbox', { name: LABEL }).count()) === 0 && (await page.getByRole('radiogroup', { name: 'Piano model' }).count()) === 1, 'desktop    ', 'Piano solo: the solo option instead');
     check((await sideScroll(page)) <= 0, 'desktop    ', 'no sideways scroll');
     check(!errors.length, 'desktop    ', errors.length ? `console errors: ${errors.slice(0, 3).join(' | ')}` : 'no console errors');
     await ctx.close();
   }
   // ---- iPhone (memory-constrained), with the choice remembered as ticked
   {
-    const { ctx, page, errors } = await open({ ...devices['iPhone 14'], deviceScaleFactor: 2 }, { separate: {}, pianoBlend: true });
+    const { ctx, page, errors } = await open({ ...devices['iPhone 14'], deviceScaleFactor: 2 }, { separate: {}, pianoBlend: true, bandModel: false });
     await preset(page, 'Full song');
     const box = page.getByRole('checkbox', { name: LABEL });
     await box.waitFor();
@@ -118,8 +154,10 @@ try {
     await ctx.close();
   }
 } catch (err) {
-  failed = true;
-  console.error('FAIL', err.message);
+  if (!err.skip) {
+    failed = true;
+    console.error('FAIL', err.message);
+  }
 } finally {
   await browser.close();
   server.kill();

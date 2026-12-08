@@ -158,6 +158,13 @@ pref). It is the Normal piano model trained further on Slakh2100 band songs (`pu
 * **Failure**: any error (download, memory) adds the warning `BAND_MODEL_FAILED` and the older Full song path runs.
   A crash marker (`piano2vision-band-model-running`) is set while it runs; a tab that dies there turns the choice off
   on the next load (`checkCrashedBand`).
+* **Memory** (2026-12-08, headless desktop Chromium, 3 WASM threads, the whole app with the band model and no splitter,
+  synthetic band mixes): peak tab 558 MB for a 4-minute song, 653 MB for 10 minutes, 826 MB for 20 (about 17 MB more
+  per minute; the model's own share is `memBaseMB` 330 + 15 MB a minute). Phones were not measured. On
+  memory-constrained devices (phones, tablets, ≤ 4 GB) the checkbox warns about songs over 10 minutes
+  (`BAND_CONSTRAINED_MAX_SECONDS`, `PianoModelOption.tsx bandModelWarning`; with the song's length in Analyze again
+  it warns only when the song is longer). The model still runs there: the crash marker above is the safety net. An
+  iPhone measurement should set the final limit.
 * **Measured** (the 19 scored songs of the Slakh band test set, Track00001–Track00020, never trained on; note F1 against
   all pitched notes): band model 0.654, Normal piano model 0.501, Full song + piano blend 0.480, Full song 0.426. The band
   model beat the blend on all 19 songs (+0.08 to +0.33). On the separated accompaniment it scored 0.658.
@@ -286,7 +293,7 @@ A typed-array port of Basic Pitch's `output_to_notes_polyphonic` (peak-picked on
 
 * **Hands**: per 1.5 s window the split point is the widest pitch gap among sounding notes (biased toward middle C and the previous split, median-smoothed); chords struck together are checked for reach. Notes still held from earlier onsets are handled per level by the playability pass (section 7).
 * **Tempo & beats**: onset-strength envelope at 100 fps → autocorrelation with a log-normal tempo prior plus the periodicity of the lowest voice → dynamic-programming beat tracker → meter and downbeat. There is no tempo answer key for the real recordings; doubled or halved tempi still occur.
-* **Key**: Krumhansl–Schmuckler profiles on a duration-weighted pitch-class histogram; drives sharps/flats in labels.
+* **Key** (`theory.ts detectKey`): of the 24 keys, the one with the fewest notes outside its scale (minor's raised 6th and 7th count half), helped by a small Krumhansl–Schmuckler term (how much the duration-weighted pitch classes center on the tonic), a slight lean to major and to fewer sharps or flats. Matched the key signature on 86.6% of 492 played pieces (Gangqinpu validation split). Drives sharps/flats in labels and the sheet's key signature.
 
 ## 7. Difficulty levels
 
@@ -301,6 +308,31 @@ A typed-array port of Basic Pitch's `output_to_notes_polyphonic` (peak-picked on
 * **Full song + piano model** (section 3c): Hard is the blended notes; Easy and Medium are built from them by the same rules, except that the fills only fill holes of the tune line they follow (Medium keeps the others only as chord tones with an app note), and re-strikes are Hard-only; lead notes added in holes (off) would be Hard-only.
 * Quantisation strength is scaled by tempo confidence so a poorly tracked tempo never drags notes onto a wrong grid.
 
+### Rhythm fixes for songs from audio (`music/tempoFix.ts`, Notes tab → Tempo → "Fix the rhythm")
+
+Every song made from audio (Piano solo, Full song with or without the band model, guitar, recordings) gets
+one-tap fixes for the beat grid; MIDI files, sheet music and written songs keep their exact grid and their own
+tempo setting. Each fix rebuilds every level from the stored notes on the new grid (no analysis runs again),
+drops the sheet's grid lock (laid out again when opened) and is one undo step, with Undo in its toast. A fix
+starts from the beats the sheet shows (an estimated grid at ≥ 180 BPM is written at half speed, under 45 at
+double: `sheet/grid.ts sheetBeats`), and the result is the user's own grid (`source: 'manual'`), which the
+sheet takes as it is.
+
+* **Tempo ×2 / ÷2**: a beat between each pair, or every other beat from beat 1. Bars keep their beat count.
+* **Time signature** 4/4, 3/4, 6/8, 2/2: the quarter notes stay where they are and keep beat 1. 3/4 ↔ 6/8 and
+  4/4 ↔ 2/2 keep every bar line and change only the grouping (6/8 counts eighth notes, `beatUnit` 8, in two
+  dotted-quarter groups; 2/2 counts half notes); 4/4 ↔ 3/4 makes the bars a beat shorter or longer from beat 1 on.
+* **Bar lines Earlier / Later**: every bar line one beat earlier or later (the beats stay). **Beat 1 is here**:
+  the beat nearest the playhead starts a bar; the grid moves when the playhead is between beats.
+* The levels count the grid in quarter notes whatever the time signature (`ArrangementOptions.quarterGrid`,
+  `tempoFix.ts quarterGrid`): Easy stays on 8ths and Medium on 16ths, and 4/4 and 2/2 (or 3/4 and 6/8) give the
+  same Easy and Medium notes. The piano cover follows a 6/8 grid's own beats (chord windows of a dotted quarter).
+  The sheet music, the MIDI and MusicXML exports, practice and the metronome follow the new grid; the Tempo row
+  shows the felt beat ("♩. = 80" in 6/8, "𝅗𝅥 = 60" in 2/2).
+* Not covered: a grid found at 2/3 or 3/2 of the right speed (the beat tracker's "ternary" mistakes, 3 of the 19
+  band test songs) needs a grid with three beats where it found two; "Beat 1 is here" and the BPM field are the
+  way out there for now.
+
 ### Piano cover (songs from the band model, `Song.pianoCover`)
 
 Hard is a piano cover (`difficulty.ts generateCover`), and Easy and Medium are made from the cover itself (`coverMedium`, `coverEasy`), so every level is the same arrangement:
@@ -310,7 +342,7 @@ Hard is a piano cover (`difficulty.ts generateCover`), and Easy and Medium are m
 * **Repeated sections** (`coverSections.ts`): bars are compared by their chord and bass profiles; runs of 4+ matching bars are repeats. Each chord is voted across the repeats (the mean profile of the same place in every repeat), each repeat strikes the same left-hand steps, choruses (repeated and at least 12 % louder) play a little louder and the last chorus a little fuller (the bass doubled, right-hand stabs on beat 1).
 * **Styles** (`coverStyles.ts`, `Song.coverStyle`, the Notes tab's "Cover style" chips and the Import page's "Piano cover style"): Auto (the band's own bass and rhythm under a broken chord; a waltz in 3/4), Ballad (broken chords on every 8th with the pedal), Pop (bass on the beat, short chords between), Energetic (octaves on every 8th, right-hand stabs on 2 and 4), Waltz (oom-pah-pah). The band's repeated bass riffs win in every style. Changing the style rebuilds every level from the stored notes (no analysis), in one undo step.
 * **Finishing**: a clean intro (only the tune until the first full chord window), a held final chord, and each hand within reach (right 12, left 14 semitones; `limitReach`).
-* **Tempo fixes** (`tempoFix.ts`, Notes tab → Tempo, for these songs): Tempo ×2, Tempo ÷2 and Beat 1 is here (the beat nearest the playhead starts a bar; the grid moves when the playhead is between beats). The levels are rebuilt on the new grid and the sheet's grid lock is dropped (laid out again when opened), in one undo step.
+* **Rhythm fixes**: the same one-tap fixes as every song made from audio (see "Rhythm fixes for songs from audio" below).
 
 Measured on the 19 BabySlakh benchmark songs (the saved band-model runs; odd songs tuned, even songs confirm), Auto against the cover before: lead on top 0.21 → 0.27 / 0.33 → 0.41, bass root 0.63 → 0.67 / 0.64 → 0.73 (Pop: 0.72 / 0.80), pitch-class note F 0.73 → 0.77 / 0.72 → 0.74, wide right-hand strikes 2 % → 0 %.
 
@@ -325,6 +357,11 @@ Measured on the 19 BabySlakh benchmark songs (the saved band-model runs; odd son
 "Piano solo" and "Sensitive" were tuned on five MAESTRO pieces with exact MIDI (Liszt's *Waldesrauschen* held out) and the synthetic e2e pieces; the vocal settings on SCNet stems of five songs.
 
 ## Accuracy (summary — details on the Accuracy page)
+
+The Accuracy page's footer lists when each part was measured (`accuracyStats.ts TEST_DATES`). Its band model, bars
+and guitar sections (`BAND_MODEL_EFFECT`, `BARS_FROM_NOTES`, `GUITAR_EFFECT`, added 2026-12-08) copy the figures in
+3b2, "Fast split", 3e and `public/models/barnet/README.md`; the round-2 song sections below were measured with the
+Full song method before the band model, and the page says so. Re-running round 2 with the band model is still to do.
 
 Measured 2026-11-11 with the real browser pipeline on full recordings (`tests/accuracy`):
 

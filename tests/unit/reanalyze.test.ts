@@ -133,7 +133,7 @@ describe('song fields on "Analyze again"', () => {
     expect(next.autoPedal).toBe(true);
     expect(next.hasPosteriors).toBe(true);
     expect(next.basePedal).toEqual([]);
-    expect(arrangementOptions(next)).toEqual({ handsFromScore: false, autoPedal: true });
+    expect(arrangementOptions(next)).toEqual({ handsFromScore: false, autoPedal: true, quarterGrid: true });
   });
 
   it('a tempo set by hand is kept, and the levels are built on it', () => {

@@ -99,7 +99,7 @@ const DOUBLE_SWING_MAX_BPM = 175;
  * Tracked beats as the sheet uses them (at least 2): an estimated tempo at ≥ 180 BPM takes every
  * second beat (the tracker probably locked onto 8th notes); < 45 BPM adds midpoints.
  */
-function sheetBeats(tempo: TempoInfo): { beats: number[]; db: number } {
+export function sheetBeats(tempo: TempoInfo): { beats: number[]; db: number } {
   let beats = tempo.beats;
   let db = Math.max(0, Math.min(beats.length - 1, Math.round(tempo.downbeatIndex) || 0));
   if (tempo.source === 'estimated' && beats.length >= 4) {
