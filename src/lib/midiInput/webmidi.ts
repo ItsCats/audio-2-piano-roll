@@ -15,6 +15,21 @@ type Listener = (e: MidiInputEvent) => void;
 
 export const midiSupported = (): boolean => typeof navigator !== 'undefined' && 'requestMIDIAccess' in navigator;
 
+/** iPhone, iPod or iPad (an iPad's Safari says it is a Mac, but has a touch screen): every browser there is Safari underneath. */
+function appleTouch(nav: Pick<Navigator, 'userAgent' | 'maxTouchPoints'> | undefined): boolean {
+  if (!nav) return false;
+  return /iPhone|iPad|iPod/.test(nav.userAgent) || (/Macintosh/.test(nav.userAgent) && (nav.maxTouchPoints ?? 0) > 1);
+}
+
+/**
+ * What to say when this browser can't connect a MIDI keyboard. On iPhone and iPad no browser can
+ * (they all run on Safari's engine, which has no Web MIDI), so "use Chrome" would be wrong there.
+ */
+export function noMidiMessage(nav: Pick<Navigator, 'userAgent' | 'maxTouchPoints'> | undefined = typeof navigator === 'undefined' ? undefined : navigator): string {
+  if (appleTouch(nav)) return 'iPhone and iPad browsers can’t connect a MIDI keyboard. Tap the on-screen keys under the falling notes instead, or use a computer with Chrome, Edge or Firefox.';
+  return 'This browser can’t connect a MIDI keyboard. Use Chrome, Edge or Firefox, or play the on-screen keys or your computer keyboard.';
+}
+
 class MidiInputManager {
   private access: MIDIAccess | null = null;
   private listeners = new Set<Listener>();
@@ -23,7 +38,7 @@ class MidiInputManager {
   error: string | null = null;
 
   async enable(): Promise<MidiDevice[]> {
-    if (!midiSupported()) throw new Error('Web MIDI is not supported in this browser (try Chrome, Edge or Firefox).');
+    if (!midiSupported()) throw new Error(noMidiMessage());
     if (!this.access) {
       try {
         this.access = await navigator.requestMIDIAccess({ sysex: false });

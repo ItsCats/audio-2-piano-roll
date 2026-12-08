@@ -29,7 +29,7 @@ Edit mode → select notes → press **L**/**R** (or **H** to swap). Then *Easy 
 * Firefox < 130 and old Safari have no WebCodecs → real-time WebM fallback.
 
 ### MIDI keyboard not detected
-Use Chrome, Edge or Firefox (Safari has no Web MIDI). Click *Connect MIDI keyboard* and allow access; devices connected later appear automatically. The computer keyboard (A W S E D F T G Y H U J K, Z/X octave) works everywhere.
+Use Chrome, Edge or Firefox on a computer (Safari has no Web MIDI). On iPhone and iPad every browser runs on Safari's engine, so none can connect a MIDI keyboard there: tap the on-screen keys under the falling notes instead. Click *Connect MIDI keyboard* and allow access; devices connected later appear automatically. The computer keyboard (A W S E D F T G Y H U J K, Z/X octave) works everywhere.
 
 ### Computer sound (recording another tab)
 * Needs Chrome or Edge on a computer: press **Start recording**, pick the tab that plays the music and turn on **Share tab audio**. It records in real time.
