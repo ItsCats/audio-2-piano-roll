@@ -4,6 +4,11 @@ import { AlertTriangle, CheckCircle2, Gauge, Info, Wand2, Timer, Mic2, Music2, H
 import {
   ACCURACY_UPDATED,
   AT_A_GLANCE,
+  BAND_MODEL_EFFECT,
+  BARS_FROM_NOTES,
+  GUITAR_EFFECT,
+  OLDER_METHOD_NOTE,
+  TEST_DATES,
   DATASETS,
   EXPECTATIONS,
   INSTRUMENTAL,
@@ -646,6 +651,14 @@ export default function AccuracyPage() {
           ))}
         </section>
 
+        <section data-testid="band-model-section">
+          <SectionTitle title={BAND_MODEL_EFFECT.title} sub={BAND_MODEL_EFFECT.intro} />
+          <BeforeAfterTable rows={BAND_MODEL_EFFECT.rows} cols={['', 'Older Full song', 'Band model']} />
+          {BAND_MODEL_EFFECT.notes.map((n) => (
+            <Note key={n}>{n}</Note>
+          ))}
+        </section>
+
         <section>
           <SectionTitle title={INSTRUMENTAL.title} sub={INSTRUMENTAL.intro} />
           <BeforeAfterTable rows={INSTRUMENTAL.rows} />
@@ -660,6 +673,7 @@ export default function AccuracyPage() {
             sub="The same app version and the same five sung songs (plus the instrumental track for drums and bass), transcribed with the “Full song” preset with and without separation. Separation is on by default for “Full song” on computers with enough memory."
           />
           <BeforeAfterTable rows={SEPARATION_EFFECT} cols={['', 'Without separation', 'With separation']} />
+          <Note>{OLDER_METHOD_NOTE}</Note>
         </section>
 
         <section>
@@ -684,6 +698,23 @@ export default function AccuracyPage() {
             sub="Two things that made the generated levels hard to play: long notes chopped into quick repeats of the same key, and chords one hand cannot reach. Measured on the same songs and pieces, before → now."
           />
           <BeforeAfterTable rows={PLAYABILITY} />
+          <Note>{OLDER_METHOD_NOTE}</Note>
+        </section>
+
+        <section data-testid="bars-section">
+          <SectionTitle title={BARS_FROM_NOTES.title} sub={BARS_FROM_NOTES.intro} />
+          <BeforeAfterTable rows={BARS_FROM_NOTES.rows} cols={['', 'Old beat guess', 'Barline model']} />
+          {BARS_FROM_NOTES.notes.map((n) => (
+            <Note key={n}>{n}</Note>
+          ))}
+        </section>
+
+        <section data-testid="guitar-section">
+          <SectionTitle title={GUITAR_EFFECT.title} sub={GUITAR_EFFECT.intro} />
+          <BeforeAfterTable rows={GUITAR_EFFECT.rows} cols={['', 'Normal', 'High accuracy']} even />
+          {GUITAR_EFFECT.notes.map((n) => (
+            <Note key={n}>{n}</Note>
+          ))}
         </section>
 
         <section>
@@ -798,7 +829,17 @@ export default function AccuracyPage() {
         </section>
 
         <footer className="flex flex-col gap-2 border-t border-ink-800 pt-5 text-[12px] leading-relaxed text-ink-400">
-          <p>Last updated {ACCURACY_UPDATED}. Numbers are rounded; the full report with every table is produced by the project’s accuracy scripts (tests/accuracy).</p>
+          <p>Page updated {ACCURACY_UPDATED}. Numbers are rounded; the full report with every table is produced by the project’s accuracy scripts (tests/accuracy).</p>
+          <div data-testid="test-dates">
+            <p>When each part was measured:</p>
+            <ul className="mt-1 flex list-disc flex-col gap-0.5 pl-5">
+              {TEST_DATES.map((t) => (
+                <li key={t.what}>
+                  {t.what}: {t.date}
+                </li>
+              ))}
+            </ul>
+          </div>
           <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <Link to="/credits" className="inline-flex items-center gap-1.5 text-accent-400 hover:text-accent-300">
               <Heart size={13} /> Credits &amp; licenses

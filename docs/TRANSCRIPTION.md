@@ -358,6 +358,11 @@ Measured on the 19 BabySlakh benchmark songs (the saved band-model runs; odd son
 
 ## Accuracy (summary — details on the Accuracy page)
 
+The Accuracy page's footer lists when each part was measured (`accuracyStats.ts TEST_DATES`). Its band model, bars
+and guitar sections (`BAND_MODEL_EFFECT`, `BARS_FROM_NOTES`, `GUITAR_EFFECT`, added 2026-12-08) copy the figures in
+3b2, "Fast split", 3e and `public/models/barnet/README.md`; the round-2 song sections below were measured with the
+Full song method before the band model, and the page says so. Re-running round 2 with the band model is still to do.
+
 Measured 2026-11-11 with the real browser pipeline on full recordings (`tests/accuracy`):
 
 | What | Result |
