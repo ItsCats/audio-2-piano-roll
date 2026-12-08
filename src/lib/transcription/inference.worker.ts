@@ -71,7 +71,7 @@ function webglIsSoftware(): boolean {
   }
 }
 
-async function initBackend(preferred?: string, device?: DeviceInfo): Promise<string> {
+function backendOrder(preferred?: string, device?: DeviceInfo): string[] {
   const nav = (self as unknown as { navigator?: Navigator & { deviceMemory?: number; userAgentData?: { mobile?: boolean } } }).navigator;
   const offscreen = typeof OffscreenCanvas !== 'undefined';
   const facts = {
@@ -83,44 +83,53 @@ async function initBackend(preferred?: string, device?: DeviceInfo): Promise<str
   // the renderer only matters where WebGL could lead (not on phones: no GPU context is made there);
   // a 1×1 WebGL2 context, released right after reading the renderer's name
   const softwareRenderer = !offscreen || isMemoryConstrained(facts) ? true : webglIsSoftware();
-  const order = chooseBackendOrder({ ...facts, softwareRenderer, offscreen }, preferred);
-  for (const name of order) {
-    try {
-      if (name === 'wasm') await import('@tensorflow/tfjs-backend-wasm');
-      const ok = await tf.setBackend(name);
-      if (ok) {
-        await tf.ready();
-        return name;
-      }
-    } catch (err) {
-      console.warn(`[transcribe] backend ${name} unavailable`, err);
-    }
-  }
-  throw new Error('No TensorFlow.js backend could be initialized in this browser.');
+  return chooseBackendOrder({ ...facts, softwareRenderer, offscreen }, preferred);
 }
 
-async function ensureModel(modelUrl: string, preferredBackend?: string, device?: DeviceInfo): Promise<void> {
-  if (model) return;
-  backendName = await initBackend(preferredBackend, device);
+/** Loads the model on one backend and checks it runs (some backends lack an op the graph needs). */
+async function loadOn(name: string, modelUrl: string): Promise<GraphModel | null> {
+  if (name === 'wasm') await import('@tensorflow/tfjs-backend-wasm');
+  if (!(await tf.setBackend(name))) return null;
+  await tf.ready();
+  const m = await loadGraphModel(modelUrl);
   try {
-    model = await loadGraphModel(modelUrl);
-    // warm-up + sanity check (some backends lack an op the graph needs)
+    // warm-up + sanity check
     const probe = tf.zeros([1, BP_WINDOW_SAMPLES, 1]);
-    const out = model.execute(probe, ['Identity_1']) as tf.Tensor;
+    const out = m.execute(probe, ['Identity_1']) as tf.Tensor;
     const values = await out.data();
     tf.dispose([probe, out]);
     if (!values.every(Number.isFinite)) throw new Error('backend produced invalid output');
+    return m;
   } catch (err) {
-    if (backendName !== 'cpu') {
-      console.warn(`[transcribe] ${backendName} failed, falling back to cpu`, err);
-      model = null;
-      await tf.setBackend('cpu');
-      backendName = 'cpu';
-      model = await loadGraphModel(modelUrl);
-    } else {
-      throw err;
-    }
+    m.dispose();
+    throw err;
   }
+}
+
+let loading: Promise<void> | null = null;
+
+/** The model on the first backend (in order of preference) that loads and runs it; one load at a time. */
+function ensureModel(modelUrl: string, preferredBackend?: string, device?: DeviceInfo): Promise<void> {
+  if (model) return Promise.resolve();
+  loading ??= (async () => {
+    let lastErr: unknown = null;
+    for (const name of backendOrder(preferredBackend, device)) {
+      try {
+        const m = await loadOn(name, modelUrl);
+        if (!m) continue;
+        model = m;
+        backendName = name;
+        return;
+      } catch (err) {
+        console.warn(`[transcribe] backend ${name} failed, trying the next`, err);
+        lastErr = err;
+      }
+    }
+    throw lastErr ?? new Error('No TensorFlow.js backend could be initialized in this browser.');
+  })().finally(() => {
+    loading = null;
+  });
+  return loading;
 }
 
 /** RMS loudness envelope at 100 fps (used for note velocities). */
@@ -201,6 +210,7 @@ ctx.onmessage = async (ev: MessageEvent<WorkerRequest>) => {
       const t0 = performance.now();
       post({ type: 'progress', jobId, stage: 'loading-model', progress: 0 });
       await ensureModel(msg.modelUrl, msg.preferredBackend, msg.device);
+      if (cancelled.has(jobId)) throw new Error('cancelled');
       post({ type: 'progress', jobId, stage: 'loading-model', progress: 1, backend: backendName });
       const { frames, onsets, nFrames } = await runModel(msg.audio, jobId);
       post({ type: 'progress', jobId, stage: 'extracting', progress: 0 });

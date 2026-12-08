@@ -5,8 +5,8 @@
  * If this function is not running, netlify.toml's /s/* rule serves the plain app page instead.
  */
 import type { Config, Context } from '@netlify/functions';
-import { handleSharePage } from '../share/core';
-import { blobsKV } from '../share/store';
+import { KEEP_HEADERS, handleSharePage } from '../share/core';
+import { blobsKV, shareStoreFor } from '../share/store';
 
 let shell: { html: string; headers: Headers; at: number } | null = null;
 
@@ -28,11 +28,16 @@ export default async (req: Request, context: Context): Promise<Response> => {
     return new Response('Please reload the page.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'Retry-After': '5' } });
   }
   try {
-    return await handleSharePage(req, { kv: await blobsKV() }, context.params?.id ?? '', page);
+    return await handleSharePage(req, { kv: await blobsKV(shareStoreFor(req.url)) }, context.params?.id ?? '', page);
   } catch (e) {
     // Blobs unavailable: the plain page (the app shows the link's state itself)
     console.error(e);
-    return new Response(page.html, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
+    const headers: Record<string, string> = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' };
+    for (const h of KEEP_HEADERS) {
+      const v = page.headers.get(h);
+      if (v) headers[h] = v;
+    }
+    return new Response(page.html, { status: 200, headers });
   }
 };
 

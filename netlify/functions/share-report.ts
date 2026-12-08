@@ -5,8 +5,8 @@
  */
 import type { Config, Context } from '@netlify/functions';
 import { handleReport } from '../share/core';
-import { blobsKV } from '../share/store';
+import { blobsKV, shareStoreFor } from '../share/store';
 
-export default async (req: Request, context: Context): Promise<Response> => handleReport(req, { kv: await blobsKV(), ip: context.ip });
+export default async (req: Request, context: Context): Promise<Response> => handleReport(req, { kv: await blobsKV(shareStoreFor(req.url)), ip: context.ip });
 
 export const config: Config = { path: '/api/share-report' };

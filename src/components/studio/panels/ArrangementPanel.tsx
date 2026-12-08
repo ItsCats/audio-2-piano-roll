@@ -298,7 +298,9 @@ export function ArrangementPanel() {
       const det = await redetectNotes(post, params, song.duration, { melody: song.base.filter((n) => n.role === 'melody') });
       const notes = det.notes;
       const tempo = song.tempo.source === 'manual' ? song.tempo : det.tempo;
-      const { sheet: _sheet, ...rest } = song;
+      // the song as it is now (renamed or otherwise changed while re-detecting), not as it was at the click
+      const latest = useStudio.getState().song;
+      const { sheet: _sheet, ...rest } = latest && latest.id === song.id ? latest : song;
       void _sheet;
       // the piano-model blend runs again only where it can (Full song preset, no sung line)
       const info = { ...t };

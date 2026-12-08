@@ -171,10 +171,11 @@ export function Transport({ compact = false, guitar = false }: { compact?: boole
         </span>
         <div
           ref={barRef}
-          className="group relative h-8 flex-1 cursor-pointer overflow-hidden rounded-lg bg-ink-850 ring-1 ring-ink-700"
+          className="group relative h-8 flex-1 cursor-pointer touch-none overflow-hidden rounded-lg bg-ink-850 ring-1 ring-ink-700"
           onPointerDown={onBarDown}
           onPointerMove={onBarMove}
           onPointerUp={onBarUp}
+          onPointerCancel={onBarUp}
           role="slider"
           aria-label="Song position (shift-drag to set a loop)"
           aria-valuemin={0}

@@ -46,43 +46,64 @@ async function decodeNative(data: ArrayBuffer, sampleRate: number): Promise<Audi
 
 async function decodeWithMediabunny(blob: Blob, sampleRate: number): Promise<AudioBuffer> {
   const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
-  const track = await input.getPrimaryAudioTrack();
-  if (!track) throw new Error('No audio track found in this file.');
-  if (!(await track.canDecode())) throw new Error(`This browser cannot decode the file's audio codec (${track.codec ?? 'unknown'}).`);
-  const duration = await track.computeDuration();
-  if (duration > MAX_DURATION_SECONDS) throw new Error(tooLong(duration));
-  const sink = new AudioBufferSink(track);
-  const chunks: { buffer: AudioBuffer; timestamp: number }[] = [];
-  for await (const { buffer, timestamp } of sink.buffers()) chunks.push({ buffer, timestamp });
-  if (!chunks.length) throw new Error('The audio track is empty.');
-  const srcRate = chunks[0].buffer.sampleRate;
-  // each block where its timestamp puts it: a gap in the file (an interrupted recording, an edited
-  // file) stays a silent gap, so everything after it keeps its place on the file's timeline
-  const at = placeByTimestamp(
-    chunks.map((c) => c.timestamp),
-    chunks.map((c) => c.buffer.length),
-    srcRate,
-  );
-  const total = chunks.reduce((m, c, i) => Math.max(m, at[i] + c.buffer.length), 0);
-  const mono = new Float32Array(total);
-  chunks.forEach(({ buffer: b }, k) => {
-    const piece = new Float32Array(b.length);
-    for (let c = 0; c < b.numberOfChannels; c++) {
-      const d = b.getChannelData(c);
-      for (let i = 0; i < d.length; i++) piece[i] += d[i] / b.numberOfChannels;
+  try {
+    const track = await input.getPrimaryAudioTrack();
+    if (!track) throw new Error('No audio track found in this file.');
+    if (!(await track.canDecode())) throw new Error(`This browser cannot decode the file's audio codec (${track.codec ?? 'unknown'}).`);
+    const duration = await track.computeDuration();
+    if (duration > MAX_DURATION_SECONDS) throw new TooLongError(tooLong(duration));
+    const sink = new AudioBufferSink(track);
+    // each block is mixed to mono as it arrives (a long video's decoded blocks are never all held at
+    // once), where its timestamp puts it: a gap in the file (an interrupted recording, an edited
+    // file) stays a silent gap, so everything after it keeps its place on the file's timeline
+    let mono = new Float32Array(0);
+    let srcRate = 0;
+    let t0 = 0;
+    let next = 0;
+    let total = 0;
+    for await (const { buffer: b, timestamp } of sink.buffers()) {
+      if (!srcRate) {
+        srcRate = b.sampleRate;
+        t0 = timestamp;
+        mono = new Float32Array(Math.max(b.length, Math.ceil((duration + 1) * srcRate)));
+      }
+      const at = placeNext(timestamp - t0, next, srcRate);
+      const end = at + b.length;
+      if (end > mono.length) {
+        const grown = new Float32Array(Math.max(end, Math.ceil(mono.length * 1.25)));
+        grown.set(mono.subarray(0, total));
+        mono = grown;
+      }
+      // a block that overlaps the one before replaces it there (as before: each block is written in place)
+      mono.fill(0, at, end);
+      for (let c = 0; c < b.numberOfChannels; c++) {
+        const d = b.getChannelData(c);
+        for (let i = 0; i < d.length; i++) mono[at + i] += d[i] / b.numberOfChannels;
+      }
+      next = end;
+      total = Math.max(total, end);
     }
-    mono.set(piece, at[k]);
-  });
-  // resample with the browser's high-quality resampler
-  const outLen = Math.ceil((total * sampleRate) / srcRate);
-  const ctx = new OfflineAudioContext(1, outLen, sampleRate);
-  const src = ctx.createBuffer(1, total, srcRate);
-  src.copyToChannel(mono, 0);
-  const node = ctx.createBufferSource();
-  node.buffer = src;
-  node.connect(ctx.destination);
-  node.start();
-  return await ctx.startRendering();
+    if (!total) throw new Error('The audio track is empty.');
+    // resample with the browser's high-quality resampler
+    const outLen = Math.ceil((total * sampleRate) / srcRate);
+    const ctx = new OfflineAudioContext(1, outLen, sampleRate);
+    const src = ctx.createBuffer(1, total, srcRate);
+    src.copyToChannel(mono.subarray(0, total), 0);
+    mono = new Float32Array(0);
+    const node = ctx.createBufferSource();
+    node.buffer = src;
+    node.connect(ctx.destination);
+    node.start();
+    return await ctx.startRendering();
+  } finally {
+    input.dispose();
+  }
+}
+
+/** One step of placeByTimestamp: where a block `dt` seconds after the first goes, the previous block ending at `next`. */
+function placeNext(dt: number, next: number, rate: number): number {
+  const want = Math.round(dt * rate);
+  return Math.abs(want - next) <= 2 ? next : Math.max(0, want);
 }
 
 /**
@@ -96,8 +117,7 @@ export function placeByTimestamp(timestamps: number[], lengths: number[], rate: 
   const t0 = timestamps[0];
   let next = 0;
   for (let i = 0; i < timestamps.length; i++) {
-    const want = Math.round((timestamps[i] - t0) * rate);
-    const at = Math.abs(want - next) <= 2 ? next : Math.max(0, want);
+    const at = placeNext(timestamps[i] - t0, next, rate);
     out.push(at);
     next = at + lengths[i];
   }
@@ -112,6 +132,9 @@ export function plainDecodeError(message: string): string | null {
   return /^Could not decode this file\./.test(message) ? UNREADABLE_FILE : null;
 }
 
+/** A recording over the length limit: its message is already plain, so it is shown as it is. */
+class TooLongError extends Error {}
+
 const tooLong = (d: number) =>
   `This recording is ${Math.round(d / 60)} minutes long. The limit is ${MAX_DURATION_SECONDS / 60} minutes. Trim it first.`;
 
@@ -122,6 +145,7 @@ export async function decodeToRate(blob: Blob, sampleRate: number): Promise<Audi
     try {
       return checkDecoded(await decodeWithMediabunny(blob, sampleRate));
     } catch (err) {
+      if (err instanceof TooLongError) throw err;
       const msg = err instanceof Error ? err.message : String(err);
       throw new Error(`Could not decode this file. ${msg}`, { cause: err });
     }
@@ -134,6 +158,7 @@ export async function decodeToRate(blob: Blob, sampleRate: number): Promise<Audi
     try {
       buffer = await decodeWithMediabunny(blob, sampleRate);
     } catch (fallbackErr) {
+      if (fallbackErr instanceof TooLongError) throw fallbackErr;
       const msg = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr);
       throw new Error(`Could not decode this file. ${msg}`, { cause: nativeErr });
     }
@@ -142,7 +167,7 @@ export async function decodeToRate(blob: Blob, sampleRate: number): Promise<Audi
 }
 
 function checkDecoded(buffer: AudioBuffer): AudioBuffer {
-  if (buffer.duration > MAX_DURATION_SECONDS) throw new Error(tooLong(buffer.duration));
+  if (buffer.duration > MAX_DURATION_SECONDS) throw new TooLongError(tooLong(buffer.duration));
   if (buffer.duration < 0.5) throw new Error('The audio is shorter than half a second.');
   return buffer;
 }

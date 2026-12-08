@@ -5,9 +5,9 @@
  */
 import type { Config, Context } from '@netlify/functions';
 import { handleAdmin } from '../share/core';
-import { blobsKV } from '../share/store';
+import { blobsKV, shareStoreFor } from '../share/store';
 import { purgeShares } from '../share/purge';
 
-export default async (req: Request, context: Context): Promise<Response> => handleAdmin(req, { kv: await blobsKV(), ip: context.ip, purge: purgeShares });
+export default async (req: Request, context: Context): Promise<Response> => handleAdmin(req, { kv: await blobsKV(shareStoreFor(req.url)), ip: context.ip, purge: purgeShares });
 
 export const config: Config = { path: '/api/share-admin' };

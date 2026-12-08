@@ -5,7 +5,7 @@
  */
 import { create } from 'zustand';
 import type { Arrangement, Difficulty, Hand, Note, Song } from '../lib/music/types';
-import { getSong, saveSong } from '../lib/storage/db';
+import { getSong, saveSongUnlessDeleted } from '../lib/storage/db';
 import { useSettings } from './settingsStore';
 import { resetLevel as resetLevelOf, type ResetResult } from '../lib/songs';
 import { newNoteId, sortNotes } from '../lib/music/cleanup';
@@ -133,8 +133,8 @@ export async function settleStudioSave(): Promise<void> {
   while (inflight.size) await Promise.all([...inflight]);
 }
 
-/** Drops a scheduled save of song `id` (its stored version was just replaced). */
-function dropPendingSave(id: string) {
+/** Drops a scheduled save of song `id` (its stored version was just replaced, or it was deleted). */
+export function dropPendingSave(id: string) {
   if (pendingSave?.id !== id) return;
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = null;
@@ -157,8 +157,8 @@ export const useStudio = create<StudioState>((set, get) => {
     const p = (async () => {
       set({ saving: true });
       try {
-        await saveSong(song);
-        set({ lastSavedAt: Date.now() });
+        if (await saveSongUnlessDeleted(song)) set({ lastSavedAt: Date.now() });
+        else if (get().song?.id === song.id) set({ error: 'This song was deleted (maybe in another tab), so your change wasn’t saved.' });
       } catch (err) {
         set({ error: `Could not save: ${err instanceof Error ? err.message : String(err)}` });
       } finally {
@@ -228,7 +228,7 @@ export const useStudio = create<StudioState>((set, get) => {
         const song = await getSong(id);
         if (!song) throw new Error('Song not found. It may have been deleted.');
         song.lastPlayedAt = Date.now();
-        void saveSong(song);
+        void saveSongUnlessDeleted(song).catch((e: unknown) => console.warn('could not save the play time', e));
         set({ song: rebased(song), loading: false, past: [], future: [], selection: new Set(), markSel: null, editMode: false });
       } catch (err) {
         set({ loading: false, error: err instanceof Error ? err.message : String(err) });

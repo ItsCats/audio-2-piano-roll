@@ -9,7 +9,7 @@ import type { SongSummary } from '../lib/music/types';
 import { getSong, saveSong } from '../lib/storage/db';
 import { importProject } from '../lib/export/downloads';
 import { toast } from '../state/toastStore';
-import { useStudio } from '../state/studioStore';
+import { dropPendingSave, useStudio } from '../state/studioStore';
 
 type Sort = 'recent' | 'title' | 'duration' | 'created';
 type Filter = 'all' | 'favorites' | 'audio' | 'midi' | 'youtube' | 'score';
@@ -50,6 +50,7 @@ export default function LibraryPage() {
   const del = async (s: SongSummary) => {
     if (!confirm(`Delete “${s.title}”? You can’t undo this.`)) return;
     if (useStudio.getState().song?.id === s.id) useStudio.getState().close();
+    dropPendingSave(s.id);
     await remove(s.id);
     toast.info('Song deleted');
   };

@@ -5,13 +5,15 @@
  */
 import type { Config } from '@netlify/functions';
 import { sweepOld, sweepRates } from '../share/core';
-import { blobsKV } from '../share/store';
+import { SHARE_STORES, blobsKV } from '../share/store';
 
 export default async (): Promise<Response> => {
-  const kv = await blobsKV();
-  const deleted = await sweepRates(kv, Date.now());
-  const expired = await sweepOld(kv, Date.now());
-  console.log(`share-cleanup: ${deleted} old daily counts and ${expired} records older than 3 years deleted`);
+  for (const name of SHARE_STORES) {
+    const kv = await blobsKV(name);
+    const deleted = await sweepRates(kv, Date.now());
+    const expired = await sweepOld(kv, Date.now());
+    console.log(`share-cleanup (${name}): ${deleted} old daily counts and ${expired} records older than 3 years deleted`);
+  }
   return new Response(null, { status: 204 });
 };
 

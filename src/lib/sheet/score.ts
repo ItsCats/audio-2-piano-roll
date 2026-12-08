@@ -118,11 +118,15 @@ export function buildScore(input: ScoreInput): Score {
   // rests on the 8th grid, unless the sheet was edited before that rule (its lock keeps the old look)
   const played = level === 'hard' && time.source !== 'midi' && (input.lock ? (input.lock.rhythm ?? 0) : SHEET_RHYTHM) >= 1;
   const base = played ? { ...LEVEL_RULES[level], ...PLAYED_HARD } : LEVEL_RULES[level];
-  // compound meters (6/8 …): no triplets, rests on the dotted-quarter beat (Easy) or 8ths, and a
-  // lone 8th stays an 8th (the quarter grid is not a unit there)
-  const rules = time.compound
-    ? { ...base, grids: base.grids.filter((g) => g !== 3), restGrid: base.restGrid >= 12 ? 18 : base.restGrid, maxStep: 6 }
-    : base;
+  // compound meters (6/8 …): rests on the dotted-quarter beat (Easy) or 8ths, and a lone 8th stays
+  // an 8th (the quarter grid is not a unit there)
+  const rules = time.compound ? { ...base, restGrid: base.restGrid >= 12 ? 18 : base.restGrid, maxStep: 6 } : base;
+  // no triplets in compound bars (each bar by its own meter, after meter changes too), nor in a
+  // quarter a bar line cuts in two (5/8, 7/8, after an odd-8th pickup)
+  const noTriplet = (k: number) => {
+    const m = time.measureOf(k * DIV);
+    return time.meterAt(m).compound || time.measureOf(k * DIV + DIV - 1) !== m;
+  };
   const raw: RawNote[] = notes.map((n) => ({
     midi: n.midi,
     on: time.toPos(n.start),
@@ -131,7 +135,7 @@ export function buildScore(input: ScoreInput): Score {
     ids: n.id !== undefined ? [n.id] : [],
     ...(input.lock && pinValid(n) && n.pin!.off > n.pin!.on ? { pin: { on: n.pin!.on, off: n.pin!.off } } : {}),
   }));
-  const q = quantize(raw, rules);
+  const q = quantize(raw, rules, noTriplet);
   if (input.repeats) q.notes = agreeRepeats(q.notes, time, q.tripletQuarters).notes;
   const vctx = {
     beatLen: time.beatLen,

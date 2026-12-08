@@ -109,10 +109,27 @@ export function allowedOrigin(origin: string | null, reqUrl?: string): boolean {
 
 const sha256 = (s: string): string => createHash('sha256').update(s).digest('hex');
 
-/** sha256 of the salted IP (32 hex characters). */
+/**
+ * The address a sharer is counted and blocked by: an IPv4 address as is, an IPv6 address by its /64
+ * (one home or server gets a whole /64, so a new address per request must not mean a new sharer).
+ */
+export function sharerIp(ip: string): string {
+  let s = ip.trim().toLowerCase();
+  if (s.startsWith('::ffff:') && s.includes('.')) return s.slice(7);
+  if (!s.includes(':')) return s;
+  s = s.split('%')[0];
+  const parts = s.split('::');
+  const a = parts[0] ? parts[0].split(':') : [];
+  const b = parts.length > 1 && parts[1] ? parts[1].split(':') : [];
+  const fill = parts.length > 1 ? new Array<string>(Math.max(0, 8 - a.length - b.length)).fill('0') : [];
+  const groups = [...a, ...fill, ...b];
+  return `${groups.slice(0, 4).map((x) => (parseInt(x, 16) || 0).toString(16)).join(':')}::/64`;
+}
+
+/** sha256 of the salted IP (its /64 for IPv6: sharerIp), 32 hex characters. */
 export function ipHashOf(ip: string): string {
   const salt = env('SHARE_IP_SALT') || `piano2vision-share|${env('SITE_ID')}`;
-  return sha256(`${salt}|${ip}`).slice(0, 32);
+  return sha256(`${salt}|${sharerIp(ip)}`).slice(0, 32);
 }
 
 function clientIp(req: Request, deps: Deps): string {
@@ -141,17 +158,20 @@ function sameHash(a: string, b: string): boolean {
 
 const day = (t: number): string => new Date(t).toISOString().slice(0, 10);
 
-/** Whether this hashed IP is still under its daily limit (does not count). */
-async function underLimit(kv: KV, kind: string, ipHash: string, limit: number, now: number): Promise<boolean> {
-  return Number((await kv.get(`rate/${kind}/${ipHash}/${day(now)}`)) ?? 0) < limit;
+/**
+ * Counts this attempt (before any work, valid or not) and says whether the hashed IP is still within
+ * its daily limit. One key per attempt (rate/<kind>/<ipHash>/<day>/<random>): parallel requests can't
+ * all read the same count and slip through (Blobs has no compare-and-set).
+ */
+async function takeSlot(kv: KV, kind: string, ipHash: string, limit: number, now: number): Promise<boolean> {
+  const prefix = `rate/${kind}/${ipHash}/${day(now)}/`;
+  await kv.set(prefix + randomBytes(6).toString('hex'), '1');
+  return (await kv.list(prefix, limit + 1)).length <= limit;
 }
 
-/** Counts one more for today; the first of a day removes the older days' counts. */
-async function count(kv: KV, kind: string, ipHash: string, now: number): Promise<void> {
-  const key = `rate/${kind}/${ipHash}/${day(now)}`;
-  const n = Number((await kv.get(key)) ?? 0);
-  await kv.set(key, String(n + 1));
-  if (n === 0) for (const k of await kv.list(`rate/${kind}/${ipHash}/`)) if (k !== key) await kv.delete(k);
+/** Deletes keys a few at a time in parallel (the daily cleanup has a time limit). */
+async function deleteAll(kv: KV, keys: string[]): Promise<void> {
+  for (let i = 0; i < keys.length; i += 25) await Promise.all(keys.slice(i, i + 25).map((k) => kv.delete(k)));
 }
 
 /**
@@ -160,13 +180,10 @@ async function count(kv: KV, kind: string, ipHash: string, now: number): Promise
  */
 export async function sweepRates(kv: KV, now: number): Promise<number> {
   const today = day(now);
-  let n = 0;
-  for (const k of await kv.list('rate/', 100000)) {
-    if (k.slice(k.lastIndexOf('/') + 1) === today) continue;
-    await kv.delete(k);
-    n++;
-  }
-  return n;
+  // rate/<kind>/<ipHash>/<day>/<random> (and the older rate/<kind>/<ipHash>/<day>)
+  const old = (await kv.list('rate/', 1_000_000)).filter((k) => k.split('/')[3] !== today);
+  await deleteAll(kv, old);
+  return old.length;
 }
 
 /** How long removed links, repeat-infringer records, blocks, reports and notices are kept (the Privacy page: "up to 3 years"). */
@@ -181,19 +198,27 @@ export const KEEP_MS = 3 * 365 * 24 * 3600 * 1000;
 export async function sweepOld(kv: KV, now: number): Promise<number> {
   const old = (at: number | undefined) => typeof at === 'number' && now - at > KEEP_MS;
   let n = 0;
-  for (const k of await kv.list('meta/', 100000)) {
-    const meta = await getJSON<ShareMeta>(kv, k);
-    if (!meta?.removed || !old(meta.removed.at)) continue;
-    await kv.delete(`data/${meta.id}`);
-    await kv.delete(k);
+  // removed links are listed under removed/<id> (set by the admin's remove, cleared by restore), so
+  // the live links are never read here
+  for (const k of await kv.list('removed/', 1_000_000)) {
+    const id = k.slice('removed/'.length);
+    const meta = await getJSON<ShareMeta>(kv, `meta/${id}`);
+    if (!meta?.removed) {
+      await kv.delete(k); // restored or deleted since
+      continue;
+    }
+    if (!old(meta.removed.at)) continue;
+    await deleteAll(kv, [`data/${id}`, `meta/${id}`, k]);
     n++;
   }
   for (const prefix of ['strike/', 'block/', 'report/']) {
-    for (const k of await kv.list(prefix, 100000)) {
-      const rec = await getJSON<{ at?: number }>(kv, k);
-      if (!rec || !old(rec.at)) continue;
-      await kv.delete(k);
-      n++;
+    const keys = await kv.list(prefix, 1_000_000);
+    for (let i = 0; i < keys.length; i += 25) {
+      const batch = keys.slice(i, i + 25);
+      const recs = await Promise.all(batch.map((k) => getJSON<{ at?: number }>(kv, k)));
+      const gone = batch.filter((_, j) => recs[j] && old(recs[j]!.at));
+      await deleteAll(kv, gone);
+      n += gone.length;
     }
   }
   return n;
@@ -249,7 +274,7 @@ async function createShare(req: Request, deps: Deps): Promise<Response> {
   const now = (deps.now ?? Date.now)();
   const ipHash = ipHashOf(clientIp(req, deps));
   if (await kv.get(`block/${ipHash}`)) return json(403, { error: 'blocked', message: 'Share links can’t be made from this connection. If you think this is a mistake, contact us.' });
-  if (!(await underLimit(kv, 'share', ipHash, intEnv('SHARE_DAILY_LIMIT', 20), now)))
+  if (!(await takeSlot(kv, 'share', ipHash, intEnv('SHARE_DAILY_LIMIT', 20), now)))
     return json(429, { error: 'limit', message: 'You’ve made a lot of share links today. Please try again tomorrow.' });
 
   const body = await readBody(req, SHARE_MAX_GZIP_BYTES);
@@ -289,7 +314,6 @@ async function createShare(req: Request, deps: Deps): Promise<Response> {
   };
   await kv.set(`data/${id}`, data);
   await setJSON(kv, `meta/${id}`, meta);
-  await count(kv, 'share', ipHash, now);
   return json(201, { id, url: `${origin}/s/${id}`, deleteToken });
 }
 
@@ -351,7 +375,7 @@ export async function handleReport(req: Request, deps: Deps): Promise<Response> 
   const { kv } = deps;
   const now = (deps.now ?? Date.now)();
   const ipHash = ipHashOf(clientIp(req, deps));
-  if (!(await underLimit(kv, 'report', ipHash, intEnv('REPORT_DAILY_LIMIT', 10), now)))
+  if (!(await takeSlot(kv, 'report', ipHash, intEnv('REPORT_DAILY_LIMIT', 10), now)))
     return json(429, { error: 'limit', message: 'Too many reports from this connection today. Please email us instead.' });
   const body = await readBody(req, 16 * 1024);
   if (!body) return json(413, { error: 'too_large' });
@@ -409,7 +433,6 @@ export async function handleReport(req: Request, deps: Deps): Promise<Response> 
     };
   } else return bad('Unknown request');
   await setJSON(kv, `report/${ref}`, report);
-  await count(kv, 'report', ipHash, now);
   return json(201, { ok: true, ref });
 }
 
@@ -435,7 +458,8 @@ export async function handleAdmin(req: Request, deps: Deps): Promise<Response> {
     const view = url.searchParams.get('view') ?? 'reports';
     if (view === 'reports') {
       const status = url.searchParams.get('status');
-      const keys = (await kv.list('report/', 5000)).sort().reverse().slice(0, 500);
+      // every key (the list comes oldest first), then the newest
+      const keys = (await kv.list('report/', 1_000_000)).sort().reverse().slice(0, 500);
       const out: ShareReport[] = [];
       for (const k of keys) {
         const r = await getJSON<ShareReport>(kv, k);
@@ -492,6 +516,7 @@ export async function handleAdmin(req: Request, deps: Deps): Promise<Response> {
       if (!meta) return json(404, { error: 'not_found' });
       const reason = a.reason === 'other' ? 'other' : 'copyright';
       await setJSON(kv, `meta/${id}`, { ...meta, removed: { at: now, reason, ...(note ? { note } : {}) } });
+      await setJSON(kv, `removed/${id}`, { at: now });
       if (reason === 'copyright') await setJSON(kv, `strike/${meta.ipHash}/${id}`, { at: now });
       await purge(deps, [id]);
       const strikes = (await kv.list(`strike/${meta.ipHash}/`)).length;
@@ -504,6 +529,7 @@ export async function handleAdmin(req: Request, deps: Deps): Promise<Response> {
       const { removed: _r, ...rest } = meta;
       void _r;
       await setJSON(kv, `meta/${id}`, rest);
+      await kv.delete(`removed/${id}`);
       await kv.delete(`strike/${meta.ipHash}/${id}`);
       await purge(deps, [id]);
       return json(200, { ok: true, id });
@@ -562,7 +588,8 @@ export function injectShareHead(shell: string, head: { title: string; descriptio
   const t = escHtml(head.title);
   const d = escHtml(head.description);
   const u = escHtml(url);
-  const set = (html: string, re: RegExp, tag: string) => (re.test(html) ? html.replace(re, tag) : html.replace('</head>', `${tag}</head>`));
+  // function replacers: a title with $' or $& must not be read as a replacement pattern
+  const set = (html: string, re: RegExp, tag: string) => (re.test(html) ? html.replace(re, () => tag) : html.replace('</head>', () => `${tag}</head>`));
   let out = shell;
   out = set(out, /<title>[^<]*<\/title>/, `<title>${t}</title>`);
   out = set(out, /<meta name="description"[^>]*>/, `<meta name="description" content="${d}" />`);
@@ -573,13 +600,13 @@ export function injectShareHead(shell: string, head: { title: string; descriptio
 }
 
 /** Headers of the app page worth keeping on the function's answer (Netlify's [[headers]] rules don't apply to functions). */
-const KEEP_HEADERS = ['content-security-policy', 'x-frame-options', 'x-content-type-options', 'referrer-policy', 'permissions-policy'];
+export const KEEP_HEADERS = ['content-security-policy', 'x-frame-options', 'x-content-type-options', 'referrer-policy', 'permissions-policy'];
 
 export async function handleSharePage(req: Request, deps: Deps, id: string, shell: { html: string; headers: Headers }): Promise<Response> {
   const meta = isShareId(id) ? await getJSON<ShareMeta>(deps.kv, `meta/${id}`) : null;
   const live = meta && !meta.removed ? meta : null;
   const origin = new URL(req.url).origin;
-  const html = injectShareHead(shell.html, shareHead(live), `${origin}/s/${id}`);
+  const html = injectShareHead(shell.html, shareHead(live), isShareId(id) ? `${origin}/s/${id}` : `${origin}/`);
   const headers: Record<string, string> = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=0, must-revalidate', 'X-Robots-Tag': 'noindex' };
   if (live) {
     headers['Netlify-CDN-Cache-Control'] = 'public, s-maxage=3600';

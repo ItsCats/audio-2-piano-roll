@@ -5,10 +5,10 @@
  */
 import type { Config, Context } from '@netlify/functions';
 import { handleShare } from '../share/core';
-import { blobsKV } from '../share/store';
+import { blobsKV, shareStoreFor } from '../share/store';
 import { purgeShares } from '../share/purge';
 
 export default async (req: Request, context: Context): Promise<Response> =>
-  handleShare(req, { kv: await blobsKV(), ip: context.ip, purge: purgeShares }, context.params?.id);
+  handleShare(req, { kv: await blobsKV(shareStoreFor(req.url)), ip: context.ip, purge: purgeShares }, context.params?.id);
 
 export const config: Config = { path: ['/api/share', '/api/share/:id'] };

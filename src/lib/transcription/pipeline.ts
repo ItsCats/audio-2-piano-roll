@@ -424,8 +424,15 @@ class TranscriberClient {
         }
         this.handlers.delete(jobId);
         signal?.removeEventListener('abort', onAbort);
-        if (msg.type === 'error') reject(new Error(msg.message));
-        else if (!expect || msg.type === expect) resolve(msg as Extract<WorkerResponse, { type: T }>);
+        if (msg.type === 'error') {
+          // a failed job may have left the worker broken (a lost WebGL context, a WebAssembly abort):
+          // the next job starts a fresh one
+          if (msg.message !== 'cancelled' && this.worker === worker && !this.handlers.size) {
+            worker.terminate();
+            this.worker = null;
+          }
+          reject(new Error(msg.message));
+        } else if (!expect || msg.type === expect) resolve(msg as Extract<WorkerResponse, { type: T }>);
       });
       worker.postMessage({ ...req, jobId } as WorkerRequest, transfer);
     });
@@ -1078,6 +1085,8 @@ async function transcribeAudioOnce(
   // ---- "Full song" with the band model: the instruments from the band model, the sung line on top
   if (opts.bandModel) {
     opts.onPhase?.('band-model');
+    // on phones the Basic Pitch worker's memory (only ever grows) is let go before the bigger model loads
+    if (device && isMemoryConstrained(device)) transcriber.releaseIfIdle();
     try {
       const band = await runBandModel(audio, duration, onProgress, signal, opts.bandModelUrl);
       opts.onPhase?.('band-model-done');
@@ -1115,7 +1124,18 @@ async function transcribeAudioOnce(
   let other16: Float32Array | null = null;
   const blend = !!opts.pianoBlend && !!other && pianoBlendRuns(params, duration, !!device && isMemoryConstrained(device), { separated: !!sep, bassStem: !!sep?.bass, sung: melody.length > 0 });
   if (opts.pianoBlend && !blend) {
-    warnings.push(melody.length ? PIANO_BLEND_SUNG : duration > EXTRA_STEM_PASS_MAX_SECONDS ? PIANO_BLEND_LONG : PIANO_BLEND_NO_STEMS);
+    const constrained = !!device && isMemoryConstrained(device);
+    warnings.push(
+      melody.length
+        ? PIANO_BLEND_SUNG
+        : duration > EXTRA_STEM_PASS_MAX_SECONDS
+          ? PIANO_BLEND_LONG
+          : constrained
+            ? PIANO_BLEND_LOW_MEMORY
+            : !params.leadPass
+              ? PIANO_BLEND_PRESET
+              : PIANO_BLEND_NO_STEMS,
+    );
     opts.onPhase?.('piano-blend-skipped');
   }
   if (other) {
@@ -1496,6 +1516,10 @@ export const PIANO_BLEND_FAILED = 'The piano model could not run, so this song u
 export const PIANO_BLEND_SUNG = 'The piano model is only added to instrumental songs. This song has singing, so it uses the standard Full song result.';
 /** Shown when the blend was asked for on a song over EXTRA_STEM_PASS_MAX_SECONDS. */
 export const PIANO_BLEND_LONG = 'Songs over 10 minutes use the standard Full song result, without the piano model.';
+/** Shown when the blend was asked for on a device with little memory (phones). */
+export const PIANO_BLEND_LOW_MEMORY = 'The piano model is skipped on this device to save memory, so this song uses the standard Full song result.';
+/** Shown when the blend was asked for with a mode that has no tune pass. */
+export const PIANO_BLEND_PRESET = 'The piano model is only added in Full song mode, so this song uses the standard result.';
 /** Shown when the blend was asked for but the song could not be separated in the browser. */
 export const PIANO_BLEND_NO_STEMS = 'The piano model needs the separated instrument parts, so this song uses the standard Full song result.';
 

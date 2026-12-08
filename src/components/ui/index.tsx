@@ -322,14 +322,20 @@ export function Modal({
   closable?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  // the latest onClose / closable, read when Escape is pressed: callers pass a new onClose on every
+  // render, and re-running the focus effect then took the focus out of the field being typed in
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const closableRef = useRef(closable);
+  closableRef.current = closable;
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
-    ref.current?.focus();
+    if (!ref.current?.contains(document.activeElement)) ref.current?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        if (closable) onClose();
+        if (closableRef.current) onCloseRef.current();
       }
     };
     window.addEventListener('keydown', onKey, true);
@@ -337,7 +343,7 @@ export function Modal({
       window.removeEventListener('keydown', onKey, true);
       prev?.focus?.();
     };
-  }, [open, onClose, closable]);
+  }, [open]);
   if (!open) return null;
   return (
     <div className={cn('fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6', noBlur ? 'bg-black/75' : 'bg-black/60 backdrop-blur-sm', hidden && 'invisible')} onMouseDown={(e) => closable && e.target === e.currentTarget && onClose()}>

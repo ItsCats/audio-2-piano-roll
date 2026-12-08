@@ -270,7 +270,8 @@ function overlayOpen(): boolean {
 function useStudioKeyboard(computerKeys: boolean) {
   const octave = useRef(0);
   useEffect(() => {
-    const down = new Set<string>();
+    // key → the note it started (an octave change while it is held must not change its note-off)
+    const down = new Map<string, number>();
     const onKey = (e: KeyboardEvent) => {
       if (!shouldHandleGlobalKey(e) || overlayOpen()) return;
       const st = useStudio.getState();
@@ -290,8 +291,9 @@ function useStudioKeyboard(computerKeys: boolean) {
         if (e.code in QWERTY_MAP) {
           e.preventDefault();
           if (down.has(e.code)) return;
-          down.add(e.code);
-          midiInput.emit({ type: 'noteon', midi: 60 + octave.current * 12 + QWERTY_MAP[e.code], velocity: 0.7, device: 'computer' });
+          const midi = 60 + octave.current * 12 + QWERTY_MAP[e.code];
+          down.set(e.code, midi);
+          midiInput.emit({ type: 'noteon', midi, velocity: 0.7, device: 'computer' });
           return;
         }
         if (e.code === 'KeyZ') return void (octave.current = Math.max(-3, octave.current - 1));
@@ -336,10 +338,10 @@ function useStudioKeyboard(computerKeys: boolean) {
           e.preventDefault();
           st.deleteSelected();
         } else if (e.code === 'Escape') st.clearSelection();
-        else if (e.code === 'KeyH') st.setHandSelected('toggle');
-        else if (e.code === 'KeyL') st.setHandSelected('L');
-        else if (e.code === 'KeyR' && !mod) st.setHandSelected('R');
-        else if (e.code === 'KeyQ') st.quantizeSelected(useTransport.getState().gridDivision);
+        else if (e.code === 'KeyH' && !mod && !e.altKey) st.setHandSelected('toggle');
+        else if (e.code === 'KeyL' && !mod && !e.altKey) st.setHandSelected('L');
+        else if (e.code === 'KeyR' && !mod && !e.altKey) st.setHandSelected('R');
+        else if (e.code === 'KeyQ' && !mod && !e.altKey) st.quantizeSelected(useTransport.getState().gridDivision);
         else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
           e.preventDefault();
           st.transposeSelected((e.code === 'ArrowUp' ? 1 : -1) * (e.shiftKey ? 12 : 1));
@@ -352,15 +354,24 @@ function useStudioKeyboard(computerKeys: boolean) {
       }
     };
     const onUp = (e: KeyboardEvent) => {
-      if (!down.has(e.code)) return;
+      const midi = down.get(e.code);
+      if (midi === undefined) return;
       down.delete(e.code);
-      midiInput.emit({ type: 'noteoff', midi: 60 + octave.current * 12 + QWERTY_MAP[e.code], device: 'computer' });
+      midiInput.emit({ type: 'noteoff', midi, device: 'computer' });
+    };
+    // keys held when the window loses focus (or the switch goes off) never get their key-up here
+    const releaseAll = () => {
+      for (const midi of down.values()) midiInput.emit({ type: 'noteoff', midi, device: 'computer' });
+      down.clear();
     };
     window.addEventListener('keydown', onKey);
     window.addEventListener('keyup', onUp);
+    window.addEventListener('blur', releaseAll);
     return () => {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('keyup', onUp);
+      window.removeEventListener('blur', releaseAll);
+      releaseAll();
     };
   }, [computerKeys]);
 }
@@ -603,7 +614,8 @@ export default function StudioPage() {
       </EmptyState>
     );
   }
-  if (error && !song) {
+  // a song that failed to open while another is still loaded (Back to a deleted song) shows this too
+  if (error && !loading && (!song || (id && song.id !== id))) {
     return (
       <EmptyState icon={<AlertTriangle size={22} />} title="Couldn’t open this song" action={<Button onClick={() => navigate('/library')}>Go to library</Button>}>
         {error}

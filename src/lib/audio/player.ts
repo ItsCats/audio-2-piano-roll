@@ -310,11 +310,24 @@ export class PlaybackController {
     return this.duration;
   }
 
-  async play(): Promise<void> {
-    if (this.playing) return;
+  /** a play() waiting for the sound to start or the samples to load (a second tap must not start twice) */
+  private starting: Promise<void> | null = null;
+  /** pause() pressed while play() was still waiting: it doesn't start */
+  private startCancelled = false;
+
+  play(): Promise<void> {
+    if (this.playing) return Promise.resolve();
+    if (this.starting) return this.starting;
+    this.startCancelled = false;
+    this.starting = this.startPlaying().finally(() => (this.starting = null));
+    return this.starting;
+  }
+
+  private async startPlaying(): Promise<void> {
     audioSessionForPlayback(); // iPhone: sound even with the silent switch on
     if (this.ctx.state !== 'running') await this.ctx.resume();
     if (!this.engine.loaded && !this.altVoice) await this.engine.load();
+    if (this.startCancelled || this.playing) return;
     let from = this.pausedAt;
     if (from >= this.duration - 0.05) from = this.opts.loop?.start ?? 0;
     this.startFrom(from, this.opts.countIn);
@@ -322,6 +335,7 @@ export class PlaybackController {
   }
 
   pause(): void {
+    if (this.starting) this.startCancelled = true;
     if (!this.playing) return;
     this.pausedAt = Math.max(0, this.getTime());
     this.stopScheduling();
@@ -331,7 +345,8 @@ export class PlaybackController {
   }
 
   toggle(): void {
-    if (this.playing) this.pause();
+    // a second tap while the sound is still starting means stop
+    if (this.playing || this.starting) this.pause();
     else void this.play();
   }
 

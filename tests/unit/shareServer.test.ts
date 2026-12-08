@@ -1,8 +1,8 @@
 /** Share links on the server (netlify/share/core.ts) with an in-memory store instead of Netlify Blobs. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { gzipSync } from 'node:zlib';
-import { handleAdmin, handleReport, handleShare, handleSharePage, injectShareHead, ipHashOf, newShareId, shareIdIn, sweepOld, sweepRates, type Deps, type ShareMeta } from '../../netlify/share/core';
-import { memoryKV } from '../../netlify/share/store';
+import { handleAdmin, handleReport, handleShare, handleSharePage, injectShareHead, ipHashOf, newShareId, sharerIp, shareIdIn, sweepOld, sweepRates, type Deps, type ShareMeta } from '../../netlify/share/core';
+import { memoryKV, shareStoreFor } from '../../netlify/share/store';
 import { songToSharePayload } from '../../src/lib/share/payload';
 import { demoSong } from '../../src/lib/songs';
 import shareFn from '../../netlify/functions/share';
@@ -131,8 +131,37 @@ describe('creating a share link', () => {
     expect((await create(withIp('198.51.100.1'))).status).toBe(201);
     setNow(Date.parse('2026-12-08T09:00:00Z'));
     expect((await create(deps)).status).toBe(201);
-    // yesterday's count is gone
-    expect([...kv.data.keys()].filter((k) => k.startsWith(`rate/share/${ipHashOf('203.0.113.7')}/`))).toEqual([`rate/share/${ipHashOf('203.0.113.7')}/2026-12-08`]);
+    // one key per attempt; the daily cleanup drops yesterday's
+    const mine = () => [...kv.data.keys()].filter((k) => k.startsWith(`rate/share/${ipHashOf('203.0.113.7')}/`));
+    expect(mine().filter((k) => k.includes('/2026-12-08/'))).toHaveLength(1);
+    await sweepRates(kv, Date.parse('2026-12-08T10:00:00Z'));
+    expect(mine()).toHaveLength(1);
+  });
+
+  it('parallel requests cannot slip past the daily limit', async () => {
+    vi.stubEnv('SHARE_DAILY_LIMIT', '5');
+    const { deps } = setup();
+    const codes = await Promise.all(Array.from({ length: 30 }, () => create(deps).then((r) => r.status)));
+    expect(codes.filter((c) => c === 201).length).toBeLessThanOrEqual(5);
+  });
+
+  it('invalid uploads count towards the limit too', async () => {
+    vi.stubEnv('SHARE_DAILY_LIMIT', '3');
+    const { deps } = setup();
+    for (let i = 0; i < 3; i++) expect((await create(deps, { nope: 1 })).status).toBe(400);
+    expect((await create(deps)).status).toBe(429);
+  });
+
+  it('counts an IPv6 sharer by its /64', async () => {
+    vi.stubEnv('SHARE_DAILY_LIMIT', '2');
+    const { withIp } = setup();
+    expect(sharerIp('2001:db8:1:2:aaaa::1')).toBe('2001:db8:1:2::/64');
+    expect(sharerIp('2001:DB8:1:2:0:0:0:9')).toBe('2001:db8:1:2::/64');
+    expect(sharerIp('::ffff:203.0.113.7')).toBe('203.0.113.7');
+    expect((await create(withIp('2001:db8:1:2::1'))).status).toBe(201);
+    expect((await create(withIp('2001:db8:1:2::2'))).status).toBe(201);
+    expect((await create(withIp('2001:db8:1:2:ffff::3'))).status).toBe(429);
+    expect((await create(withIp('2001:db8:1:3::1'))).status).toBe(201);
   });
 
   it('the daily cleanup deletes earlier days’ counts only', async () => {
@@ -142,7 +171,7 @@ describe('creating a share link', () => {
     await create({ ...deps, ip: '198.51.100.9' });
     expect([...kv.data.keys()].filter((k) => k.startsWith('rate/'))).toHaveLength(2);
     expect(await sweepRates(kv, Date.parse('2026-12-08T23:00:00Z'))).toBe(1);
-    expect([...kv.data.keys()].filter((k) => k.startsWith('rate/'))).toEqual([`rate/share/${ipHashOf('198.51.100.9')}/2026-12-08`]);
+    expect([...kv.data.keys()].filter((k) => k.startsWith('rate/')).map((k) => k.split('/').slice(0, 4).join('/'))).toEqual([`rate/share/${ipHashOf('198.51.100.9')}/2026-12-08`]);
   });
 
   it('the daily cleanup deletes removed links, reports and blocks after 3 years, never live links', async () => {
@@ -153,15 +182,17 @@ describe('creating a share link', () => {
     kv.data.set('data/live0001', 'x');
     kv.data.set('meta/gone0001', meta('gone0001', t0));
     kv.data.set('data/gone0001', 'x');
+    kv.data.set('removed/gone0001', JSON.stringify({ at: t0 }));
     kv.data.set('meta/gone0002', meta('gone0002', t0 + 400 * 86400e3));
     kv.data.set('data/gone0002', 'x');
+    kv.data.set('removed/gone0002', JSON.stringify({ at: t0 + 400 * 86400e3 }));
     kv.data.set('strike/h/gone0001', JSON.stringify({ at: t0 }));
     kv.data.set('block/h', JSON.stringify({ at: t0 + 400 * 86400e3 }));
     kv.data.set('report/r1', JSON.stringify({ at: t0 }));
     kv.data.set('report/r2', JSON.stringify({ at: t0 + 400 * 86400e3 }));
     const now = t0 + 3 * 365 * 86400e3 + 86400e3;
     expect(await sweepOld(kv, now)).toBe(3);
-    expect([...kv.data.keys()].sort()).toEqual(['block/h', 'data/gone0002', 'data/live0001', 'meta/gone0002', 'meta/live0001', 'report/r2']);
+    expect([...kv.data.keys()].sort()).toEqual(['block/h', 'data/gone0002', 'data/live0001', 'meta/gone0002', 'meta/live0001', 'removed/gone0002', 'report/r2']);
     // years later the live link is still there
     await sweepOld(kv, now + 10 * 365 * 86400e3);
     expect([...kv.data.keys()].sort()).toEqual(['data/live0001', 'meta/live0001']);
@@ -398,5 +429,32 @@ describe('the share page and the function', () => {
     const mod = await import('../../netlify/functions/share');
     expect(mod.config.path).toEqual(['/api/share', '/api/share/:id']);
     expect(typeof shareFn).toBe('function');
+  });
+});
+
+describe('review fixes', () => {
+  it('a title with $ patterns does not copy the page into the head', () => {
+    const shell = '<html><head><title>x</title><meta property="og:url" content="u" /></head><body>BODY</body></html>';
+    const out = injectShareHead(shell, { title: "A $' B $` C $&", description: 'D' }, 'https://u/s/x');
+    expect(out).toContain("<title>A $' B $` C $&amp;</title>");
+    expect(out.match(/BODY/g)).toHaveLength(1);
+    expect(out.length).toBeLessThan(shell.length + 200);
+  });
+
+  it('deploy previews and branch deploys use their own store', () => {
+    expect(shareStoreFor('https://deploy-preview-46--piano2vision.netlify.app/api/share')).toBe('shares-preview');
+    expect(shareStoreFor('https://some-branch--piano2vision.netlify.app/api/share')).toBe('shares-preview');
+    expect(shareStoreFor('https://piano2vision.com/api/share')).toBe('shares');
+    expect(shareStoreFor('https://piano2vision.netlify.app/api/share')).toBe('shares');
+  });
+
+  it('the admin list shows the newest reports even past 5000', async () => {
+    vi.stubEnv('ADMIN_TOKEN', 'a-very-long-admin-token');
+    const kv = memoryKV();
+    const at = (i: number) => (1_700_000_000_000 + i * 1000).toString(36).padStart(9, '0');
+    for (let i = 0; i < 5100; i++) kv.data.set(`report/${at(i)}-0000000${i % 10}`, JSON.stringify({ ref: `${at(i)}-0000000${i % 10}`, at: i, status: 'open' }));
+    const res = await handleAdmin(new Request('https://x/api/share-admin?view=reports', { headers: { authorization: 'Bearer a-very-long-admin-token' } }), { kv });
+    const { reports } = await res.json();
+    expect(reports[0].at).toBe(5099);
   });
 });

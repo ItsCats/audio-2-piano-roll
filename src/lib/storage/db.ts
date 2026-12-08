@@ -199,6 +199,22 @@ export async function saveSong(song: Song, opts: { pendingId?: string } = {}): P
   await Promise.all([tx.objectStore('songs').put(song), tx.objectStore('summaries').put(summarize(song)), tx.done]);
 }
 
+/**
+ * Saves a song the Studio has open, unless it was deleted meanwhile (in another tab): a late save
+ * must not bring a deleted song back without its audio. Returns false then.
+ */
+export async function saveSongUnlessDeleted(song: Song): Promise<boolean> {
+  const d = await db();
+  const tx = d.transaction(['songs', 'summaries'], 'readwrite');
+  const songs = tx.objectStore('songs');
+  if ((await songs.count(song.id)) === 0) {
+    await tx.done;
+    return false;
+  }
+  await Promise.all([songs.put(song), tx.objectStore('summaries').put(summarize(song)), tx.done]);
+  return true;
+}
+
 export async function getSong(id: string): Promise<Song | undefined> {
   return prepared(await (await db()).get('songs', id));
 }
