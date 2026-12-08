@@ -6,10 +6,12 @@
  * track also becomes a guitar part with the file's own strings and frets (lib/guitar/importTab.ts).
  *
  * alphaTab numbers strings from the lowest (1 = low E); the app from the highest (1 = high e). Frets
- * count from the capo in both. Jumps (D.C., D.S., coda) are not followed yet: the bars play in order.
+ * count from the capo in both. Jumps (D.C., D.S., Segno, To Coda, Coda, Fine; the double segno and
+ * double coda too) become the score form's jump marks (directionMarks), so they play in order as
+ * Guitar Pro and alphaTab play them: each jump once, repeats not taken again on the pass after it.
  */
 import { fromIR, ScoreImportError, type ParsedScore, type ScoreFormat } from '../score';
-import type { IRMeasure, IRNote, IRPart, ScoreIR } from '../score/ir';
+import type { IRJump, IRMeasure, IRNote, IRPart, ScoreIR } from '../score/ir';
 
 export const GUITAR_PRO_EXTENSIONS = ['gp', 'gpx', 'gp5', 'gp4', 'gp3'];
 const MAX_BYTES = 30 * 1024 * 1024;
@@ -65,6 +67,67 @@ interface AtScore {
   }[];
 }
 
+/** alphaTab's Direction values (alphaTab.model.Direction). */
+const DIR = {
+  fine: 0,
+  segno: 1,
+  segnoSegno: 2,
+  coda: 3,
+  doubleCoda: 4,
+  daCoda: 17,
+  daDoubleCoda: 18,
+} as const;
+/** The D.C. / D.S. directions: where they go and how the pass after them ends. */
+const JUMPS: Record<number, { to: 'start' | 'segno' | 'segnoSegno'; al?: 'fine' | 'coda' | 'doubleCoda' }> = {
+  5: { to: 'start' },
+  6: { to: 'start', al: 'coda' },
+  7: { to: 'start', al: 'doubleCoda' },
+  8: { to: 'start', al: 'fine' },
+  9: { to: 'segno' },
+  10: { to: 'segno', al: 'coda' },
+  11: { to: 'segno', al: 'doubleCoda' },
+  12: { to: 'segno', al: 'fine' },
+  13: { to: 'segnoSegno' },
+  14: { to: 'segnoSegno', al: 'coda' },
+  15: { to: 'segnoSegno', al: 'doubleCoda' },
+  16: { to: 'segnoSegno', al: 'fine' },
+};
+/**
+ * Codas are numbered in the score form: the coda "i", the double coda "ii", so a D.C. al Coda leaves
+ * at "To Coda" only, never at "To Double Coda" (as Guitar Pro plays them).
+ */
+const CODA = 'i';
+const DOUBLE = 'ii';
+
+/**
+ * A bar's Guitar Pro directions as the score form's jump marks. The double segno has no mark of its
+ * own there, so a D.S.S. names its bar (`segnoSegnoAt`, the first bar with a double segno) exactly.
+ */
+export function directionMarks(dirs: Iterable<unknown>, segnoSegnoAt: number): Partial<IRMeasure> {
+  const out: Partial<IRMeasure> = {};
+  for (const raw of dirs) {
+    const d = Number(raw);
+    if (d === DIR.fine) out.fine = true;
+    else if (d === DIR.segno) out.segno = true;
+    else if (d === DIR.coda || d === DIR.doubleCoda) {
+      out.coda = true;
+      out.codaId = d === DIR.doubleCoda ? DOUBLE : CODA;
+    } else if (d === DIR.daCoda || d === DIR.daDoubleCoda) {
+      out.toCoda = true;
+      out.toCodaId = d === DIR.daDoubleCoda ? DOUBLE : CODA;
+    } else if (JUMPS[d] && !out.jump) {
+      const j = JUMPS[d];
+      const jump: IRJump = { to: j.to === 'start' ? 'start' : 'segno' };
+      if (j.to === 'segnoSegno' && segnoSegnoAt >= 0) jump.target = segnoSegnoAt;
+      if (j.al === 'fine') jump.alFine = true;
+      if (j.al === 'coda' || j.al === 'doubleCoda') jump.alCoda = true;
+      if (j.al === 'coda' || j.al === 'doubleCoda') jump.codaId = j.al === 'doubleCoda' ? DOUBLE : CODA;
+      out.jump = jump;
+    }
+  }
+  return out;
+}
+
 /** Reads a Guitar Pro file into a ParsedScore (with its guitar parts in `guitar`). */
 export async function readGuitarPro(name: string, bytes: Uint8Array): Promise<ParsedScore> {
   if (bytes.length > MAX_BYTES) throw new ScoreImportError('This Guitar Pro file is too large (max 30 MB).');
@@ -109,7 +172,7 @@ export function guitarProToIR(score: AtScore): ScoreIR {
   let seq = 0;
   let endingId = 0;
   let prevMask = 0;
-  let jumps = false;
+  const segnoSegnoAt = score.masterBars.findIndex((mb) => !!mb.directions && [...mb.directions].some((d) => Number(d) === DIR.segnoSegno));
   const measures: IRMeasure[] = score.masterBars.map((mb, mi) => {
     const length = Math.max(0.25, mb.calculateDuration() / TICKS);
     const M: IRMeasure = {
@@ -139,10 +202,9 @@ export function guitarProToIR(score: AtScore): ScoreIR {
       M.ending = { id: endingId, passes };
     }
     prevMask = mb.alternateEndings;
-    if (mb.directions && mb.directions.size) jumps = true;
+    if (mb.directions && mb.directions.size) Object.assign(M, directionMarks(mb.directions, segnoSegnoAt));
     return M;
   });
-  if (jumps) warnings.push('This file has jumps (D.C., D.S. or a coda). They are not followed yet: the bars play in the order written.');
 
   score.tracks.forEach((t, ti) => {
     const pi = partOf[ti];
