@@ -15,11 +15,11 @@ import { wasmThreads } from '../isolation';
 import { PTI_CONSTRAINED_MAX_SECONDS, PTI_FPS, PTI_SAMPLE_RATE, planSegments, specialistMemoryMB } from './protocol';
 import type { ProgressStage, RunRequest, RunStats, WorkerResponse } from './protocol';
 import { watchWorker } from '../newVersion';
-import { MODELS, PIANO_MODELS, type ModelKey } from './models';
+import { BAND_CONSTRAINED_MAX_SECONDS, MODELS, PIANO_MODELS, type ModelKey } from './models';
 
 export { PTI_SAMPLE_RATE, PTI_FPS, PTI_CONSTRAINED_MAX_SECONDS, specialistMemoryMB } from './protocol';
 export type { ProgressStage, RunStats } from './protocol';
-export { BAND_MODEL, MODELS, PIANO_MODELS, PIANO_MODEL_IDS, asPianoModelId, type ModelKey, type PianoModelId, type PianoModelInfo } from './models';
+export { BAND_CONSTRAINED_MAX_SECONDS, BAND_MODEL, MODELS, PIANO_MODELS, PIANO_MODEL_IDS, asPianoModelId, type ModelKey, type PianoModelId, type PianoModelInfo } from './models';
 
 /**
  * The model file (README.md there) is shipped as PIANO_SPECIALIST_MODEL_PARTS consecutive pieces of
@@ -155,6 +155,8 @@ export function pianoSpecialistSupport(
         `, and the browser may reload the page if it runs out. Recordings over ${PTI_CONSTRAINED_MAX_SECONDS / 60} minutes might not work on this device.`,
     };
   }
+  // the band model is on by default on every device: phones get a length warning, not a different default
+  if (constrained && model === 'band') return { ...base, available: true, recommended: true, warnAboveSeconds: BAND_CONSTRAINED_MAX_SECONDS };
   return { ...base, available: true, recommended: true };
 }
 

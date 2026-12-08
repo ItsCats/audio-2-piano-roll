@@ -158,6 +158,13 @@ pref). It is the Normal piano model trained further on Slakh2100 band songs (`pu
 * **Failure**: any error (download, memory) adds the warning `BAND_MODEL_FAILED` and the older Full song path runs.
   A crash marker (`piano2vision-band-model-running`) is set while it runs; a tab that dies there turns the choice off
   on the next load (`checkCrashedBand`).
+* **Memory** (2026-12-08, headless desktop Chromium, 3 WASM threads, the whole app with the band model and no splitter,
+  synthetic band mixes): peak tab 558 MB for a 4-minute song, 653 MB for 10 minutes, 826 MB for 20 (about 17 MB more
+  per minute; the model's own share is `memBaseMB` 330 + 15 MB a minute). Phones were not measured. On
+  memory-constrained devices (phones, tablets, ≤ 4 GB) the checkbox warns about songs over 10 minutes
+  (`BAND_CONSTRAINED_MAX_SECONDS`, `PianoModelOption.tsx bandModelWarning`; with the song's length in Analyze again
+  it warns only when the song is longer). The model still runs there: the crash marker above is the safety net. An
+  iPhone measurement should set the final limit.
 * **Measured** (the 19 scored songs of the Slakh band test set, Track00001–Track00020, never trained on; note F1 against
   all pitched notes): band model 0.654, Normal piano model 0.501, Full song + piano blend 0.480, Full song 0.426. The band
   model beat the blend on all 19 songs (+0.08 to +0.33). On the separated accompaniment it scored 0.658.
