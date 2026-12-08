@@ -254,6 +254,19 @@ A typed-array port of Basic Pitch's `output_to_notes_polyphonic` (peak-picked on
 * **Full song + piano model** (section 3c): Hard is the blended notes; Easy and Medium are built from them by the same rules, except that the fills only fill holes of the tune line they follow (Medium keeps the others only as chord tones with an app note), and re-strikes are Hard-only; lead notes added in holes (off) would be Hard-only.
 * Quantisation strength is scaled by tempo confidence so a poorly tracked tempo never drags notes onto a wrong grid.
 
+### Piano cover (songs from the band model, `Song.pianoCover`)
+
+Hard is a piano cover (`difficulty.ts generateCover`), and Easy and Medium are made from the cover itself (`coverMedium`, `coverEasy`), so every level is the same arrangement:
+
+* **Tune on top** (`cover.ts tuneOnTopV2`): the top note of each right-hand strike is the tune (or a higher sung note sounding then); held notes that would sound above the next tune note are cut there, the tune plays a little louder and the notes under it softer. The left hand stays under the right hand's lowest tune note (`rightHandCeiling`, `dropUnderLeft`).
+* **Chords** (`cover.ts chordsFromProfiles`, `coverChords.ts`): half-bar (4/4) or bar windows, key-aware triads, then 7ths, sus2/sus4 and slash chords on the band's own bass note, each from a clear share of the window's sound (e.g. "G7: F is 15 % of the window"; "C/E: E carries most of the low notes"; an Em with no B over that E where C sounds is C/E). An A-B-A passing chord plays A when A fits nearly as well.
+* **Repeated sections** (`coverSections.ts`): bars are compared by their chord and bass profiles; runs of 4+ matching bars are repeats. Each chord is voted across the repeats (the mean profile of the same place in every repeat), each repeat strikes the same left-hand steps, choruses (repeated and at least 12 % louder) play a little louder and the last chorus a little fuller (the bass doubled, right-hand stabs on beat 1).
+* **Styles** (`coverStyles.ts`, `Song.coverStyle`, the Notes tab's "Cover style" chips and the Import page's "Piano cover style"): Auto (the band's own bass and rhythm under a broken chord; a waltz in 3/4), Ballad (broken chords on every 8th with the pedal), Pop (bass on the beat, short chords between), Energetic (octaves on every 8th, right-hand stabs on 2 and 4), Waltz (oom-pah-pah). The band's repeated bass riffs win in every style. Changing the style rebuilds every level from the stored notes (no analysis), in one undo step.
+* **Finishing**: a clean intro (only the tune until the first full chord window), a held final chord, and each hand within reach (right 12, left 14 semitones; `limitReach`).
+* **Tempo fixes** (`tempoFix.ts`, Notes tab → Tempo, for these songs): Tempo ×2, Tempo ÷2 and Beat 1 is here (the beat nearest the playhead starts a bar; the grid moves when the playhead is between beats). The levels are rebuilt on the new grid and the sheet's grid lock is dropped (laid out again when opened), in one undo step.
+
+Measured on the 19 BabySlakh benchmark songs (the saved band-model runs; odd songs tuned, even songs confirm), Auto against the cover before: lead on top 0.21 → 0.27 / 0.33 → 0.41, bass root 0.63 → 0.67 / 0.64 → 0.73 (Pop: 0.72 / 0.80), pitch-class note F 0.73 → 0.77 / 0.72 → 0.74, wide right-hand strikes 2 % → 0 %.
+
 ## Presets
 
 | Preset | Use for | Key settings |

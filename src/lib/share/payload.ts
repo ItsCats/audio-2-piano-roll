@@ -84,6 +84,7 @@ export function songToSharePayload(song: Song, level: Difficulty): SharePayload 
     ...(t.handsFromScore ? { handsFromScore: true as const } : {}),
     ...(fromWholeSong(t) ? { wholeSong: true as const } : {}),
     ...(song.pianoCover ? { pianoCover: true as const } : {}),
+    ...(song.pianoCover && song.coverStyle ? { coverStyle: song.coverStyle } : {}),
     ...(song.autoPedal ? { autoPedal: true as const } : {}),
     sheet: JSON.parse(JSON.stringify(sheet)),
     levels,
@@ -151,6 +152,7 @@ export function sharePayloadToSong(p: SharePayload, opts: { id: string; now?: nu
     hasAudio: false,
     hasPosteriors: false,
     ...(p.pianoCover ? { pianoCover: true } : {}),
+    ...(p.pianoCover && p.coverStyle ? { coverStyle: p.coverStyle } : {}),
     ...(p.autoPedal ? { autoPedal: true } : {}),
     ...(p.sheet ? { sheet: JSON.parse(JSON.stringify(p.sheet)) } : {}),
   };

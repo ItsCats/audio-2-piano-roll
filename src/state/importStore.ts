@@ -41,7 +41,7 @@ import * as backendApi from '../lib/backend/client';
 import { separationSupport, type SeparationSupport } from '../lib/separation';
 import { pianoSpecialistSupport, type PianoModelId } from '../lib/pianoSpecialist';
 import { isMemoryConstrained, pageDeviceInfo } from '../lib/transcription/backendChoice';
-import type { Song, SongSource } from '../lib/music/types';
+import { COVER_STYLE_IDS, type CoverStyle, type Song, type SongSource } from '../lib/music/types';
 import type { ImportTempo, ParsedScore, ScoreMeta } from '../lib/score';
 import type { Gray, Quad, ReadProgress } from '../lib/omr';
 import { isSheetReaderId, NO_TEMPO_READ_WARNING, quickStaysAfterCrash, readerOf, sheetReaderChoice, type SheetReaderId } from '../lib/omr/readers';
@@ -210,6 +210,8 @@ export interface ImportPrefs {
   pianoBlend?: boolean;
   /** "Use the band model" for the "Full song" preset, as the user last set it (absent: BAND_MODEL_DEFAULT) */
   bandModel?: boolean;
+  /** the piano cover's style for songs from the band model (Song.coverStyle; absent: 'auto') */
+  coverStyle?: CoverStyle;
   /** the sheet-music reader picked on the "MIDI / Sheet music" tab (absent: the device default, src/lib/omr/readers.ts) */
   sheetReader?: SheetReaderId;
   /**
@@ -236,6 +238,8 @@ interface ImportState {
   setPianoBlendPref: (value: boolean) => void;
   /** remember the "Use the band model" choice (Full song) */
   setBandModelPref: (value: boolean) => void;
+  /** remember the piano cover style picked (Full song with the band model) */
+  setCoverStylePref: (value: CoverStyle) => void;
   /** remember the sheet-music reader picked */
   setSheetReaderPref: (value: SheetReaderId) => void;
   /** remember the Guitar choices */
@@ -348,6 +352,7 @@ export function parsePrefs(raw: string | null): ImportPrefs {
       ...(p.pianoModel === true ? { pianoModel: true } : p.pianoFast === true ? { pianoFast: true } : {}),
       ...(typeof p.pianoBlend === 'boolean' ? { pianoBlend: p.pianoBlend } : {}),
       ...(typeof p.bandModel === 'boolean' ? { bandModel: p.bandModel } : {}),
+      ...(p.coverStyle && p.coverStyle !== 'auto' && COVER_STYLE_IDS.includes(p.coverStyle) ? { coverStyle: p.coverStyle } : {}),
       ...(isSheetReaderId(p.sheetReader) ? { sheetReader: p.sheetReader } : {}),
       ...(p.guitar && typeof p.guitar === 'object'
         ? {
@@ -1396,7 +1401,9 @@ export const useImport = create<ImportState>((set, get) => {
   ) => {
     const { update, signal } = ctx;
     // (the piano specialist's outputs are not stored: re-detection works on Basic Pitch posteriors only)
-    const song = buildSong(songInputFromResult(result, meta));
+    // (the cover style picked on the Import page; it applies to songs from the band model only)
+    const coverStyle = get().prefs.coverStyle;
+    const song = buildSong(songInputFromResult(result, { ...meta, ...(coverStyle ? { coverStyle } : {}) }));
     update({ warnings: result.info.warnings, stage: 'saving', progress: null, detail: 'Saving to your library' });
     const posteriors = result.posteriors;
     const storeOriginal = async () => {
@@ -1473,6 +1480,14 @@ export const useImport = create<ImportState>((set, get) => {
 
     setBandModelPref: (value) => {
       const prefs: ImportPrefs = { ...get().prefs, bandModel: value };
+      set({ prefs });
+      savePrefs(prefs);
+    },
+
+    setCoverStylePref: (value) => {
+      const { coverStyle: _old, ...rest } = get().prefs;
+      void _old;
+      const prefs: ImportPrefs = value === 'auto' ? rest : { ...rest, coverStyle: value };
       set({ prefs });
       savePrefs(prefs);
     },
