@@ -131,8 +131,11 @@ export function fitEnd(ctx: SheetCtx, on: number, off: number, except?: Set<numb
 
 /** The note placed at written positions: seconds from the grid, pinned there (the end fitted to the grid). */
 export function placeAt(ctx: SheetCtx, n: Note, on: number, offIn: number, moving?: Set<number>): Note {
-  const off = fitEnd(ctx, on, offIn, moving ?? new Set([n.id]));
-  const t = ctx.score.time;
+  return pinAt(ctx.score.time, n, on, fitEnd(ctx, on, offIn, moving ?? new Set([n.id])));
+}
+
+/** The note pinned at exactly these written positions on a time map (no grid fitting: bar copies, pastes). */
+export function pinAt(t: Pick<Score['time'], 'posToTime'>, n: Note, on: number, off: number): Note {
   const start = t.posToTime(on);
   const dur = Math.max(0.01, t.posToTime(off) - start);
   if (n.art?.length) {

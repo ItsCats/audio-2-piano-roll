@@ -36,7 +36,9 @@ export type SheetAction =
   | { type: 'writeRest' }
   | { type: 'cursor'; dir: 1 | -1; bar: boolean }
   | { type: 'writeHand' }
-  | { type: 'writeBack' };
+  | { type: 'writeBack' }
+  // bar tools (components/studio/sheet/sheetBars.ts)
+  | { type: 'bars'; op: 'copy' | 'cut' | 'paste' | 'repeat' | 'clear' };
 
 export interface SheetKeyLike {
   code: string;
@@ -74,8 +76,9 @@ function writeKeyAction(e: SheetKeyLike): SheetAction | null {
  * The action of a key press on the sheet in Edit mode, or null (not a sheet key). `sheetFocused`:
  * the music itself has the keyboard focus (Alt+← / → then pick notes even with none selected;
  * otherwise they stay the browser's Back / Forward). `writeMode`: Write mode is on (its keys first).
+ * `barsSelected`: bars are selected for the bar tools (and no notes): R repeats them, Del clears them.
  */
-export function sheetKeyAction(e: SheetKeyLike, hasSelection: boolean, sheetFocused = false, writeMode = false): SheetAction | null {
+export function sheetKeyAction(e: SheetKeyLike, hasSelection: boolean, sheetFocused = false, writeMode = false, barsSelected = false): SheetAction | null {
   const mod = e.ctrlKey || e.metaKey;
   if (writeMode && !mod) {
     const w = writeKeyAction(e);
@@ -85,7 +88,14 @@ export function sheetKeyAction(e: SheetKeyLike, hasSelection: boolean, sheetFocu
     if (e.code === 'KeyZ') return e.shiftKey ? { type: 'redo' } : { type: 'undo' };
     if (e.code === 'KeyY') return { type: 'redo' };
     if (e.code === 'KeyA') return { type: 'selectAll' };
+    // bars: copy and cut need bars selected (or Write mode's cursor bar); paste goes to the cursor's bar
+    if (!e.altKey && !e.shiftKey && (e.code === 'KeyC' || e.code === 'KeyX') && (barsSelected || writeMode)) return { type: 'bars', op: e.code === 'KeyC' ? 'copy' : 'cut' };
+    if (!e.altKey && !e.shiftKey && e.code === 'KeyV') return { type: 'bars', op: 'paste' };
     return null;
+  }
+  if (barsSelected && !hasSelection && !e.altKey && !e.shiftKey) {
+    if (e.code === 'KeyR') return { type: 'bars', op: 'repeat' };
+    if (e.code === 'Delete' || (!writeMode && e.code === 'Backspace')) return { type: 'bars', op: 'clear' };
   }
   if (e.key === '?' || (e.code === 'Slash' && e.shiftKey)) return { type: 'help' };
   if (e.key === '<' || (e.code === 'Comma' && e.shiftKey)) return { type: 'wedge', dir: 'cresc' };
@@ -181,6 +191,10 @@ export const SHEET_SHORTCUTS: [string, string][] = [
   ['W', 'Words (text)'],
   ['K / M / Shift+T', 'Key / time signature / tempo from this bar'],
   ['Click a marking', 'Select it: Del removes it, ← / → move it (Shift: its end)'],
+  ['Click a bar number', 'Select the bar (Shift+click: more bars)'],
+  ['Ctrl/⌘+C / X / V', 'Copy / cut / paste bars (paste goes to the cursor’s bar)'],
+  ['R (bars selected)', 'Repeat the bars right after themselves'],
+  ['Del (bars selected)', 'Clear the bars (the time stays)'],
   ['Ctrl/⌘+Z / Ctrl/⌘+Shift+Z', 'Undo / redo'],
   ['Ctrl/⌘+A', 'Select all'],
   ['?', 'Help and shortcuts'],
@@ -198,6 +212,7 @@ export const WRITE_SHORTCUTS: [string, string][] = [
   ['Tab / Shift+Tab', 'Switch between the right and left hand'],
   ['Backspace', 'Remove the last note written and step back'],
   ['↑ / ↓, Shift / Alt', 'Change the note just written (step, octave, semitone)'],
+  ['Click a piano key', 'Write that exact note at the cursor (Shift+click: add it to the chord)'],
   ['Click the staff', 'Write a note there; click a note to go to it'],
   ['Esc', 'Leave Write mode'],
 ];

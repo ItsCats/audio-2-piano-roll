@@ -639,7 +639,8 @@ try {
     const c1 = s.arrangements.hard.notes.length;
     await page.getByTestId('sheet-add').tap();
     await page.waitForTimeout(200);
-    const banner = (await page.locator('[data-testid="sheet-add-banner"]').count()) === 1;
+    // Write mode on a phone: the dock turns into the Write pad (status, lengths, piano) instead of a banner
+    const banner = (await page.locator('[data-testid="sheet-edit-dock"][data-writing="true"]').count()) === 1;
     hs = await heads(page);
     const ref = hs.find((x) => !x.ids.includes(',') && noteOf(s, 'hard', Number(x.ids))?.hand === 'R') ?? hs[0];
     const spot = await page.evaluate(
@@ -668,7 +669,7 @@ try {
     const fresh = idsOf(s).split(',').filter((x) => !had.has(x));
     s = await savedWhen(page, id, (x) => idsOf(x) === ids1);
     check('phone: Add + a tap places one note ("Added …"); its Undo takes it back', banner && addedShown && stillShown && fresh.length === 1 && idsOf(s) === ids1, { banner, addedText, c1, c2, fresh, back: idsOf(s) === ids1 });
-    await page.getByTestId('sheet-add').tap();
+    await page.getByTestId('sheet-write-done').tap();
     await page.waitForTimeout(200);
 
     // Select more: a second tap adds to the selection

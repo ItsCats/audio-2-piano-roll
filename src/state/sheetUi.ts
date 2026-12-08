@@ -1,6 +1,7 @@
 /** UI state of editing on the sheet: Add mode and its note length, the context menu, close-note chips. */
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
+import type { BarClip, BarHands } from '../lib/sheet/bars';
 
 export type SheetPicker = 'dyn' | 'text' | 'key' | 'time' | 'tempo';
 
@@ -47,6 +48,23 @@ export interface SheetUiState {
   collapsed: boolean;
   /** Tab of the phone dock. */
   tab: 'notes' | 'marks' | 'bar';
+  /**
+   * Selected bars (measure indexes, `from` where the selection started) for the bar tools, for the
+   * song and level in `key`; null: none.
+   */
+  barSel: { key: string; from: number; to: number } | null;
+  /** Copied bars (the app's own clipboard; it stays when another song opens). */
+  clip: { clip: BarClip; label: string } | null;
+  /** The bar tools work on both hands, or one. */
+  barHands: BarHands;
+  /** The phone's sheet of bar tools is open. */
+  barsSheet: boolean;
+  /** The desktop "Bars" menu is open. */
+  barsMenu: boolean;
+  /** Phone Write mode: piano taps add to the chord just written (Chord toggle). */
+  chordNext: boolean;
+  /** The first key of the Write-mode piano for each hand (null: the hand's usual register). */
+  pianoStart: { R: number | null; L: number | null };
   set: (p: Partial<Omit<SheetUiState, 'set'>>) => void;
 }
 
@@ -69,6 +87,13 @@ export const useSheetUi = create<SheetUiState>((set) => ({
   bake: true,
   tab: 'notes',
   collapsed: false,
+  barSel: null,
+  clip: null,
+  barHands: 'both',
+  barsSheet: false,
+  barsMenu: false,
+  chordNext: false,
+  pianoStart: { R: null, L: null },
   set: (p) => set(p),
 }));
 
