@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../../src/lib/pianoSpecialist', () => ({
   pianoSpecialistSupport: () => ({ available: true, recommended: true, downloadMB: 41, estSecondsPerMinute: 38 }),
 }));
-const { separationOptionText, PIANO_PART_LIMITS } = await import('../../src/components/import/SeparationOption');
+const { separationOptionText, PIANO_PART_LIMITS, splitterHint, fastSplitTime } = await import('../../src/components/import/SeparationOption');
 
 const desktop = { engine: 'browser' as const, est: 54, maxSeconds: 600 };
 
@@ -99,5 +99,21 @@ describe('"Analyze again" knows the song’s length', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('Full song with the Splitter on Fast (in this browser): "Separate the singing", its download and time', () => {
+    const t = separationOptionText({ piano: false, ...desktop, est: 3, fast: true });
+    expect(t.label).toBe('Separate the singing');
+    expect(t.explain).toMatch(/^The right hand follows the singer, and the band model hears the instruments without the voice\. Downloads a \d+ MB model once and takes a few seconds per minute of song/);
+    // on the server (SCNet there) and Piano solo: the words as before
+    expect(separationOptionText({ piano: false, ...desktop, engine: 'server', fast: true }).label).toBe('Separate vocals & drums');
+    expect(separationOptionText({ piano: true, ...desktop, fast: true }).label).toBe('Remove singing and drums');
+    expect(fastSplitTime(3)).toBe('a few seconds');
+    expect(fastSplitTime(12)).toBe('about 10 seconds');
+  });
+
+  it('the Splitter hint', () => {
+    expect(splitterHint('fast', 54)).toBe('Fast: takes seconds and little memory, and works well on phones. It only separates the singing.');
+    expect(splitterHint('best', 54)).toBe('Best quality: a bigger model that also separates drums and bass. Takes about 1× the song’s length and about 2 GB of memory.');
   });
 });

@@ -5,6 +5,7 @@ import { bandModelAvailable, bandModelChoice, pageBlendEnv, pianoBlendAvailabili
 import { useSeparationChoice } from './SeparationOption';
 import { PIANO_MODEL_IDS, PIANO_MODELS, pianoSpecialistSupport, type PianoModelId, type PianoSpecialistSupport } from '../../lib/pianoSpecialist';
 import type { TranscriptionEngine } from '../../lib/transcription/pipeline';
+import { COVER_STYLES } from '../../lib/music/coverStyles';
 
 /**
  * The piano solo model picker for the "Piano solo" preset (lib/pianoSpecialist): Fast, Normal (the
@@ -94,6 +95,9 @@ export function useBandModelChoice(opts: { preset?: PresetId } = {}): {
   available: boolean;
   downloadMB: number;
   estSecondsPerMinute: number;
+  /** phones and other memory-constrained devices: songs longer than this might not fit in memory */
+  warnAboveSeconds?: number;
+  phone?: boolean;
 } {
   const global = useSettings((s) => s.detectionPreset) as PresetId;
   const preset = opts.preset ?? global;
@@ -108,11 +112,29 @@ export function useBandModelChoice(opts: { preset?: PresetId } = {}): {
     available,
     downloadMB: support.downloadMB,
     estSecondsPerMinute: support.estSecondsPerMinute,
+    ...(support.warnAboveSeconds !== undefined ? { warnAboveSeconds: support.warnAboveSeconds } : {}),
+    ...(support.phone ? { phone: true } : {}),
   };
 }
 
-export function BandModelOption({ className, preset }: { className?: string; preset?: PresetId }) {
-  const { checked, setChecked, available, downloadMB, estSecondsPerMinute } = useBandModelChoice({ preset });
+/**
+ * The band model's memory note on phones and other memory-constrained devices (`seconds`: the song's length,
+ * when known); undefined elsewhere. The model still runs: the note says what to do if the page reloads.
+ */
+export function bandModelWarning(support: Pick<PianoSpecialistSupport, 'phone' | 'warnAboveSeconds'>, seconds?: number): string | undefined {
+  if (support.warnAboveSeconds === undefined) return undefined;
+  const max = Math.round(support.warnAboveSeconds / 60);
+  const where = support.phone ? 'this phone’s' : 'this device’s';
+  if (seconds !== undefined && seconds > support.warnAboveSeconds) {
+    return `This song is ${Math.round(seconds / 60)} minutes long and might not fit in ${where} memory. If the page reloads, untick this to use the older method.`;
+  }
+  if (seconds !== undefined) return undefined;
+  return `Songs over ${max} minutes might not fit in ${where} memory.`;
+}
+
+export function BandModelOption({ className, preset, seconds }: { className?: string; preset?: PresetId; seconds?: number }) {
+  const { checked, setChecked, available, downloadMB, estSecondsPerMinute, warnAboveSeconds, phone } = useBandModelChoice({ preset });
+  const memoryNote = available ? bandModelWarning({ warnAboveSeconds, phone }, seconds) : undefined;
   return (
     <label
       className={cn(
@@ -136,6 +158,11 @@ export function BandModelOption({ className, preset }: { className?: string; pre
           <span>
             {`Turns guitars, bass, keys and strings into piano notes, with the singer’s tune on top. Gets about 65% of notes right on our band test songs (older method: about 43%). Adds ${perMinuteText(estSecondsPerMinute)} per minute of song; downloads ${downloadMB} MB once.`}
           </span>
+          {memoryNote && (
+            <span className="text-warn" data-testid="band-model-memory">
+              {memoryNote}
+            </span>
+          )}
           {available ? (
             <span className="text-ink-400">Untick to use the older Full song method.</span>
           ) : (
@@ -197,8 +224,39 @@ function FullSongOptions({ className, preset, seconds }: { className?: string; p
   const band = useBandModelChoice({ preset });
   return (
     <div className={cn('flex flex-col gap-2', className)}>
-      <BandModelOption preset={preset} />
+      <BandModelOption preset={preset} seconds={seconds} />
+      {band.checked && band.available && <CoverStyleOption />}
       {!band.checked && <PianoBlendOption preset={preset} seconds={seconds} />}
+    </div>
+  );
+}
+
+/** The piano cover's style for a song from the band model (Song.coverStyle; changeable later in the Studio). */
+function CoverStyleOption() {
+  const value = useImport((s) => s.prefs.coverStyle) ?? 'auto';
+  const setValue = useImport((s) => s.setCoverStylePref);
+  return (
+    <div className="flex flex-col gap-1.5 rounded-lg border border-ink-700 bg-ink-900/60 p-3" data-testid="import-cover-style">
+      <span className="text-[13px] font-medium text-ink-50">Piano cover style</span>
+      <div role="radiogroup" aria-label="Piano cover style" className="flex flex-wrap gap-1.5">
+        {COVER_STYLES.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            role="radio"
+            aria-checked={value === c.id}
+            title={c.hint}
+            onClick={() => setValue(c.id)}
+            className={cn(
+              'focus-ring h-7 rounded-full border px-3 text-[12px] font-medium transition-colors duration-150',
+              value === c.id ? 'border-accent-400/50 bg-accent-500/20 text-accent-300' : 'border-ink-600 text-ink-300 hover:text-ink-100',
+            )}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+      <span className="text-[12px] leading-relaxed text-ink-400">{COVER_STYLES.find((c) => c.id === value)?.hint} You can change it later in the Studio&apos;s Notes tab.</span>
     </div>
   );
 }

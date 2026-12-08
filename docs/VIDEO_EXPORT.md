@@ -40,7 +40,7 @@ Songs imported from audio keep their original recording. The dialog's **Sound** 
 | Lead-in, fade-in, fade-out | seconds |
 | Keyboard | show/hide; range same as Studio, fit-to-song, or 88 keys (9:16 automatically fits to the song) |
 | Look | everything from the Studio's Look and Labels tabs, a theme picker and a labels toggle |
-| Presets | **YouTube Ready** (16:9, 1080p, 60 fps, MP4), Shorts/Reels/TikTok (9:16 1080×1920 60 fps, fitted keyboard), Instagram Square (1:1), Quick Preview (720p30); save your own |
+| Presets | **YouTube Ready** (16:9, 1080p, 30 fps, MP4), Shorts/Reels/TikTok (9:16 1080×1920 30 fps, fitted keyboard), Instagram Square (1:1), Quick Preview (720p30); save your own |
 
 ## Measured results
 

@@ -1,6 +1,7 @@
-import { DIFFICULTIES, type Arrangement, type Difficulty, type Note, type NoteLength, type PedalRange, type Song, type SongSource, type TempoInfo, type TranscriptionInfo, type KeyInfo } from './music/types';
+import { DIFFICULTIES, type Arrangement, type Difficulty, type Note, type NoteLength, type CoverStyle, type PedalRange, type Song, type SongSource, type TempoInfo, type TranscriptionInfo, type KeyInfo } from './music/types';
 import { generateAllArrangements, generateArrangement, type ArrangementOptions } from './music/difficulty';
 import { autoPedal, isAudioSong } from './music/autoPedal';
+import { quarterGrid } from './music/tempoFix';
 import { detectKey } from './music/theory';
 import { songDuration } from './music/cleanup';
 import { newId } from './storage/db';
@@ -54,14 +55,15 @@ export function makeThumbnail(notes: Note[], duration: number, colors = { R: '#4
  * Arrangement options for a song (Hard keeps hands that come from the score; songs from audio
  * with the automatic pedal on get pedal on Medium and Hard).
  */
-export function arrangementOptions(song: { transcription: TranscriptionInfo; autoPedal?: boolean; noteLength?: NoteLength; pianoCover?: boolean }): ArrangementOptions {
+export function arrangementOptions(song: { transcription: TranscriptionInfo; autoPedal?: boolean; noteLength?: NoteLength; pianoCover?: boolean; coverStyle?: CoverStyle }): ArrangementOptions {
   const t = song.transcription;
   return {
     handsFromScore: t.handsFromScore === true || t.method === 'demo',
     autoPedal: song.autoPedal === true && isAudioSong(song),
     ...(song.noteLength === 'played' ? { easyAsHeard: true } : {}),
     ...(fromWholeSong(t) ? { handLimits: true } : {}),
-    ...(fromWholeSong(t) && song.pianoCover ? { cover: true } : {}),
+    ...(isAudioSong(song) && t.estimated ? { quarterGrid: true } : {}),
+    ...(fromWholeSong(t) && song.pianoCover ? { cover: true, ...(song.coverStyle && song.coverStyle !== 'auto' ? { coverStyle: song.coverStyle } : {}) } : {}),
   };
 }
 
@@ -89,10 +91,10 @@ export function withAutoPedal(song: Song, on: boolean, opts?: { replaceEdited?: 
     if (a.pedalEdited) {
       const { pedalEdited: _p, ...rest } = a;
       void _p;
-      arrangements[d] = { ...rest, pedal: on ? autoPedal(a.notes, song.tempo, song.duration > 0 ? song.duration : Infinity) : song.basePedal.map((p) => ({ ...p })) };
+      arrangements[d] = { ...rest, pedal: on ? autoPedal(a.notes, quarterGrid(song.tempo), song.duration > 0 ? song.duration : Infinity) : song.basePedal.map((p) => ({ ...p })) };
       continue;
     }
-    arrangements[d] = { ...a, pedal: on ? autoPedal(a.notes, song.tempo, song.duration > 0 ? song.duration : Infinity) : song.basePedal.map((p) => ({ ...p })) };
+    arrangements[d] = { ...a, pedal: on ? autoPedal(a.notes, quarterGrid(song.tempo), song.duration > 0 ? song.duration : Infinity) : song.basePedal.map((p) => ({ ...p })) };
   }
   return { ...song, autoPedal: on, arrangements, updatedAt: Date.now() };
 }
@@ -108,7 +110,9 @@ export const pedalEditedLevels = (song: Song): Difficulty[] => DIFFICULTIES.filt
 export function easyMediumFromHard(song: Song): Song {
   const hardArr = song.arrangements.hard;
   const hard = hardArr.notes.map(({ pin: _pin, finger: _f, art: _a, artBase: _b, ...n }) => (void _pin, void _f, void _a, void _b, n));
-  const all = generateAllArrangements(hard, song.basePedal, song.tempo, song.duration, arrangementOptions(song));
+  const opts = arrangementOptions(song);
+  // a piano cover's Easy and Medium are made from the cover itself (here, Hard as it now is)
+  const all = generateAllArrangements(hard, song.basePedal, song.tempo, song.duration, opts, opts.cover ? hard : undefined);
   const sig = hardSignature(hardArr.notes);
   return {
     ...song,
@@ -167,6 +171,8 @@ export interface BuildInput {
   noteLength?: NoteLength;
   /** a whole band's notes: Hard is a piano cover (Song.pianoCover) */
   pianoCover?: boolean;
+  /** the piano cover's style (Song.coverStyle; absent: 'auto') */
+  coverStyle?: CoverStyle;
 }
 
 export function buildSong(input: BuildInput): Song {
@@ -192,18 +198,46 @@ export function buildSong(input: BuildInput): Song {
     ...(input.autoPedal !== undefined && isAudioSong(input) ? { autoPedal: input.autoPedal } : {}),
     ...(input.noteLength && hasNoteLength(input) ? { noteLength: input.noteLength } : {}),
     ...(input.pianoCover && fromWholeSong(input.transcription) ? { pianoCover: true } : {}),
+    ...(input.pianoCover && fromWholeSong(input.transcription) && input.coverStyle && input.coverStyle !== 'auto' ? { coverStyle: input.coverStyle } : {}),
   };
 }
 
 /**
- * Hard of a song arranged from a whole band switched between a piano cover and every note heard
- * (Song.pianoCover). Only Hard is rebuilt; its fingering and markings are carried over where they fit.
+ * A song arranged from a whole band switched between a piano cover and every note heard
+ * (Song.pianoCover). Every level is rebuilt (with the cover on, Easy and Medium are made from it);
+ * fingering and markings are carried over where they fit.
  */
 export function withPianoCover(song: Song, on: boolean): Song {
-  const next: Song = { ...song, pianoCover: on, updatedAt: Date.now() };
-  const hard = generateArrangement('hard', song.base, song.basePedal, song.tempo, song.duration, arrangementOptions(next));
-  next.arrangements = { ...song.arrangements, hard: keepMarkings(song.arrangements.hard, hard) };
-  return next;
+  return rebuiltLevels({ ...song, pianoCover: on, updatedAt: Date.now() }, song);
+}
+
+/**
+ * The piano cover in another style (Song.coverStyle): every level rebuilt from the detected notes
+ * (no analysis runs again); fingering and markings are carried over where they fit.
+ */
+export function withCoverStyle(song: Song, style: CoverStyle): Song {
+  const next: Song = { ...song, coverStyle: style, updatedAt: Date.now() };
+  if (style === 'auto') delete next.coverStyle;
+  return rebuiltLevels(next, song);
+}
+
+/**
+ * The song on another beat grid (music/tempoFix.ts: the tempo doubled or halved, or bar 1 moved):
+ * every level rebuilt from the detected notes on it (no analysis runs again). The sheet's grid lock
+ * and marks go (they belong to the old bar lines); the sheet is laid out again when opened.
+ */
+export function withTempo(song: Song, tempo: TempoInfo): Song {
+  const { sheet: _sheet, ...rest } = song;
+  void _sheet;
+  return { ...rest, tempo, arrangements: generateAllArrangements(song.base, song.basePedal, tempo, song.duration, arrangementOptions(song)), updatedAt: Date.now() };
+}
+
+/** `next` with its three levels made again from its notes and options, keeping `old`'s markings. */
+function rebuiltLevels(next: Song, old: Song): Song {
+  const all = generateAllArrangements(next.base, next.basePedal, next.tempo, next.duration, arrangementOptions(next));
+  const arrangements = {} as Record<Difficulty, Arrangement>;
+  for (const d of DIFFICULTIES) arrangements[d] = keepMarkings(old.arrangements[d], all[d]);
+  return { ...next, arrangements };
 }
 
 /** Songs whose note length can be switched: the high-accuracy piano model's (music/noteLength.ts). */
@@ -366,7 +400,7 @@ export function demoSong(): Song {
  */
 export function songInputFromResult(
   result: Pick<TranscriptionResult, 'notes' | 'pedal' | 'tempo' | 'duration' | 'key' | 'info' | 'posteriors'>,
-  meta: { title: string; artist?: string; source: SongSource; tempo?: TempoInfo },
+  meta: { title: string; artist?: string; source: SongSource; tempo?: TempoInfo; pianoCover?: boolean; coverStyle?: CoverStyle },
 ): BuildInput {
   return {
     title: meta.title,
@@ -385,7 +419,8 @@ export function songInputFromResult(
     autoPedal: !result.pedal,
     ...(result.pedal ? { noteLength: 'played' as const } : {}),
     // a whole band's notes: Hard is a piano cover (switch in the Arrangement panel)
-    pianoCover: true,
+    pianoCover: meta.pianoCover ?? true,
+    ...(meta.coverStyle ? { coverStyle: meta.coverStyle } : {}),
   };
 }
 
@@ -403,7 +438,7 @@ export const REMOVED_KEYS = ['sheet', 'notesAsPlayed'] as const satisfies readon
  * song id), title, artist, source, dates, favorite, stored recording, hands video and guitar part (an
  * analysis replaces the piano notes only).
  */
-export const KEPT_KEYS = ['id', 'title', 'artist', 'createdAt', 'updatedAt', 'lastPlayedAt', 'source', 'hasAudio', 'favorite', 'handVideo', 'guitar'] as const satisfies readonly (keyof Song)[];
+export const KEPT_KEYS = ['id', 'title', 'artist', 'createdAt', 'updatedAt', 'lastPlayedAt', 'source', 'hasAudio', 'favorite', 'handVideo', 'guitar', 'pianoCover', 'coverStyle'] as const satisfies readonly (keyof Song)[];
 
 type AnalysisKey = (typeof ANALYSIS_KEYS)[number] | (typeof REMOVED_KEYS)[number];
 
@@ -423,9 +458,20 @@ export function withAnalysisOf(target: Song, from: Song): Song {
  * grid lock and marks and the kept as-played notes go (they belong to the old notes).
  */
 export function songFromReanalysis(old: Song, result: Pick<TranscriptionResult, 'notes' | 'pedal' | 'tempo' | 'duration' | 'key' | 'info' | 'posteriors'>, now: number): Song {
-  const fresh = buildSong(songInputFromResult(result, { title: old.title, artist: old.artist, source: old.source, tempo: old.tempo.source === 'manual' ? old.tempo : undefined }));
+  const fresh = buildSong(
+    songInputFromResult(result, {
+      title: old.title,
+      artist: old.artist,
+      source: old.source,
+      tempo: old.tempo.source === 'manual' ? old.tempo : undefined,
+      // the song's cover choices stay (KEPT_KEYS); a song from before covers gets one, as an import does
+      pianoCover: old.pianoCover ?? true,
+      coverStyle: old.coverStyle,
+    }),
+  );
   // (the levels were built with the new analysis's own options: arrangementOptions depends only on analysis keys)
   const next = withAnalysisOf({ ...old, updatedAt: now }, fresh);
+  if (fresh.pianoCover) next.pianoCover = true;
   return next;
 }
 

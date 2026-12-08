@@ -9,21 +9,27 @@
  *
  * Desktop (1440x900, 16 GB reported):
  *   1. the option: shown under Piano solo ("Remove singing and drums", in this browser, with its limits
- *      line), off by default, enabled with the high-accuracy piano model too, remembered across a reload;
- *      Full song keeps "Separate vocals & drums"; shown on the Record and Computer sound tabs as well;
- *   2. ticked, normal model: the import shows "Removing singing and drums", the saved song records that the
- *      singing was removed (transcription.separation.pianoPart / singing), has no sung melody notes, few
- *      notes at the singer's pitches, and its notes match the prelude (onset F1, ±50 ms) at least
- *      F1_BAR.basicPitch (bars between the option off and on, see F1_BAR); the Studio shows "Singing removed";
- *   3. ticked, high-accuracy piano model: the same, F1 at least F1_BAR.pianoModel;
+ *      line), off by default, enabled with each piano model (the "Piano model" choice: Fast, Normal, the
+ *      default, and High accuracy), remembered across a reload; Full song keeps "Separate vocals & drums";
+ *      shown on the Record and Computer sound tabs as well;
+ *   2. ticked, Normal piano model (the default): the import shows "Removing singing and drums", then the piano
+ *      model listening; the saved song records that the singing was removed (transcription.separation.pianoPart
+ *      / singing) and the Normal model, has no sung melody notes, few notes at the singer's pitches, and its
+ *      notes match the prelude (onset F1, ±50 ms) at least F1_BAR.normal (bars between the option off and on,
+ *      see F1_BAR); the Studio shows "Singing removed";
+ *   3. ticked, High accuracy piano model: the same, F1 at least F1_BAR.pianoModel;
  *   4. Cancel while separating and while the piano model listens: the import stops within 5 s, no song saved;
  *   5. negative control: Full song + "Separate vocals & drums" on the same song still adds the sung melody;
  *   6. a separation that fails (the separation model cannot be downloaded): the whole recording is
  *      transcribed with the notice, nothing marked as removed.
  * iPhone 14 (memory-constrained): shown under Piano solo with the memory warning (and "The piano model runs
- * after it." with the piano model ticked), unticked by default, and old prefs that ticked it while a server
+ * after it." with High accuracy picked), unticked by default, and old prefs that ticked it while a server
  * separated stay unticked on the phone; shown on the Record tab.
  * Both: no console errors, no sideways scroll.
+ * 7. The Splitter (Full song with the band model, in this browser): shown on a computer with its default
+ *    (SPLITTER_DESKTOP) and on the iPhone on Fast; on Fast the option reads "Separate the singing", the choice
+ *    is remembered, and an import runs the fast split ("Separating the singing"), saves it as such and still
+ *    follows the singer, with no console (or CSP) errors. `--only splitter` runs just this part.
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -44,6 +50,8 @@ const devPort = Number(opt('dev-port', '5962'));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'p2v-piano-part-'));
 const shots = opt('shots', tmp);
 const timeoutMs = Number(opt('timeout-min', '8')) * 60000;
+/** `--only splitter`: only part 7 */
+const only = opt('only', '');
 if (!fs.existsSync(path.join(dist, 'index.html'))) {
   console.error('usage: node tests/e2e/piano-part.mjs --dist BUILD_DIR [--port N] [--dev-port N] [--shots DIR]');
   process.exit(2);
@@ -51,14 +59,17 @@ if (!fs.existsSync(path.join(dist, 'index.html'))) {
 fs.mkdirSync(shots, { recursive: true });
 /**
  * Minimum onset F1 vs the prelude, and most wrong notes per second at the singer's pitch. Measured on this
- * song (2026-11-14, 3 WASM threads): normal model 0.851 / 0.65 per s on the whole mix (option off), 0.911 /
- * 0 with the option, 0.930 on the clean piano; piano model 0.740 / 1.55 per s on the mix, 0.861 / 0.15 with
+ * song (3 WASM threads): Normal piano model (2026-12-08) 0.789 / 1.85 per s on the whole mix (option off),
+ * 0.916 / 0.05 with the option; High accuracy (2026-11-14) 0.740 / 1.55 per s on the mix, 0.861 / 0.15 with
  * the option, 0.883 / 0.15 on the clean piano (it hears a few ghost notes in the app's piano samples, some at
- * the singer's pitches). The bars sit between "option off" and "option on".
+ * the singer's pitches). The bars sit between "option off" and "option on". (Until the Normal model became
+ * Piano solo's default, part 2 ran Basic Pitch, with the same bars: 0.851 / 0.65 off, 0.911 / 0 on.)
  */
-const F1_BAR = { basicPitch: 0.87, pianoModel: 0.8 };
-const SUNG_BAR = { basicPitch: 0.15, pianoModel: 0.4 };
+const F1_BAR = { normal: 0.87, pianoModel: 0.8 };
+const SUNG_BAR = { normal: 0.15, pianoModel: 0.4 };
 const LABEL = /Remove singing and drums/;
+/** the Splitter's default on a computer (importStore.ts SPLITTER_DEFAULT_COMPUTER) */
+const SPLITTER_DESKTOP = 'Best quality';
 const LIMITS = 'Guitars, synths and other instruments stay in: the separation can’t tell them apart from the piano.';
 
 const { chromium, devices } = await import('playwright');
@@ -145,7 +156,10 @@ const sideScroll = (page) => page.evaluate(() => document.documentElement.scroll
 const box = (page) => page.getByRole('checkbox', { name: LABEL });
 /** the option's whole box (label, description, limits line, warnings) */
 const optionCard = (page) => box(page).locator('xpath=ancestor::div[1]');
-const modelBox = (page) => page.getByRole('checkbox', { name: /^High-accuracy piano model/ });
+/** the piano solo model choice ("Piano model": Fast, Normal, High accuracy) */
+const modelGroup = (page) => page.getByRole('radiogroup', { name: 'Piano model' });
+const pickModel = (page, label) => modelGroup(page).getByRole('radio', { name: label, exact: true }).click();
+const pickedModel = (page) => modelGroup(page).locator('[aria-checked=true]').innerText();
 const prefs = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('piano2vision-import-prefs') ?? '{}'));
 const songCount = (page) =>
   page.evaluate(
@@ -176,6 +190,8 @@ const readSong = (page, id) =>
   );
 const upload = (page) => page.locator('input[type=file]:not([data-testid])').first().setInputFiles(wavPath);
 const card = (page) => page.locator('[data-import-card]');
+const splitterGroup = (page) => page.getByRole('radiogroup', { name: 'Splitter' });
+const splitterValue = (page) => splitterGroup(page).locator('[aria-checked=true]').innerText();
 
 /** Import the test song from the file tab and wait for the Studio; returns the saved song and what the card showed. */
 async function importSong(page) {
@@ -217,7 +233,7 @@ async function cancelDuring(page, when) {
 
 try {
   // ---- desktop
-  {
+  if (!only) {
     const { ctx, page, errors } = await open({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
     await preset(page, 'Piano solo');
     await box(page).waitFor();
@@ -225,9 +241,12 @@ try {
     check((await box(page).isEnabled()) && !(await box(page).isChecked()), 'desktop    ', 'Piano solo: "Remove singing and drums" shown, enabled, off by default');
     check(/in this browser/.test(opt0) && opt0.includes(LIMITS) && /the singing, drums and bass are removed/.test(opt0), 'desktop    ', 'description, badge and limits line');
     check((await page.getByRole('checkbox', { name: /Separate vocals/ }).count()) === 0, 'desktop    ', 'no "Separate vocals & drums" under Piano solo');
-    await modelBox(page).check();
-    check((await box(page).isEnabled()) && !/Not used with the high-accuracy piano model/.test(await page.content()), 'desktop    ', 'enabled with the high-accuracy piano model');
-    await modelBox(page).uncheck();
+    check((await pickedModel(page)) === 'Normal', 'desktop    ', `the piano model choice defaults to Normal (${await pickedModel(page)})`);
+    for (const m of ['Fast', 'High accuracy']) {
+      await pickModel(page, m);
+      check((await pickedModel(page)) === m && (await box(page).isEnabled()) && !(await box(page).isChecked()) && !/Not used with/.test(await page.content()), 'desktop    ', `enabled with the ${m} piano model`);
+    }
+    await pickModel(page, 'Normal');
     await box(page).check();
     const p1 = await prefs(page);
     check(p1.separate?.piano === true && p1.engine?.piano === 'browser', 'desktop    ', `remembered ${JSON.stringify(p1)}`);
@@ -239,7 +258,7 @@ try {
     await page.getByRole('radiogroup', { name: 'Detection preset' }).waitFor();
     check(await box(page).isChecked(), 'desktop    ', 'still ticked after a reload');
     await preset(page, 'Full song');
-    check((await page.getByRole('checkbox', { name: /Separate vocals/ }).count()) === 1 && (await box(page).count()) === 0, 'desktop    ', 'Full song: "Separate vocals & drums" as before');
+    check((await page.getByRole('checkbox', { name: SPLITTER_DESKTOP === 'Fast' ? /^Separate the singing/ : /Separate vocals/ }).count()) === 1 && (await box(page).count()) === 0, 'desktop    ', 'Full song: its own option, not "Remove singing and drums"');
     await preset(page, 'Piano solo');
     // the other tabs
     await page.goto(base + '/import?tab=record');
@@ -250,18 +269,20 @@ try {
     check((await box(page).count()) === 1, 'computer   ', 'shown under Piano solo');
     check((await sideScroll(page)) <= 0, 'desktop    ', 'no sideways scroll');
 
-    // 2. normal model
+    // 2. the Normal piano model (the default)
     await page.goto(base + '/import');
     await page.getByRole('radiogroup', { name: 'Detection preset' }).waitFor();
+    check((await pickedModel(page)) === 'Normal', 'normal     ', 'Normal picked');
     const a = await importSong(page);
     const sa = score(a.song.base);
     const sep = a.song.transcription.separation;
     console.log(`normal     ${a.song.base.length} notes, F1 ${sa.f1.toFixed(3)} (P ${sa.p.toFixed(2)} R ${sa.r.toFixed(2)}), sung ${sa.sungPerS.toFixed(2)}/s, ${(a.ms / 1000).toFixed(0)} s, ${JSON.stringify(sep)}`);
-    check(a.seen.some((l) => /^Removing singing and drums/.test(l)), 'normal     ', 'the card said "Removing singing and drums"');
-    check(sep?.pianoPart === true && sep.singing === true && sep.bassRemoved === true && sep.engine === 'scnet-browser' && a.song.transcription.method === 'basic-pitch', 'normal     ', 'saved: singing removed (pianoPart, singing, bassRemoved)');
+    check(a.seen.some((l) => /^Removing singing and drums/.test(l)) && a.seen.some((l) => /Listening to the piano/.test(l)), 'normal     ', 'the card said "Removing singing and drums", then the piano model listened');
+    check(sep?.pianoPart === true && sep.singing === true && sep.bassRemoved === true && sep.engine === 'scnet-browser', 'normal     ', 'saved: singing removed (pianoPart, singing, bassRemoved)');
+    check(a.song.transcription.method === 'piano-specialist' && a.song.transcription.pianoModel === 'normal', 'normal     ', `saved: the Normal piano model (${a.song.transcription.method}, ${a.song.transcription.pianoModel})`);
     check(!a.song.base.some((n) => n.role === 'melody') && !a.song.hard.some((n) => n.role === 'melody'), 'normal     ', 'no sung melody notes');
-    check(sa.f1 >= F1_BAR.basicPitch, 'normal     ', `F1 ${sa.f1.toFixed(3)} >= ${F1_BAR.basicPitch}`);
-    check(sa.sungPerS < SUNG_BAR.basicPitch, 'normal     ', `${sa.sungPerS.toFixed(3)} wrong notes/s at the singer's pitch < ${SUNG_BAR.basicPitch}`);
+    check(sa.f1 >= F1_BAR.normal, 'normal     ', `F1 ${sa.f1.toFixed(3)} >= ${F1_BAR.normal}`);
+    check(sa.sungPerS < SUNG_BAR.normal, 'normal     ', `${sa.sungPerS.toFixed(3)} wrong notes/s at the singer's pitch < ${SUNG_BAR.normal}`);
     await page.getByRole('button', { name: 'Notes' }).first().click().catch(() => page.getByText('Notes', { exact: true }).first().click());
     const badge = page.getByText('Singing removed', { exact: true });
     await badge.waitFor({ timeout: 10000 }).catch(() => undefined);
@@ -271,17 +292,17 @@ try {
       await page.screenshot({ path: path.join(shots, 'piano-part-studio-badge.png') });
     }
 
-    // 3. the high-accuracy piano model
+    // 3. the High accuracy piano model
     await page.goto(base + '/import');
     await page.getByRole('radiogroup', { name: 'Detection preset' }).waitFor();
-    await modelBox(page).check();
-    check(await box(page).isChecked(), 'piano model', 'the option stays ticked with the piano model');
+    await pickModel(page, 'High accuracy');
+    check(await box(page).isChecked(), 'piano model', 'the option stays ticked with High accuracy');
     const b = await importSong(page);
     const sb = score(b.song.base);
     const sepb = b.song.transcription.separation;
     console.log(`piano model ${b.song.base.length} notes, F1 ${sb.f1.toFixed(3)} (P ${sb.p.toFixed(2)} R ${sb.r.toFixed(2)}), sung ${sb.sungPerS.toFixed(2)}/s, ${(b.ms / 1000).toFixed(0)} s, ${JSON.stringify(sepb)}`);
     check(b.seen.some((l) => /^Removing singing and drums/.test(l)) && b.seen.some((l) => /Listening to the piano/.test(l)), 'piano model', 'separated first, then the piano model listened');
-    check(b.song.transcription.method === 'piano-specialist' && sepb?.pianoPart === true && sepb.singing === true, 'piano model', 'saved: piano model, singing removed');
+    check(b.song.transcription.method === 'piano-specialist' && b.song.transcription.pianoModel === 'high' && sepb?.pianoPart === true && sepb.singing === true, 'piano model', 'saved: High accuracy piano model, singing removed');
     check(!b.song.base.some((n) => n.role === 'melody'), 'piano model', 'no sung melody notes');
     check(sb.f1 >= F1_BAR.pianoModel, 'piano model', `F1 ${sb.f1.toFixed(3)} >= ${F1_BAR.pianoModel}`);
     check(sb.sungPerS < SUNG_BAR.pianoModel, 'piano model', `${sb.sungPerS.toFixed(3)} wrong notes/s at the singer's pitch < ${SUNG_BAR.pianoModel}`);
@@ -294,10 +315,11 @@ try {
     check(c1.reached && c1.gone && c1.goneMs <= 5000 && c1.saved === 0 && /\/import/.test(c1.url), 'cancel     ', `while separating ${JSON.stringify(c1)}`);
     const c2 = await cancelDuring(page, /Listening to the piano/);
     check(c2.reached && c2.gone && c2.goneMs <= 5000 && c2.saved === 0 && /\/import/.test(c2.url), 'cancel     ', `while the piano model listens ${JSON.stringify(c2)}`);
-    await modelBox(page).uncheck();
+    await pickModel(page, 'Normal');
 
     // 5. negative control: Full song + "Separate vocals & drums" still follows the singer
     await preset(page, 'Full song');
+    await splitterGroup(page).getByRole('radio', { name: 'Best quality' }).click();
     const sepFull = page.getByRole('checkbox', { name: /Separate vocals/ });
     if (!(await sepFull.isChecked())) await sepFull.check();
     const f = await importSong(page);
@@ -310,7 +332,7 @@ try {
     await ctx.close();
   }
   // ---- 6. a separation that fails: the whole recording, with the notice
-  {
+  if (!only) {
     const { ctx, page, errors } = await open({ viewport: { width: 1280, height: 860 } }, { separate: { piano: true }, engine: { piano: 'browser' } });
     await ctx.route('**/models/scnet/**', (r) => r.abort());
     await preset(page, 'Piano solo');
@@ -325,7 +347,7 @@ try {
     await ctx.close();
   }
   // ---- iPhone 14, with a "yes" given while a server separated
-  {
+  if (!only) {
     const { ctx, page, errors } = await open({ ...devices['iPhone 14'], deviceScaleFactor: 2 }, { separate: { piano: true }, engine: { piano: 'server' } }, 0);
     await preset(page, 'Piano solo');
     await box(page).waitFor();
@@ -333,9 +355,9 @@ try {
     const t = await box(page).locator('xpath=ancestor::label').innerText();
     check(!(await box(page).isChecked()) && (await box(page).isEnabled()), 'iPhone     ', 'shown, unticked (the server-time "yes" does not carry over), can be ticked');
     check(/May run out of memory on this device\./.test(t) && t.includes(LIMITS), 'iPhone     ', 'memory warning and limits line');
-    await modelBox(page).check();
+    await pickModel(page, 'High accuracy');
     const t2 = await box(page).locator('xpath=ancestor::label').innerText();
-    check(/The piano model runs after it\./.test(t2), 'iPhone     ', '"The piano model runs after it." with the piano model ticked');
+    check(/The piano model runs after it\./.test(t2), 'iPhone     ', '"The piano model runs after it." with High accuracy picked');
     await optionCard(page).scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(shots, 'piano-part-option-phone.png') });
     await optionCard(page).screenshot({ path: path.join(shots, 'piano-part-option-phone-card.png') });
@@ -352,6 +374,46 @@ try {
     check(rb.bottom <= rb.visible, 'iPhone     ', `Record tab: "Start recording" in view (${rb.bottom} px, ${rb.visible} px visible)`);
     await page.screenshot({ path: path.join(shots, 'piano-part-record-phone.png'), fullPage: true });
     check(!errors.length, 'iPhone     ', errors.length ? `console errors: ${errors.slice(0, 3).join(' | ')}` : 'no console errors');
+    await ctx.close();
+  }
+  // ---- 7. the Splitter
+  {
+    const { ctx, page, errors } = await open({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+    await preset(page, 'Full song');
+    await splitterGroup(page).waitFor();
+    const hint = () => page.getByTestId('splitter-option').innerText();
+    check((await splitterValue(page)) === SPLITTER_DESKTOP, 'splitter   ', `computer default: ${await splitterValue(page)}`);
+    await splitterGroup(page).getByRole('radio', { name: 'Fast' }).click();
+    const sepBox = page.getByRole('checkbox', { name: /^Separate the singing/ });
+    check((await sepBox.count()) === 1 && /It only separates the singing\./.test(await hint()), 'splitter   ', 'Fast: "Separate the singing" and its hint');
+    if (!(await sepBox.isChecked())) await sepBox.check();
+    check((await prefs(page)).splitter === 'fast', 'splitter   ', 'remembered');
+    await page.getByTestId('splitter-option').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(shots, 'splitter-desktop.png') });
+    await page.reload();
+    await splitterGroup(page).waitFor();
+    check((await splitterValue(page)) === 'Fast', 'splitter   ', 'still Fast after a reload');
+    const r = await importSong(page);
+    const sp = r.song.transcription.separation;
+    const melody = r.song.base.filter((n) => n.role === 'melody').length;
+    console.log(`fast split ${r.song.base.length} notes, ${melody} sung, ${(r.ms / 1000).toFixed(0)} s, ${JSON.stringify(sp)}`);
+    check(r.seen.some((l) => /^Separating the singing/.test(l)), 'splitter   ', 'the card said "Separating the singing"');
+    check(sp?.engine === 'spleeter-browser' && sp.vocals === true && r.song.transcription.bandModel?.status === 'ok', 'splitter   ', 'saved: fast split, band model');
+    check(melody > 0, 'splitter   ', `follows the singer (${melody} sung melody notes)`);
+    check((await sideScroll(page)) <= 0, 'splitter   ', 'no sideways scroll');
+    check(!errors.length, 'splitter   ', errors.length ? `console errors: ${errors.slice(0, 3).join(' | ')}` : 'no console errors');
+    await ctx.close();
+  }
+  {
+    const { ctx, page, errors } = await open({ ...devices['iPhone 14'], deviceScaleFactor: 2 }, null, 0);
+    await preset(page, 'Full song');
+    await splitterGroup(page).waitFor();
+    check((await splitterValue(page)) === 'Fast', 'splitter   ', 'iPhone default: Fast');
+    check((await page.getByRole('checkbox', { name: /^Separate the singing/ }).count()) === 1, 'splitter   ', 'iPhone: "Separate the singing"');
+    await page.getByTestId('splitter-option').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(shots, 'splitter-phone.png') });
+    check((await sideScroll(page)) <= 0, 'splitter   ', 'iPhone: no sideways scroll');
+    check(!errors.length, 'splitter   ', errors.length ? `iPhone console errors: ${errors.slice(0, 3).join(' | ')}` : 'iPhone: no console errors');
     await ctx.close();
   }
 } catch (err) {

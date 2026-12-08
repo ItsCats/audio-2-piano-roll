@@ -52,3 +52,47 @@ export type WorkerResponse =
       stats: WorkerStats;
     }
   | { type: 'error'; message: string };
+
+// ---------------------------------------------------------------- the fast split (spleeter.worker.ts)
+
+/** One Spleeter net: the file is fetched as `parts` (each under Netlify's recommended 10 MB) and checked against `sha256`. */
+export interface SpleeterNetFile {
+  /** cache key (the whole file's URL) */
+  url: string;
+  parts: string[];
+  sha256: string;
+  bytes: number;
+}
+
+export interface SpleeterRequest {
+  type: 'spleeter';
+  /** 44.1 kHz stereo (transferred) */
+  left: Float32Array;
+  right: Float32Array;
+  /** the vocals net, then (mask 'ratio') the accompaniment net */
+  nets: SpleeterNetFile[];
+  mode: 'ratio' | 'vocals-only';
+}
+
+export interface SpleeterStats {
+  fromCache: boolean;
+  loadMs: number;
+  createMs: number;
+  separateMs: number;
+  /** time inside the nets (the rest of separateMs is the STFT / iSTFT) */
+  netMs: number;
+  threads: number;
+}
+
+export type SpleeterResponse =
+  | { type: 'progress'; phase: 'download' | 'init' | 'separate'; done: number; total: number }
+  | {
+      type: 'result';
+      /** mono 22.05 kHz */
+      vocals: Float32Array;
+      /** mix - vocals: everything else (drums included), mono 22.05 kHz */
+      accomp: Float32Array;
+      mix: Float32Array;
+      stats: SpleeterStats;
+    }
+  | { type: 'error'; message: string };

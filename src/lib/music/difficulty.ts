@@ -53,11 +53,34 @@ import { autoPedal } from './autoPedal';
 import { asHeard } from './noteLength';
 import { clusterOnsets } from './hands';
 import { beatPeriodAt, beatToTime, timeToBeat } from './beats';
+import { quarterGrid } from './tempoFix';
 import { quantizeNotes } from './quantize';
 import { newNoteId, songDuration, sortNotes } from './cleanup';
 import { BAND_TUNE, fixOctaveOutliers, instrumentLine, rightHandShifts, tuneCandidates, type TuneOptions } from './melody';
 import { enforcePlayability, LEVEL_OPTIONS, playabilityPass } from './playability';
-import { COVER, bandFill, cleanRightHand, rightHandPads, chordWindows, findChords, leftHandPattern, rightHandWithTones, songKey, windowKeys, windowsPerBar } from './cover';
+import {
+  COVER,
+  bandFill,
+  chordWindowBeats,
+  chordsFromProfiles,
+  chorusDynamics,
+  cleanIntro,
+  cleanRightHand,
+  dropUnderLeft,
+  finalChord,
+  limitReach,
+  rightHandCeiling,
+  rightHandPads,
+  rightHandWithTones,
+  songKey,
+  tuneOnTopV2,
+  windowKeys,
+  windowProfiles,
+  windowsPerBar,
+} from './cover';
+import { refineChords, smoothChords } from './coverChords';
+import { coverSections, voteProfiles } from './coverSections';
+import { type CoverStyle, coverLeftHand, patternOf, rightHandStabs } from './coverStyles';
 
 /**
  * Hand-span pass (music/playability.ts enforcePlayability): no hand holds or strikes notes further
@@ -181,6 +204,26 @@ export interface ArrangementOptions {
    * instead of every note heard.
    */
   cover?: boolean;
+  /**
+   * The piano cover's style (Song.coverStyle, coverStyles.ts); with `cover`, Easy and Medium are made
+   * from the cover too. Absent: 'auto'.
+   */
+  coverStyle?: CoverStyle;
+  /**
+   * A song made from audio (songs.ts arrangementOptions): Easy, Medium, the cover's simpler levels and
+   * the automatic pedal count the grid in quarter notes (tempoFix.ts quarterGrid), whatever time
+   * signature was chosen for it (6/8 counts eighth notes, 2/2 half notes). So Easy's 8th-note grid stays
+   * 8th notes, and 4/4 or 2/2 give the same notes. The cover itself follows a 6/8 grid's own beats.
+   * Off (MIDI files, sheet music, the demo): their levels keep the grid they always had.
+   */
+  quarterGrid?: boolean;
+}
+
+/** The grids a level is made on: `q` for quantizing and the pedal, `cover` for the piano cover (see quarterGrid). */
+function levelGrids(tempo: TempoInfo, opts: ArrangementOptions): { q: TempoInfo; cover: TempoInfo } {
+  if (!opts.quarterGrid) return { q: tempo, cover: tempo };
+  const q = quarterGrid(tempo);
+  return { q, cover: (tempo.beatUnit ?? 4) === 8 ? tempo : q };
 }
 
 export function generateHard(base: Note[], opts: ArrangementOptions = {}): Note[] {
@@ -391,24 +434,44 @@ export function generateMedium(allNotes: Note[], tempo: TempoInfo, band = false)
 }
 
 /**
- * Piano cover of a song arranged from a whole band (music/cover.ts): the tune in the right hand with
- * one chord tone on the strong beats, a steady broken-chord left hand following the band's chords.
+ * Piano cover of a song arranged from a whole band (music/cover.ts, cover v2): Hard's right hand made
+ * tidy with the tune on top and a little louder; the style's left-hand pattern (coverStyles.ts) on the
+ * band's chords (with 7ths, sus and slash chords: coverChords.ts), the same in every repeat of a
+ * section (coverSections.ts); louder choruses, a clean start and a held final chord.
  */
-export function generateCover(allNotes: Note[], tempo: TempoInfo, duration: number): Note[] {
+export function generateCover(allNotes: Note[], tempo: TempoInfo, duration: number, style: CoverStyle = 'auto'): Note[] {
   const base = withoutRestrikes(withoutHardOnly(allNotes));
   if (!base.length) return [];
   const melody = base.filter((n) => n.role === 'melody');
   const fine = melody.length ? gridFactor(tempo) : 1;
   const accomp = melody.length ? base.filter((n) => n.role !== 'melody') : base;
   const end = duration > 0 ? duration : songDuration(base);
-  const windows = chordWindows(tempo, end);
-  const chords = findChords(accomp, windows, COVER.keyChanges ? windowKeys(base, windows, songKey(base), windowsPerBar(tempo)) : songKey(base));
-  const left = leftHandPattern(chords, tempo, accomp);
+  const wb = chordWindowBeats(tempo, end);
+  const windows = wb.map(([s, e]) => [s, e] as [number, number]);
+  const keys = COVER.keyChanges ? windowKeys(base, windows, songKey(base), windowsPerBar(tempo)) : songKey(base);
+  const own = windowProfiles(accomp, windows);
+  const sec = coverSections(own, windows, wb.map((x) => x[2]), tempo, accomp);
+  const profiles = COVER.voteRepeats ? voteProfiles(own, sec.group) : own;
+  const chords = refineChords(smoothChords(chordsFromProfiles(profiles, windows, keys), profiles, keys), profiles, keys);
+  const pattern = patternOf(style, tempo);
+  const boost = sec.chorus.map(() => 0);
   if (COVER.rhFrom === 'hard') {
-    const tune = !melody.length && COVER.rhTuneTop ? blendTuneLine(accomp, [[-Infinity, Infinity]], BAND_TUNE) : [];
-    const right = cleanRightHand(playableBand(sortNotes(allNotes.map((n) => ({ ...n })))).filter((n) => n.hand === 'R'), left, tune);
-    return sortNotes([...right, ...rightHandPads(right, left, chords, tempo), ...left]);
+    // the right hand first (the tune is what matters), then the left hand under it
+    const tuneHint = !melody.length && COVER.rhTuneTop ? blendTuneLine(accomp, [[-Infinity, Infinity]], BAND_TUNE) : [];
+    const cleaned = cleanRightHand(playableBand(sortNotes(allNotes.map((n) => ({ ...n })))).filter((n) => n.hand === 'R'), [], tuneHint);
+    const { notes: rh0, tune } = tuneOnTopV2(cleaned);
+    const left = coverLeftHand(chords, tempo, accomp, { pattern, group: sec.group, boost, fuller: sec.lastChorus, ceiling: rightHandCeiling(rh0, tune) });
+    const right = dropUnderLeft(rh0, left, tune);
+    const stabs = pattern === 'energetic' ? rightHandStabs(right, left, chords, tempo, (b) => tempo.beatsPerBar % 2 === 0 && b % 2 === 1) : [];
+    const full = rightHandStabs([...right, ...stabs], left, chords, tempo, (b) => b === 0, (ci) => sec.lastChorus[ci]);
+    const pads = rightHandPads([...right, ...stabs, ...full], left, chords, tempo);
+    let out = chorusDynamics([...right, ...stabs, ...full, ...pads, ...left], windows, sec.chorus, sec.lastChorus);
+    if (COVER.cleanIntro) out = cleanIntro(out, chords, tune);
+    if (COVER.finalChord) out = finalChord(out, chords, end, windowsPerBar(tempo));
+    out = limitReach(limitReach(out, 'R', COVER.rhReach), 'L', COVER.lhReach);
+    return sortNotes(out);
   }
+  const left = coverLeftHand(chords, tempo, accomp, { pattern, group: sec.group });
   const gaps = melody.length ? melodyGaps(melody, tempo, end, COVER.gapBeats, fine) : [[-Infinity, Infinity] as [number, number]];
   const line = sortNotes([...melody, ...blendTuneLine(accomp, gaps, BAND_TUNE)]);
   const shifts = rightHandShifts(line, left);
@@ -428,6 +491,64 @@ export function generateCover(allNotes: Note[], tempo: TempoInfo, duration: numb
   return sortNotes([...rh, ...fill, ...pads, ...left]);
 }
 
+/**
+ * Medium of a piano cover, made from the cover itself (so every level is the same arrangement): the
+ * cover's tune (its right hand's top note at each strike) with one chord tone under it on the beats,
+ * and the cover's bass with the next note of its pattern on each chord's first beat, thinned to
+ * quarter notes, then the hand-span pass.
+ */
+export function coverMedium(cover: Note[], tempo: TempoInfo): Note[] {
+  const onBeat = (t: number) => {
+    const b = timeToBeat(tempo.beats, t, tempo.bpm);
+    return Math.abs(b - Math.round(b)) * beatPeriodAt(tempo.beats, t, tempo.bpm) <= 0.07;
+  };
+  const rh: Note[] = [];
+  for (const g of clusterOnsets(cover.filter((n) => n.hand === 'R'), 0.04)) {
+    const s = [...g].sort((a, b) => b.midi - a.midi);
+    const top = s[0];
+    rh.push({ ...top, id: newNoteId() });
+    if (!onBeat(top.start)) continue;
+    const tone = chordTones(top, s.slice(1).filter((n) => top.midi - n.midi >= 3), 1)[0];
+    if (tone) rh.push({ ...tone, id: newNoteId(), start: top.start, dur: Math.min(tone.dur, top.dur) });
+  }
+  const lh: Note[] = [];
+  let lastBass = -1;
+  for (const g of clusterOnsets(cover.filter((n) => n.hand === 'L'), 0.04)) {
+    const s = [...g].sort((a, b) => a.midi - b.midi);
+    const low = s[0];
+    if (!onBeat(low.start)) continue;
+    const prev = lh[lh.length - 1];
+    if (prev && low.start - prev.start < beatPeriodAt(tempo.beats, low.start, tempo.bpm) * 0.85) continue;
+    lh.push({ ...low, id: newNoteId() });
+    if (low.midi !== lastBass && s[1] && s[1].midi - low.midi <= 12) lh.push({ ...s[1], id: newNoteId(), start: low.start });
+    lastBass = low.midi;
+  }
+  // each left-hand note held to the next one (the quarter-note pulse rings)
+  const lstarts = [...new Set(lh.map((n) => n.start))].sort((a, b) => a - b);
+  for (const n of lh) {
+    const nxt = lstarts.find((t) => t > n.start + 0.02);
+    if (nxt !== undefined) n.dur = Math.max(n.dur, Math.min(nxt - n.start - 0.02, beatPeriodAt(tempo.beats, n.start, tempo.bpm) * 2));
+  }
+  const q = quantizeNotes([...rh, ...lh], tempo, { subdivision: 4, strength: quantStrength(tempo), quantizeDurations: false, window: 0.45, triplets: true });
+  return playable(fixSamePitchOverlaps(q), 'medium');
+}
+
+/**
+ * Easy of a piano cover, made from the cover itself: the cover's tune (its right hand's top line) on
+ * the 8th grid, isolated octave leaps folded back, over the cover's bass line held beat by beat.
+ */
+export function coverEasy(cover: Note[], tempo: TempoInfo, duration: number): Note[] {
+  const top: Note[] = [];
+  for (const g of clusterOnsets(cover.filter((n) => n.hand === 'R'), 0.04)) top.push(g.reduce((a, b) => (b.midi > a.midi ? b : a)));
+  const line = fixOctaveOutliers(easySungLine(top, tempo, 2), 3, EASY_TUNE.octaveFix).map((n) => ({ ...n, id: newNoteId(), hand: 'R' as const }));
+  const lh = easyBassLine(cover.filter((n) => n.hand === 'L'), tempo, duration);
+  for (const l of lh) {
+    const over = line.find((m) => m.start <= l.start + 0.05 && m.start + m.dur > l.start && m.midi - l.midi < 4);
+    if (over && l.midi - 12 >= 36) l.midi -= 12;
+  }
+  const qOpts = { subdivision: 2, strength: quantStrength(tempo), quantizeDurations: false, window: 0.5 };
+  return fixSamePitchOverlaps([...line, ...quantizeNotes(lh, tempo, qOpts)]);
+}
 /**
  * Medium: moves each melody group (melody note first, then its chord tones) by its phrase's
  * right-hand shift (rightHandShifts against the accompaniment's left hand); chord tones that would
@@ -718,20 +839,29 @@ export function generateArrangement(
   tempo: TempoInfo,
   duration: number,
   opts: ArrangementOptions = {},
+  /** the cover already made with these options (generateAllArrangements makes it once for the three levels) */
+  madeCover?: Note[],
 ): Arrangement {
-  const generated =
-    difficulty === 'hard'
-      ? opts.cover
-        ? generateCover(base, tempo, duration)
-        : generateHard(base, opts)
+  const grid = levelGrids(tempo, opts);
+  const cover = opts.cover ? (madeCover ?? generateCover(base, grid.cover, duration, opts.coverStyle)).map((n) => ({ ...n })) : null;
+  const generated = cover
+    ? difficulty === 'hard'
+      ? cover
       : difficulty === 'medium'
-        ? generateMedium(base, tempo, !!opts.handLimits)
-        : generateEasy(opts.easyAsHeard ? asHeard(base, basePedal) : base, tempo, duration, !!opts.handLimits);
+        ? coverMedium(cover, grid.q)
+        : coverEasy(cover, grid.q, duration)
+    : difficulty === 'hard'
+      ? generateHard(base, opts)
+      : difficulty === 'medium'
+        ? generateMedium(base, grid.q, !!opts.handLimits)
+        : generateEasy(opts.easyAsHeard ? asHeard(base, basePedal) : base, grid.q, duration, !!opts.handLimits);
   // no note sounds past the end of the audio (Easy's bass slots and minimum lengths could reach past it)
   const notes = duration > 0 ? clampToDuration(generated, duration) : generated;
+  // a Ballad cover's broken chords ring under the pedal
+  const pedalOn = opts.autoPedal || (!!cover && patternOf(opts.coverStyle, grid.cover) === 'ballad');
   return {
     notes,
-    pedal: difficulty === 'easy' ? [] : opts.autoPedal ? autoPedal(notes, tempo, duration > 0 ? duration : Infinity) : basePedal.map((p) => ({ ...p })),
+    pedal: difficulty === 'easy' ? [] : pedalOn ? autoPedal(notes, grid.q, duration > 0 ? duration : Infinity) : basePedal.map((p) => ({ ...p })),
     edited: false,
     generatedAt: Date.now(),
   };
@@ -743,10 +873,13 @@ export function generateAllArrangements(
   tempo: TempoInfo,
   duration: number,
   opts: ArrangementOptions = {},
+  /** with `opts.cover`: the cover to make the levels from (Easy & Medium from Hard pass Hard's notes) */
+  madeCover?: Note[],
 ): Record<Difficulty, Arrangement> {
+  const cover = opts.cover ? (madeCover ?? generateCover(base, levelGrids(tempo, opts).cover, duration, opts.coverStyle)) : undefined;
   return {
-    easy: generateArrangement('easy', base, basePedal, tempo, duration, opts),
-    medium: generateArrangement('medium', base, basePedal, tempo, duration, opts),
-    hard: generateArrangement('hard', base, basePedal, tempo, duration, opts),
+    easy: generateArrangement('easy', base, basePedal, tempo, duration, opts, cover),
+    medium: generateArrangement('medium', base, basePedal, tempo, duration, opts, cover),
+    hard: generateArrangement('hard', base, basePedal, tempo, duration, opts, cover),
   };
 }

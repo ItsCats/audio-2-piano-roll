@@ -50,8 +50,9 @@ describe('piano cover', () => {
     const cover = generateCover(song, tempo, 9.6);
     const rh = cover.filter((x) => x.hand === 'R');
     const lh = cover.filter((x) => x.hand === 'L');
-    // every tune note is there, as loud as it was (the transcription's dynamics stay)
-    for (const t of tune) expect(rh.some((x) => Math.abs(x.start - t.start) < 0.05 && x.midi === t.midi && x.vel === t.vel)).toBe(true);
+    // every tune note is there, at least as loud as it was (the tune plays a little louder), up to
+    // the final chord (the last window)
+    for (const t of tune.filter((x) => x.start < 8.4)) expect(rh.some((x) => Math.abs(x.start - t.start) < 0.05 && x.midi === t.midi && x.vel >= t.vel)).toBe(true);
     // fewer notes than the band, at most three per strike and three held at once in a hand
     expect(cover.length).toBeLessThan(song.length * 0.85);
     const perStrike = new Map<number, number>();
@@ -68,8 +69,8 @@ describe('piano cover', () => {
       expect(first.midi).toBeGreaterThanOrEqual(38);
       expect(first.midi).toBeLessThanOrEqual(50);
     }
-    // a steady 8th-note pattern: 4 strikes per half bar at 100 BPM
-    expect(new Set(lh.map((x) => Math.round(x.start * 50))).size).toBe(32);
+    // a steady 8th-note pattern: 4 strikes per half bar at 100 BPM, then the held final chord
+    expect(new Set(lh.map((x) => Math.round(x.start * 50))).size).toBe(29);
   });
 
   it('plays soft chords where the tune rests', () => {
@@ -101,7 +102,8 @@ describe('piano cover', () => {
     for (let k = 0; k < 8; k++) riff.forEach((o, i) => bassRiff.push(n(CHORDS[k % 4][0] - 12 + o, k * 1.2 + i * 0.3, 0.28, 'L', 0.7)));
     const cover = generateCover([...bassRiff, ...band.filter((x) => x.hand === 'R'), ...tune], tempo, 9.6);
     const lh = cover.filter((x) => x.hand === 'L');
-    for (let k = 0; k < 8; k++)
+    // (the last window is the final chord)
+    for (let k = 0; k < 7; k++)
       riff.forEach((o, i) => {
         const pc = (CHORDS[k % 4][0] + o) % 12;
         expect(lh.some((x) => Math.abs(x.start - (k * 1.2 + i * 0.3)) < 0.03 && x.midi % 12 === pc)).toBe(true);

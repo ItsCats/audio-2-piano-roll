@@ -43,7 +43,7 @@ import type { StoredPosteriors } from './posteriors';
 import { BASS_BAND_PITCHES, BASS_LINE, bassBand, decodeBassLine, mergeBassLine, type BassPosteriors } from './bassLine';
 import { gapCue, pitchContinues, pitchHeldEnd, pitchSupport, storedPitch, type StoredPitch } from './stemPitch';
 import { isMemoryConstrained, pageDeviceInfo } from './backendChoice';
-import { BROWSER_SEPARATION_MAX_SECONDS, DRUM_ENV_FPS, PIANO_PART_OLD_SERVER, longReason, pianoPartStem, separateStems, separationSupport, stemsFromBlobs, type SeparationResult } from '../separation';
+import { BROWSER_SEPARATION_MAX_SECONDS, DRUM_ENV_FPS, PIANO_PART_OLD_SERVER, longReason, pianoPartStem, separateFast, separateStems, separationSupport, spleeterSupport, stemsFromBlobs, type SeparationResult } from '../separation';
 import { regressionToNotes, type RegressionOutputs } from '../pianoSpecialist/postprocess';
 import { MODELS, type ModelKey, type PianoModelId } from '../pianoSpecialist/models';
 import { watchWorker } from '../newVersion';
@@ -224,14 +224,29 @@ export interface TranscriptionResult {
   separationFailure?: 'memory' | 'error' | 'too-long';
 }
 
+/** The separator for "Full song" with the band model: 'fast' = Spleeter 2-stem, 'best' = SCNet (TranscribeOptions.splitter). */
+export type Splitter = 'fast' | 'best';
+
+/** Whether an import's separation uses the fast split (Spleeter): asked for, in the browser, Full song with the band model. */
+export function usesFastSplit(opts: Pick<TranscribeOptions, 'splitter' | 'bandModel' | 'pianoPart' | 'stems' | 'engine'>): boolean {
+  return opts.splitter === 'fast' && !!opts.bandModel && !opts.pianoPart && !opts.stems && opts.engine !== 'piano-specialist';
+}
+
 export interface TranscribeOptions {
   /**
    * The barline model sets beat 1, the beats per bar and (where it clearly hears them better) the
    * beats of the tracked tempo (sheet/barnet/transcribed.ts). Default on; false: the tracker alone.
    */
   modelBars?: boolean;
-  /** Separate vocals and drums in the browser (SCNet) before transcribing. */
+  /** Separate vocals and drums in the browser (SCNet, or the fast split: `splitter`) before transcribing. */
   separate?: boolean;
+  /**
+   * Which separator `separate` uses in the browser for "Full song" with the band model (`bandModel`): 'fast'
+   * (Spleeter 2-stem: vocals and everything else, ~15-25x faster and ~4x less memory) or 'best' (SCNet, the
+   * default). Everything that needs four stems uses SCNet whatever this says ("Remove singing and drums", the
+   * bass line and the piano-model blend of the older Full song method).
+   */
+  splitter?: Splitter;
   /**
    * Stems that were already separated (processing server); used instead of `separate`.
    * `serverMs`: the server's separation time, when it reported one. `other`: the "other" stem alone
@@ -1075,7 +1090,10 @@ async function transcribeAudioOnce(
     for (let i = 0; i < other.length; i++) other[i] = sep.accomp[i] - (sep.bass[i] ?? 0);
     if (vocalsBack) addVocalsInto(other, sep.vocals);
   }
-  if (sep) {
+  // the fast split found no singing (or no sung line): its accompaniment plus its vocals is the mix itself
+  // (drums included), so the band model hears the whole recording, as without separation
+  const wholeMix = !!sep && vocalsBack && sep.engine === 'spleeter-browser';
+  if (sep && !wholeMix) {
     audio = sep.accomp;
     // no sung line: the vocal stem holds lead-instrument leakage (or singing nothing else will show), so it goes back into what is transcribed
     if (vocalsBack) addVocalsInto(audio, sep.vocals);
@@ -1264,13 +1282,15 @@ async function separateFor(
       }
     : null;
   let failure: TranscriptionResult['separationFailure'];
-  const support = !sep && !opts.stems && opts.separate ? separationSupport(duration) : null;
-  const what = pianoPart ? PIANO_PART_SEPARATING : 'Separating vocals and drums';
+  // "Full song" with the band model and the fast split: Spleeter (vocals and everything else); SCNet otherwise
+  const fast = usesFastSplit({ ...opts, pianoPart });
+  const support = !sep && !opts.stems && opts.separate ? (fast ? spleeterSupport(duration) : separationSupport(duration)) : null;
+  const what = pianoPart ? PIANO_PART_SEPARATING : fast ? FAST_SPLIT_SEPARATING : 'Separating vocals and drums';
   if (support && support.ok && duration > support.maxSeconds) {
     warnings.push(
       pianoPart
         ? `${longReason(duration)} The singing was not removed, so some notes may come from it; a processing server with separation can handle long recordings.`
-        : `${longReason(duration)} It was skipped, so the full mix was transcribed and the right hand does not follow the singer; a processing server with separation can handle long recordings.`,
+        : `${(fast && support.reason) || longReason(duration)} It was skipped, so the full mix was transcribed and the right hand does not follow the singer; a processing server with separation can handle long recordings.`,
     );
     failure = 'too-long';
   } else if (!sep && (opts.stems || opts.separate)) {
@@ -1281,7 +1301,7 @@ async function separateFor(
         sep = await stemsFromBlobs(opts.stems.vocals, opts.stems.accomp, duration, opts.stems.serverMs, pianoPart ? opts.stems.other : undefined);
       } else {
         onProgress({ stage: 'separating', progress: 0, detail: what });
-        sep = await separateStems(
+        sep = await (fast ? separateFast : separateStems)(
           blob,
           (fraction, detail) =>
             onProgress({ stage: 'separating', progress: fraction, detail: detail ? (pianoPart ? pianoPartDetail(detail) : detail) : what }),
@@ -1299,6 +1319,9 @@ async function separateFor(
   }
   return { sep, failure };
 }
+
+/** Progress text while the fast split runs. */
+export const FAST_SPLIT_SEPARATING = 'Separating the singing';
 
 // ---------------------------------------------------------------- "Remove singing and drums" (Piano solo)
 

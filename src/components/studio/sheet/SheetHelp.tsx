@@ -2,6 +2,7 @@
 import { Modal } from '../../ui';
 import { SHEET_SHORTCUTS, WRITE_SHORTCUTS } from '../../../state/sheetKeys';
 import { useCompactSheetUi, useSheetUi } from '../../../state/sheetUi';
+import { midiSupported } from '../../../lib/midiInput/webmidi';
 
 const TOUCH: [string, string][] = [
   ['Tap a note', 'Select it. Tap the same spot again to switch between notes that sit close together'],
@@ -15,6 +16,14 @@ const TOUCH: [string, string][] = [
   ['Rest · L/R · ⌫', 'While writing: skip ahead with a rest, switch hands, or take back the last note'],
   ['Press and hold a bar', 'Select it for the bar tools: copy, paste, repeat, insert, clear or delete bars'],
   ['Notes · Marks · Bar', 'Fix notes; add fingering, dynamics, slurs, pedal and words; change key, time or tempo'],
+];
+
+const MIDI: [string, string][] = [
+  ['MIDI keyboard', 'Plug in a keyboard and turn on “MIDI keyboard” under MIDI in the Write tools. Each key writes that note at the cursor, with the length chosen in the tools'],
+  ['Keys together', 'Keys pressed together, or while another key is still held, make a chord'],
+  ['Auto hand', 'Keys below the split (middle C unless you pick another) write the left hand, the others the right hand, each at its own cursor'],
+  ['Play sound', 'Turn it off when the keyboard makes its own sound'],
+  ['Undo', 'Takes back the last note or chord. The sustain pedal doesn’t write anything'],
 ];
 
 const TIPS = [
@@ -60,7 +69,29 @@ export function SheetHelp() {
       </dl>
     </section>
   );
-  const keyList = [keys('Mouse and keyboard', SHEET_SHORTCUTS, 'sheet-help-keys'), keys('Write mode (N)', WRITE_SHORTCUTS, 'sheet-help-write')];
+  const midiList = (
+    <section key="midi" data-testid="sheet-help-midi">
+      <h3 className="mb-2 text-[12px] font-semibold tracking-wide text-ink-400 uppercase">Writing from a MIDI keyboard</h3>
+      {midiSupported() ? (
+        <>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[12.5px]">
+            {MIDI.map(([k, v]) => (
+              <div key={k} className="contents">
+                <dt className="font-medium whitespace-nowrap text-ink-100">{k}</dt>
+                <dd className="text-ink-300">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-2 text-[12.5px] text-ink-400">Recording as you play in time (real-time) is coming later.</p>
+        </>
+      ) : (
+        <p className="text-[12.5px] text-ink-300" data-testid="sheet-help-midi-none">
+          This browser can’t use a MIDI keyboard (it has no Web MIDI; Safari on iPhone and iPad doesn’t). Chrome or Edge on a computer, or Chrome on Android, can.
+        </p>
+      )}
+    </section>
+  );
+  const keyList = [keys('Mouse and keyboard', SHEET_SHORTCUTS, 'sheet-help-keys'), keys('Write mode (N)', WRITE_SHORTCUTS, 'sheet-help-write'), midiList];
   return (
     <Modal open={open} onClose={() => set({ help: false })} title="Editing the sheet music">
       <div className="flex flex-col gap-5 px-5 py-4" data-testid="sheet-help">

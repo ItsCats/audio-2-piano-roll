@@ -16,7 +16,8 @@ import { wasmThreads } from '../isolation';
 import { DRUM_HIT_RULE } from '../music/cleanup';
 
 export { DRUM_ENV_FPS };
-import type { WorkerResponse, WorkerStats } from './protocol';
+import type { SpleeterNetFile, SpleeterResponse, SpleeterStats, WorkerResponse, WorkerStats } from './protocol';
+import { spleeterChunks } from './spleeterDsp';
 import { watchWorker } from '../newVersion';
 
 export interface VocalPresence {
@@ -24,6 +25,12 @@ export interface VocalPresence {
   relDb: number;
   present: boolean;
 }
+
+/**
+ * Which separator made a result: SCNet in this browser or on the processing server (four stems), or the fast
+ * split, Spleeter 2-stem in this browser (vocals and everything else: no bass or other stem).
+ */
+export type SeparationEngineId = 'scnet-browser' | 'scnet-server' | 'spleeter-browser';
 
 export interface SeparationResult {
   /** always 22050 */
@@ -50,7 +57,7 @@ export interface SeparationResult {
    * accompaniment only).
    */
   drumOnsets?: Uint8Array;
-  engine: 'scnet-browser' | 'scnet-server';
+  engine: SeparationEngineId;
   ms: number;
   /** WASM threads the browser separation actually used (absent for server stems) */
   threads?: number;
@@ -384,4 +391,181 @@ export function pianoPartStem(sep: Pick<SeparationResult, 'accomp' | 'bass' | 'o
 /** number of 11 s model segments for `seconds` of audio (for time estimates in the UI) */
 export function separationSegments(seconds: number): number {
   return planSegments(Math.round(seconds * SCNET_RATE)).starts.length;
+}
+
+// ---------------------------------------------------------------- the fast split (Spleeter 2-stem)
+
+/**
+ * The fast split's nets (public/models/spleeter/README.md): Deezer's Spleeter 2-stem model (MIT) as exported
+ * to int8 ONNX by the sherpa-onnx project (Apache-2.0), each split into pieces under 10 MB.
+ */
+export const SPLEETER_NETS = {
+  vocals: {
+    path: 'models/spleeter/vocals.int8.onnx',
+    parts: ['models/spleeter/vocals.int8.part1.bin', 'models/spleeter/vocals.int8.part2.bin', 'models/spleeter/vocals.int8.part3.bin'],
+    sha256: '6e9721864c0c1a6d86eaae92de71637b2daeb3df769c9c536053b46be8dd10aa',
+    bytes: 26_238_864,
+  },
+  accompaniment: {
+    path: 'models/spleeter/accompaniment.int8.onnx',
+    parts: ['models/spleeter/accompaniment.int8.part1.bin', 'models/spleeter/accompaniment.int8.part2.bin', 'models/spleeter/accompaniment.int8.part3.bin'],
+    sha256: '53a96a0d1520b45b8f3cc53262e3725defb686fc3a17490932f050721f4583f1',
+    bytes: 26_238_869,
+  },
+} as const;
+
+export type SpleeterMask = 'ratio' | 'vocals-only';
+
+/**
+ * How the fast split makes its vocal mask (spleeterDsp.ts vocalMask): Spleeter's own soft mask from both nets.
+ * The vocals net alone (half the download) was measured too (docs/TRANSCRIPTION.md, "Fast split"): a little
+ * better on sung songs (43.9 vs 42.5 %) but it heard singing in 7 of the 19 band test songs (instrumentals; the
+ * ratio mask 4, SCNet 4) and lost band test F1 (0.644 vs 0.649; SCNet 0.657), so both nets ship.
+ */
+export const SPLEETER_MASK: SpleeterMask = 'ratio';
+
+/** the nets the fast split downloads */
+export function spleeterNetList(mode: SpleeterMask = SPLEETER_MASK) {
+  return mode === 'ratio' ? [SPLEETER_NETS.vocals, SPLEETER_NETS.accompaniment] : [SPLEETER_NETS.vocals];
+}
+
+/** download size of the fast split, MB */
+export function spleeterDownloadMB(mode: SpleeterMask = SPLEETER_MASK): number {
+  return Math.round(spleeterNetList(mode).reduce((s, n) => s + n.bytes, 0) / 1e6);
+}
+
+/**
+ * Measured wall time per minute of audio, SINGLE-THREADED WASM in headless Chromium on the same shared
+ * 4-core x86 box as EST_SECONDS_PER_MINUTE: 8.5 s on a 60 s clip, model load included (SCNet: 115 s);
+ * with 3 threads 5.5 s on that clip and 3.0–4.8 s per minute on 4-minute songs (SCNet: 34–51 s).
+ */
+export const SPLEETER_EST_SECONDS_PER_MINUTE = 8;
+
+/**
+ * Rough peak memory of the tab while the fast split runs on `seconds` of audio: about 0.6 GB for a 1-minute
+ * clip and 0.73–0.77 GB for 4–5-minute songs (peak tab RSS, headless Chromium; SCNet: 1.7–2.2 GB), with some
+ * margin: the renderer and the nets' WASM heap plus ~0.8 MB per second of audio (the 44.1 kHz stereo decode
+ * and its copy in the worker, and the 22.05 kHz vocals, accompaniment and mixes).
+ */
+export function estimateSpleeterMB(seconds: number): number {
+  return 600 + seconds * 0.8;
+}
+
+/**
+ * Whether the fast split can run here. It needs what SCNet needs (WebAssembly SIMD and workers) but a
+ * fraction of the memory and time, so it is recommended on phones too; recordings over `maxSeconds`
+ * (SCNet's limit) are not separated in the browser.
+ */
+export function spleeterSupport(seconds?: number): SeparationSupport {
+  const est = Math.max(1, Math.round(SPLEETER_EST_SECONDS_PER_MINUTE / SPEEDUP[Math.min(4, separationThreads())]));
+  const base = separationSupport(seconds);
+  if (!base.ok) return { ...base, estSecondsPerMinute: est };
+  const out: SeparationSupport = { ok: true, recommended: true, estSecondsPerMinute: isMobileDevice() ? est * 2 : est, maxSeconds: base.maxSeconds };
+  if (seconds !== undefined && seconds > base.maxSeconds) {
+    return { ...out, recommended: false, reason: `A ${Math.round(seconds / 60)}-minute recording needs ${formatMemory(estimateSpleeterMB(seconds))} of memory to separate in this browser.` };
+  }
+  return out;
+}
+
+export interface RawSpleeter {
+  vocals: Float32Array;
+  accomp: Float32Array;
+  mix: Float32Array;
+  stats: SpleeterStats;
+}
+
+/**
+ * Run the fast split on 44.1 kHz stereo in a fresh worker. Progress: model download (0–8%), then one step per
+ * 11.9 s chunk (10–98%). The worker is always terminated afterwards. Exported for tests.
+ */
+export function spleeterStereo44k(
+  left: Float32Array,
+  right: Float32Array,
+  onProgress: (fraction: number, detail?: string) => void,
+  signal?: AbortSignal,
+  opts: { mode?: SpleeterMask; nets?: SpleeterNetFile[] } = {},
+): Promise<RawSpleeter> {
+  if (signal?.aborted) return Promise.reject(abortError());
+  const mode = opts.mode ?? SPLEETER_MASK;
+  const abs = (p: string, sha: string) => new URL(`${import.meta.env.BASE_URL}${p}?v=${sha.slice(0, 8)}`, location.href).href;
+  const nets: SpleeterNetFile[] =
+    opts.nets ?? spleeterNetList(mode).map((n) => ({ url: abs(n.path, n.sha256), parts: n.parts.map((p) => abs(p, n.sha256)), sha256: n.sha256, bytes: n.bytes }));
+  const totalMB = (nets.reduce((s, n) => s + n.bytes, 0) / 1e6).toFixed(0);
+  const chunks = spleeterChunks(left.length / SCNET_RATE);
+  return new Promise<RawSpleeter>((resolve, reject) => {
+    const worker = watchWorker(new Worker(new URL('./spleeter.worker.ts', import.meta.url), { type: 'module', name: 'spleeter-separation' }));
+    let settled = false;
+    const finish = () => {
+      settled = true;
+      worker.terminate();
+      signal?.removeEventListener('abort', onAbort);
+    };
+    const onAbort = () => {
+      if (settled) return;
+      finish();
+      reject(abortError());
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    worker.onmessage = (e: MessageEvent<SpleeterResponse>) => {
+      const m = e.data;
+      if (settled) return;
+      if (m.type === 'progress') {
+        if (m.phase === 'download') {
+          const f = m.total > 0 ? Math.min(1, m.done / m.total) : 0;
+          onProgress(0.08 * f, `Downloading the singing splitter (${(m.done / 1e6).toFixed(1)} of ${totalMB} MB)`);
+        } else if (m.phase === 'init') {
+          onProgress(0.09, 'Starting the singing splitter');
+        } else {
+          onProgress(0.1 + 0.88 * (m.done / m.total), `Separating the singing: part ${Math.min(m.total, m.done + 1)} of ${m.total}`);
+        }
+      } else if (m.type === 'error') {
+        finish();
+        reject(new Error(m.message));
+      } else {
+        finish();
+        onProgress(0.99, 'Separation finished');
+        resolve({ vocals: m.vocals, accomp: m.accomp, mix: m.mix, stats: m.stats });
+      }
+    };
+    worker.onerror = (e) => {
+      if (settled) return;
+      finish();
+      reject(new Error(`The separation worker failed${e.message ? `: ${e.message}` : ''}.`));
+    };
+    onProgress(0, `Loading the singing splitter (${chunks} parts to separate)`);
+    worker.postMessage({ type: 'spleeter', left, right, nets, mode }, [left.buffer, right.buffer]);
+  });
+}
+
+/**
+ * The fast split of a song in the browser: vocals and everything else (drums included; there is no bass or
+ * other stem), at 22.05 kHz mono on the mixture's timebase, with the same vocal-presence estimate as SCNet.
+ * Decodes the blob at 44.1 kHz stereo itself; cancellable (the worker is terminated on abort).
+ */
+export async function separateFast(
+  blob: Blob,
+  onProgress: (fraction: number, detail?: string) => void,
+  signal?: AbortSignal,
+  opts: { mode?: SpleeterMask } = {},
+): Promise<SeparationResult> {
+  const t0 = performance.now();
+  onProgress(0, 'Reading the audio for separation');
+  let buffer: AudioBuffer | null = await decodeToRate(blob, SCNET_RATE);
+  if (signal?.aborted) throw abortError();
+  // copies: the worker takes ownership of these
+  const left = buffer.getChannelData(0).slice();
+  const right = buffer.numberOfChannels > 1 ? buffer.getChannelData(1).slice() : left.slice();
+  buffer = null;
+  const raw = await spleeterStereo44k(left, right, onProgress, signal, opts);
+  const vocalPresence = measureVocalPresence(raw.vocals, raw.mix, SEPARATION_RATE);
+  onProgress(1, 'Separation finished');
+  return {
+    sampleRate: SEPARATION_RATE,
+    vocals: raw.vocals,
+    accomp: raw.accomp,
+    vocalPresence,
+    engine: 'spleeter-browser',
+    ms: performance.now() - t0,
+    threads: raw.stats.threads,
+  };
 }

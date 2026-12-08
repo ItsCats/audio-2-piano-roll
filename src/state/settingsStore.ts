@@ -31,9 +31,30 @@ export interface SheetSettings {
   pedal: boolean;
   /** Write mode on a computer: the piano strip under the sheet ("Piano" in the Write tools). */
   writePiano: boolean;
+  /** Write mode: a plugged-in MIDI keyboard writes notes (Web MIDI is only asked for once this is on). */
+  midiWrite: boolean;
+  /** MIDI keyboard: each key's hand from the split point (else the writing hand). */
+  midiAutoHand: boolean;
+  /** MIDI keyboard, Auto hand: keys below this MIDI number write with the left hand. */
+  midiSplit: number;
+  /** MIDI keyboard: the Studio's piano sounds the keys (off when the keyboard makes its own sound). */
+  midiSound: boolean;
 }
 
-export const DEFAULT_SHEET: SheetSettings = { view: 'roll', zoom: null, paper: 'auto', follow: true, dynamics: true, chords: false, pedal: false, writePiano: true };
+export const DEFAULT_SHEET: SheetSettings = {
+  view: 'roll',
+  zoom: null,
+  paper: 'auto',
+  follow: true,
+  dynamics: true,
+  chords: false,
+  pedal: false,
+  writePiano: true,
+  midiWrite: false,
+  midiAutoHand: false,
+  midiSplit: 60,
+  midiSound: true,
+};
 
 export interface SavedExportPreset {
   id: string;
