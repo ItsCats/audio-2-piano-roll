@@ -20,6 +20,7 @@ const LegalPage = lazy(() => import('./pages/Legal'));
 const LandingPage = lazy(() => import('./pages/Landing').then((m) => ({ default: m.LandingPage })));
 const NotFoundPage = lazy(() => import('./pages/NotFound'));
 const SharePage = lazy(() => import('./pages/Share'));
+const AdminPage = lazy(() => import('./pages/Admin'));
 
 function PageFallback() {
   return (
@@ -79,6 +80,8 @@ export function App() {
             <Route path="terms" element={<Suspense fallback={<PageFallback />}><LegalPage page="terms" /></Suspense>} />
             <Route path="copyright" element={<Suspense fallback={<PageFallback />}><LegalPage page="copyright" /></Suspense>} />
             <Route path="s/:id" element={<Suspense fallback={<PageFallback />}><SharePage /></Suspense>} />
+            {/* the owner's share-link admin: not linked anywhere, kept out of search */}
+            <Route path="admin" element={<Suspense fallback={<PageFallback />}><AdminPage /></Suspense>} />
             {LANDING_PAGES.map((p) => (
               <Route key={p.path} path={p.path.slice(1)} element={<Suspense fallback={<PageFallback />}><LandingPage /></Suspense>} />
             ))}

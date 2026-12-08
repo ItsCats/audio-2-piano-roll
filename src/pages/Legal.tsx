@@ -172,7 +172,8 @@ function Privacy() {
         <p>
           A report about a link stores the reason, the details you write and, only if you give one, your email. A copyright notice stores what its form
           asks for: your name and email, the company you act for, phone and address if you give them, the work you own, the links, your statements and your
-          typed signature. Both also store the time and a hashed IP address, to limit spam (10 a day).
+          typed signature. Both also store the time and a hashed IP address, to limit spam (10 a day). A copy of each report or notice (without the
+          hashed IP address) is emailed to the site owner through our email provider, ImprovMX, so it can be handled quickly.
         </p>
         <p>
           We use this only to check that the request is real and legitimate, to act on it and to contact you about it. We don’t publish it or sell it. We

@@ -1,6 +1,7 @@
 /**
  * /api/share-admin: the owner's tools for share links (Authorization: Bearer <ADMIN_TOKEN>): list
- * reports, look up a link or a sharer, remove or restore a link, block a repeat infringer.
+ * reports, look up a link or a sharer, remove or restore a link, block a repeat infringer, see whether
+ * email alerts are set up and send a test email. The admin page (/admin, src/pages/Admin.tsx) uses it.
  * See netlify/share/core.ts handleAdmin and docs/DEPLOYMENT.md ("Share links").
  */
 import type { Config, Context } from '@netlify/functions';

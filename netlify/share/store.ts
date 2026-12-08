@@ -6,6 +6,7 @@
  *   data/<id>                 the share data (src/lib/share/format.ts), served by GET /api/share/<id>
  *   meta/<id>                 ShareMeta: created, hashed IP, size, title, delete-token hash, removed
  *   rate/<kind>/<ipHash>/<day> how many shares or reports that hashed IP sent that day (UTC)
+ *   rate/alert/site/<day>     how many alert emails the whole site sent that day (netlify/share/notify.ts)
  *   block/<ipHash>            a blocked sharer (repeat infringer): { at, note }
  *   strike/<ipHash>/<id>      a link of that sharer removed after a copyright notice
  *   report/<time>-<rand>      a report or copyright notice, kept for the owner to review

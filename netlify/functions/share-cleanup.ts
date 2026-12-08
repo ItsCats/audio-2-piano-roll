@@ -1,5 +1,5 @@
 /**
- * Once a day: deletes the share and report counts of earlier days (hashed IPs, netlify/share/core.ts
+ * Once a day: deletes the share, report and alert-email counts of earlier days (hashed IPs, netlify/share/core.ts
  * sweepRates) and the removed links, reports and notices older than 3 years (sweepOld), as the Privacy
  * page promises. Scheduled functions run only on published deploys.
  */

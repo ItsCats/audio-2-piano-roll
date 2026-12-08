@@ -18,11 +18,13 @@
  *   ADMIN_TOKEN          the owner's secret for /api/share-admin (16+ characters; unset = admin off)
  *   SHARE_DAILY_LIMIT    links one IP may create per day (default 20)
  *   REPORT_DAILY_LIMIT   reports and notices one IP may send per day (default 10)
+ *   ALERT_*              email alerts to the owner for each report (netlify/share/notify.ts)
  *   URL, DEPLOY_PRIME_URL, DEPLOY_URL, EXTRA_ALLOWED_ORIGINS   allowed origins (as backend-token.ts)
  */
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { getJSON, setJSON, type KV } from './store';
+import { alertConfig, alertStatus, sendErrorText, sendTestAlert, type TransportFactory } from './notify';
 import { SHARE_MAX_GZIP_BYTES, SHARE_MAX_JSON_BYTES, isShareId, validateSharePayload } from '../../src/lib/share/format';
 
 export interface Deps {
@@ -32,6 +34,12 @@ export interface Deps {
   now?: () => number;
   /** drops a link's cached answers from Netlify's CDN (after a delete or removal) */
   purge?: (ids: string[]) => Promise<void>;
+  /** emails the owner about a new report or notice (netlify/share/notify.ts reportNotifier); may throw */
+  notify?: (r: ShareReport) => Promise<void>;
+  /** keeps the function running after the answer is sent (Netlify's context.waitUntil) */
+  waitUntil?: (p: Promise<unknown>) => void;
+  /** how the admin page's test email is sent (tests pass a fake; default SMTP) */
+  alertTransport?: TransportFactory;
 }
 
 export interface ShareMeta {
@@ -140,6 +148,19 @@ function sameHash(a: string, b: string): boolean {
 }
 
 const day = (t: number): string => new Date(t).toISOString().slice(0, 10);
+
+/** How long an email may hold up an answer (Netlify ends synchronous functions after 10 s). */
+export const ALERT_WAIT_MS = 8000;
+
+/** `p`, or a rejection after `ms` (the timer doesn't keep the process alive). */
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' })), ms);
+    (timer as { unref?: () => void }).unref?.();
+  });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+}
 
 /** Whether this hashed IP is still under its daily limit (does not count). */
 async function underLimit(kv: KV, kind: string, ipHash: string, limit: number, now: number): Promise<boolean> {
@@ -410,7 +431,33 @@ export async function handleReport(req: Request, deps: Deps): Promise<Response> 
   } else return bad('Unknown request');
   await setJSON(kv, `report/${ref}`, report);
   await count(kv, 'report', ipHash, now);
+  await alertOwner(deps, report);
   return json(201, { ok: true, ref });
+}
+
+/**
+ * Emails the owner about a stored report (deps.notify). With waitUntil the email goes out after the
+ * answer; without it the answer waits for it, at most ALERT_WAIT_MS. A failed email never changes the
+ * answer: it is logged in one short line.
+ */
+async function alertOwner(deps: Deps, report: ShareReport): Promise<void> {
+  if (!deps.notify) return;
+  let sending: Promise<void>;
+  try {
+    sending = deps.notify(report);
+  } catch (e) {
+    sending = Promise.reject(e);
+  }
+  const logged = withTimeout(sending, ALERT_WAIT_MS * (deps.waitUntil ? 3 : 1)).catch((e) => console.error(`report alert not sent (ref ${report.ref}): ${sendErrorText(e, alertConfig())}`));
+  if (deps.waitUntil) {
+    try {
+      deps.waitUntil(logged);
+      return;
+    } catch {
+      /* no background work here: wait for it */
+    }
+  }
+  await logged;
 }
 
 /* ---------------- /api/share-admin ---------------- */
@@ -442,7 +489,17 @@ export async function handleAdmin(req: Request, deps: Deps): Promise<Response> {
         if (r && (!status || r.status === status)) out.push(r);
         if (out.length >= 200) break;
       }
-      return json(200, { reports: out });
+      // the state of each reported link, for the admin page: its title, removed or not, or gone
+      const links: Record<string, { title: string; artist?: string; removed?: ShareMeta['removed'] } | { gone: true }> = {};
+      for (const id of new Set(out.flatMap((r) => r.ids))) {
+        const meta = isShareId(id) ? await getJSON<ShareMeta>(kv, `meta/${id}`) : null;
+        links[id] = meta ? { title: meta.title, ...(meta.artist ? { artist: meta.artist } : {}), ...(meta.removed ? { removed: meta.removed } : {}) } : { gone: true };
+      }
+      return json(200, { reports: out, links });
+    }
+    if (view === 'alerts') {
+      // whether email alerts are set up: no password or username, the inbox masked
+      return json(200, await alertStatus(kv, now));
     }
     if (view === 'share') {
       const id = url.searchParams.get('id') ?? '';
@@ -532,6 +589,17 @@ export async function handleAdmin(req: Request, deps: Deps): Promise<Response> {
       const status = a.status === 'open' || a.status === 'rejected' ? a.status : 'done';
       await setJSON(kv, `report/${ref}`, { ...r, status, ...(note ? { note } : {}) });
       return json(200, { ok: true, ref, status });
+    }
+    case 'test-alert': {
+      if (!alertConfig()) return json(409, { ok: false, error: 'Email alerts are off. Set ALERT_SMTP_USER, ALERT_SMTP_PASS and ALERT_EMAIL_TO in Netlify, then redeploy.' });
+      try {
+        await withTimeout(sendTestAlert(process.env, { site: new URL(req.url).origin, transport: deps.alertTransport }), ALERT_WAIT_MS);
+      } catch (e) {
+        const error = sendErrorText(e, alertConfig());
+        console.error(`test alert not sent: ${error}`);
+        return json(502, { ok: false, error });
+      }
+      return json(200, { ok: true, to: (await alertStatus(kv, now)).to });
     }
     case 'delete-report': {
       const ref = typeof a.ref === 'string' && /^[0-9a-z]+-[0-9a-f]{8}$/.test(a.ref) ? a.ref : '';

@@ -1,7 +1,8 @@
-# Everything is open to search engines and AI assistants (their own crawlers are listed so a
+# Everything but the owner's admin page is open to search engines and AI assistants (their own crawlers are listed so a
 # blanket rule elsewhere can't shut them out by mistake).
 User-agent: *
 Allow: /
+Disallow: /admin
 
 User-agent: Googlebot
 User-agent: Bingbot
@@ -16,5 +17,6 @@ User-agent: PerplexityBot
 User-agent: Applebot
 User-agent: Applebot-Extended
 Allow: /
+Disallow: /admin
 
 Sitemap: https://piano2vision.com/sitemap.xml
