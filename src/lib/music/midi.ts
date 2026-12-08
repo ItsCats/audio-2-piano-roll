@@ -198,7 +198,26 @@ export function exportMidi(notes: Note[], pedal: PedalRange[], tempo: TempoInfo,
   const lh = midi.addTrack();
   lh.name = 'Left Hand';
   lh.channel = 0;
+  // Both hands share channel 0 and a note-off says only which key: a note still held when the same
+  // key is struck again ends there (as re-striking a piano key does), else the first note-off would
+  // end the wrong one. Two strikes at the same moment are one note.
+  const out: { hand: Note['hand']; midi: number; start: number; dur: number; vel: number }[] = [];
+  const last = new Map<number, (typeof out)[number]>();
   for (const n of sortNotes(notes)) {
+    const p = last.get(n.midi);
+    if (p && p.start + p.dur > n.start) {
+      if (n.start - p.start < 0.005) {
+        p.dur = Math.max(p.dur, n.dur);
+        p.vel = Math.max(p.vel, n.vel);
+        continue;
+      }
+      p.dur = n.start - p.start;
+    }
+    const q = { hand: n.hand, midi: n.midi, start: n.start, dur: n.dur, vel: n.vel };
+    last.set(n.midi, q);
+    out.push(q);
+  }
+  for (const n of out) {
     (n.hand === 'L' ? lh : rh).addNote({
       midi: n.midi,
       time: n.start,

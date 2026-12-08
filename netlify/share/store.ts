@@ -1,11 +1,14 @@
 /**
- * Where share links live: a small key-value interface over Netlify Blobs (store "shares"), with an
+ * Where share links live: a small key-value interface over Netlify Blobs (store "shares"; deploy
+ * previews use "shares-preview"), with an
  * in-memory version for tests and for running the handlers without Netlify.
  *
  * Keys (all JSON text):
  *   data/<id>                 the share data (src/lib/share/format.ts), served by GET /api/share/<id>
  *   meta/<id>                 ShareMeta: created, hashed IP, size, title, delete-token hash, removed
- *   rate/<kind>/<ipHash>/<day> how many shares or reports that hashed IP sent that day (UTC)
+ *   rate/<kind>/<ipHash>/<day>/<rand>  one share or report attempt of that hashed IP that day (UTC)
+ *   removed/<id>              { at } of a link the admin removed (the daily cleanup's list)
+ *   rate/alert/site/<day>     how many alert emails the whole site sent that day (netlify/share/notify.ts)
  *   block/<ipHash>            a blocked sharer (repeat infringer): { at, note }
  *   strike/<ipHash>/<id>      a link of that sharer removed after a copyright notice
  *   report/<time>-<rand>      a report or copyright notice, kept for the owner to review
@@ -37,17 +40,35 @@ export function memoryKV(): KV & { data: Map<string, string> } {
   };
 }
 
-let blobs: KV | null = null;
+const kvs = new Map<string, KV>();
+
+/** The live site's store, and the one deploy previews and branch deploys use (they must not touch live links). */
+export const SHARE_STORES = ['shares', 'shares-preview'] as const;
+export type ShareStore = (typeof SHARE_STORES)[number];
 
 /**
- * The Netlify Blobs store (strong consistency: a link works the moment it is made, and a removal
+ * The store for a request: deploy previews and branch deploys (hosts like
+ * deploy-preview-46--site.netlify.app, which Netlify gives no other run-time sign of) get their own.
+ */
+export function shareStoreFor(reqUrl: string): ShareStore {
+  try {
+    const host = new URL(reqUrl).hostname;
+    return host.endsWith('.netlify.app') && host.includes('--') ? 'shares-preview' : 'shares';
+  } catch {
+    return 'shares';
+  }
+}
+
+/**
+ * A Netlify Blobs store (strong consistency: a link works the moment it is made, and a removal
  * shows at once). Loaded on first use, so tests that pass their own store never load the library.
  */
-export async function blobsKV(): Promise<KV> {
-  if (blobs) return blobs;
+export async function blobsKV(name: ShareStore = 'shares'): Promise<KV> {
+  const hit = kvs.get(name);
+  if (hit) return hit;
   const { getStore } = await import('@netlify/blobs');
-  const store = getStore({ name: 'shares', consistency: 'strong' });
-  blobs = {
+  const store = getStore({ name, consistency: 'strong' });
+  const blobs: KV = {
     async get(key) {
       return (await store.get(key, { type: 'text' })) ?? null;
     },
@@ -68,6 +89,7 @@ export async function blobsKV(): Promise<KV> {
       return out;
     },
   };
+  kvs.set(name, blobs);
   return blobs;
 }
 

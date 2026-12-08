@@ -204,6 +204,11 @@ export const CLEAN_CANCEL_MS = 300;
 /** the longest a cancelled export waits for its clean-up before it answers (the rest goes on in the background) */
 export const CANCEL_ANSWER_MS = 1500;
 
+/** Notes after the end of the exported range stay off screen while the ending rings out. */
+function notesUpTo<T extends { start: number }>(notes: T[], end: number): T[] {
+  return notes.some((n) => n.start > end) ? notes.filter((n) => n.start <= end) : notes;
+}
+
 /**
  * Throws away an export that failed or was cancelled: the encoders are released and the file is
  * closed and removed. On a cancel the encoders are healthy: they get a moment to finish the few
@@ -463,7 +468,10 @@ async function backgroundProvider(visual: VisualSettings, timestamps: () => Iter
   }
   const input = new Input({ source: new BlobSource(item.blob), formats: ALL_FORMATS });
   const track = await input.getPrimaryVideoTrack();
-  if (!track || !(await track.canDecode())) return none;
+  if (!track || !(await track.canDecode())) {
+    input.dispose();
+    return none;
+  }
   const dur = await track.computeDuration();
   const sink = new CanvasSink(track, { width: Math.min(1920, track.displayWidth), height: Math.min(1080, track.displayHeight), fit: 'contain' });
   // decode frames sequentially for the exact (looped) timestamps we need
@@ -480,7 +488,9 @@ async function backgroundProvider(visual: VisualSettings, timestamps: () => Iter
       if (!r.done && r.value) last = r.value.canvas as CanvasImageSource;
       return last;
     },
-    dispose: () => void gen.return(undefined),
+    dispose: () => {
+      void gen.return(undefined).finally(() => input.dispose());
+    },
   };
 }
 
@@ -577,18 +587,39 @@ export async function exportVideo(job: ExportJob): Promise<ExportResult> {
     throw e;
   }
   const { target, getBlob, discard, stored } = file;
-  const output = new Output({
-    format: s.format === 'mp4' ? new Mp4OutputFormat({ fastStart: target instanceof BufferTarget ? 'in-memory' : false }) : new WebMOutputFormat(),
-    target,
-  });
+  // a codec or canvas that fails to set up: the empty file and the hands video are released
+  let setup;
+  try {
+    setup = (() => {
+      const output = new Output({
+        format: s.format === 'mp4' ? new Mp4OutputFormat({ fastStart: target instanceof BufferTarget ? 'in-memory' : false }) : new WebMOutputFormat(),
+        target,
+      });
 
-  const canvas = new OffscreenCanvas(width, height);
-  const renderer = new PianoRollRenderer(canvas, visual);
-  renderer.resize(width, height);
-  const arr = song.arrangements[job.difficulty];
-  renderer.setNotes(arr.notes, arr.pedal, song.tempo, song.key);
-  if (hands) renderer.setStage(hands.compositor.stage());
-  const ctx2d = canvas.getContext('2d')!;
+      const canvas = new OffscreenCanvas(width, height);
+      const renderer = new PianoRollRenderer(canvas, visual);
+      renderer.resize(width, height);
+      const arr = song.arrangements[job.difficulty];
+      renderer.setNotes(notesUpTo(arr.notes, range.end), arr.pedal, song.tempo, song.key);
+      if (hands) renderer.setStage(hands.compositor.stage());
+      const ctx2d = canvas.getContext('2d')!;
+      const videoTrack = new CanvasSource(canvas, {
+        codec: videoCodec,
+        bitrate,
+        keyFrameInterval: 2,
+        latencyMode: 'quality',
+      });
+      output.addVideoTrack(videoTrack, { frameRate: fps });
+      const audioTrack = new AudioSampleSource({ codec: audioCodec, bitrate: 192e3 });
+      output.addAudioTrack(audioTrack);
+      return { output, canvas, renderer, arr, ctx2d, videoTrack, audioTrack };
+    })();
+  } catch (e) {
+    disposeHands(hands);
+    await discard().catch(() => {});
+    throw e;
+  }
+  const { output, canvas, renderer, arr, ctx2d, videoTrack, audioTrack } = setup;
   let mark: Awaited<ReturnType<typeof prepareWatermark>> = null;
   let cards: TitleCardHooks | null = null;
   // a cancel while the fonts, the logo or the title page load: nothing has been encoded yet
@@ -600,15 +631,6 @@ export async function exportVideo(job: ExportJob): Promise<ExportResult> {
     await abandonOutput(output, audioTrack, videoTrack, discard, true);
   };
 
-  const videoTrack = new CanvasSource(canvas, {
-    codec: videoCodec,
-    bitrate,
-    keyFrameInterval: 2,
-    latencyMode: 'quality',
-  });
-  output.addVideoTrack(videoTrack, { frameRate: fps });
-  const audioTrack = new AudioSampleSource({ codec: audioCodec, bitrate: 192e3 });
-  output.addAudioTrack(audioTrack);
   try {
     mark = await untilAborted(
       prepareWatermark(job, width, height, ctx2d, { band: wmBand, avoidBottom: handsLayout === 'bottom' ? 0 : drawnKeys, pipCorner: handsLayout === 'pip' ? (s.pipCorner ?? 'br') : null }),
@@ -881,7 +903,7 @@ async function exportWithMediaRecorder(job: ExportJob): Promise<ExportResult> {
   const renderer = new PianoRollRenderer(canvas, visual);
   renderer.resize(width, height);
   const arr = song.arrangements[job.difficulty];
-  renderer.setNotes(arr.notes, arr.pedal, song.tempo, song.key);
+  renderer.setNotes(notesUpTo(arr.notes, range.end), arr.pedal, song.tempo, song.key);
   let bg: BackgroundProvider | null = null;
   let decal: ImageBitmap | null = null;
   let mark: Awaited<ReturnType<typeof prepareWatermark>> = null;
@@ -928,8 +950,18 @@ async function exportWithMediaRecorder(job: ExportJob): Promise<ExportResult> {
     if (ac.state === 'suspended') await untilAborted(ac.resume().catch(() => {}), signal);
 
     const startCtx = ac.currentTime + 0.3;
+    // the pedal as it stands where the range starts (pressed earlier, still down)
+    let pedalAtStart = false;
     for (const e of buildEvents(arr.notes, arr.pedal, { L: true, R: true })) {
-      if (e.t < range.start || e.t > range.end + 10) continue;
+      if (e.t < range.start) {
+        if (e.kind === 'pedal') pedalAtStart = e.down;
+        continue;
+      }
+      if (e.t > range.end + 10 || (e.kind === 'on' && e.t > range.end)) continue;
+      if (pedalAtStart) {
+        engine.setPedal(true, startCtx + intro + lead);
+        pedalAtStart = false;
+      }
       const when = startCtx + intro + lead + (e.t - range.start) / rate;
       if (e.kind === 'on') engine.noteOn(e.midi, e.vel, when, e.tag);
       else if (e.kind === 'off') engine.noteOff(e.midi, when, e.tag);

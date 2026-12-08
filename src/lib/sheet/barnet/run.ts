@@ -14,6 +14,7 @@ export function runBarnetWorker(req: Omit<BarnetRequest, 'id' | 'modelUrl'>, sig
   const base = typeof location === 'undefined' ? 'http://localhost/' : location.href;
   const modelUrl = new URL(`${import.meta.env.BASE_URL}models/barnet/barnet.onnx?v=${MODEL_VERSION}`, base).href;
   const id = nextId++;
+  if (signal?.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'));
   return new Promise((resolve, reject) => {
     const worker = watchWorker(new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'barline-model' }));
     const done = () => {
@@ -40,6 +41,11 @@ export function runBarnetWorker(req: Omit<BarnetRequest, 'id' | 'modelUrl'>, sig
       done();
       reject(new Error(e.message || 'barline model: worker failed'));
     };
-    worker.postMessage({ ...req, id, modelUrl } satisfies BarnetRequest);
+    try {
+      worker.postMessage({ ...req, id, modelUrl } satisfies BarnetRequest);
+    } catch (err) {
+      done();
+      reject(err);
+    }
   });
 }

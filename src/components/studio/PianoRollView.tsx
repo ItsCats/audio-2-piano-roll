@@ -29,6 +29,18 @@ export function PianoRollView() {
   const rendererRef = useRef<PianoRollRenderer | null>(null);
   const dirty = useRef(true);
   const drag = useRef<Drag | null>(null);
+  /** the pointer that started `drag` (a second finger must not take over a scrub or a note drag) */
+  const dragPointer = useRef<number | null>(null);
+  /** on-screen keys held, by pointer (several fingers on the keyboard at once) */
+  const keyPointers = useRef(new Map<number, number>());
+  // leaving the Studio with a finger still on a key: let it go
+  useEffect(() => {
+    const held = keyPointers.current;
+    return () => {
+      for (const midi of held.values()) midiInput.emit({ type: 'noteoff', midi, device: 'screen' });
+      held.clear();
+    };
+  }, []);
   const hover = useRef<number | null>(null);
   const ghost = useRef<Note | null>(null);
   const marquee = useRef<EditOverlay['marquee']>(null);
@@ -204,11 +216,13 @@ export function PianoRollView() {
     if (y >= r.hitY) {
       const midi = midiAtX(r.keyLayout, x, y < r.hitY + r.keyboardHeight * 0.63);
       if (midi !== null) {
-        drag.current = { mode: 'keys', midi };
+        keyPointers.current.set(e.pointerId, midi);
         midiInput.emit({ type: 'noteon', midi, velocity: 0.7, device: 'screen' });
       }
       return;
     }
+    if (drag.current) return; // another finger is already dragging
+    dragPointer.current = e.pointerId;
     const st = useStudio.getState();
     if (!st.editMode) {
       drag.current = { mode: 'scrub', y0: y, t0: player.getTime() };
@@ -247,6 +261,8 @@ export function PianoRollView() {
     const { x, y } = toDevice(e);
     const player = getPlayer();
     const now = player.getVisualTime();
+    if (keyPointers.current.has(e.pointerId)) return;
+    if (drag.current && dragPointer.current !== e.pointerId) return;
     const d = drag.current;
     const canvas = canvasRef.current!;
     if (!d) {
@@ -336,9 +352,15 @@ export function PianoRollView() {
     dirty.current = true;
   };
 
-  const onPointerUp = () => {
-    const d = drag.current;
-    if (d?.mode === 'keys') midiInput.emit({ type: 'noteoff', midi: d.midi, device: 'screen' });
+  const onPointerUp = (e: React.PointerEvent) => {
+    const key = keyPointers.current.get(e.pointerId);
+    if (key !== undefined) {
+      keyPointers.current.delete(e.pointerId);
+      midiInput.emit({ type: 'noteoff', midi: key, device: 'screen' });
+      return;
+    }
+    if (drag.current && dragPointer.current !== e.pointerId) return;
+    dragPointer.current = null;
     drag.current = null;
     marquee.current = null;
     dirty.current = true;

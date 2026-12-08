@@ -18,8 +18,12 @@ const fakeWindow = () => ({
 });
 vi.stubGlobal('window', fakeWindow());
 
-vi.mock('../../src/lib/storage/db', () => ({
-  saveSong: vi.fn(async () => undefined),
+vi.mock('../../src/lib/storage/db', () => {
+  const saveSong = vi.fn(async (_s: unknown) => undefined);
+  return {
+  saveSong,
+  // the Studio's saves (the song still exists): recorded as saveSong
+  saveSongUnlessDeleted: vi.fn(async (s: unknown) => (await saveSong(s), true)),
   saveAudio: vi.fn(async () => undefined),
   savePosteriors: vi.fn(async () => undefined),
   savePending: vi.fn(async () => undefined),
@@ -31,7 +35,8 @@ vi.mock('../../src/lib/storage/db', () => ({
   getAudioRecord: vi.fn(),
   commitReanalysis: vi.fn(async () => 'ok'),
   newId: () => `id-${Math.random().toString(36).slice(2)}`,
-}));
+};
+});
 vi.mock('../../src/lib/transcription/pipeline', async (orig) => ({
   ...(await orig<typeof import('../../src/lib/transcription/pipeline')>()),
   transcribeAudio: vi.fn(),

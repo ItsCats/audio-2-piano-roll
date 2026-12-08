@@ -115,7 +115,12 @@ export function decompose(start: number, end: number, ctx: RhythmContext, rest =
         break;
       }
     }
-    const [d, type, dots] = pickValue(lim - p, p - ctx.measureStart, ctx, rest);
+    let [d, type, dots] = pickValue(lim - p, p - ctx.measureStart, ctx, rest);
+    // a value shorter than a beat can still cross a quarter line (2/2, 3/2): it must not stop part-way
+    // into a triplet quarter either, so it stops at that quarter's start
+    const e = p + d;
+    const eq = Math.floor(e / DIV);
+    if (e % DIV !== 0 && ctx.isTriplet(eq) && eq * DIV > p) [d, type, dots] = pickValue(eq * DIV - p, p - ctx.measureStart, ctx, rest);
     out.push({ pos: p, dur: d, type, dots, triplet: false });
     p += d;
   }

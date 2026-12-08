@@ -1,7 +1,11 @@
 /** One undo stack for piano-roll edits, arrangement edits and song-level changes (the grid lock too). */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../src/lib/storage/db', async (orig) => ({ ...(await orig<object>()), getSong: vi.fn(), saveSong: vi.fn(async () => undefined) }));
+vi.mock('../../src/lib/storage/db', async (orig) => {
+  const saveSong = vi.fn(async (_s: unknown) => undefined);
+  // the Studio's saves (the song still exists) are recorded as saveSong
+  return { ...(await orig<object>()), getSong: vi.fn(), saveSong, saveSongUnlessDeleted: vi.fn(async (s: unknown) => (await saveSong(s), true)) };
+});
 vi.mock('../../src/state/playback', () => ({ getPlayer: () => ({ isPlaying: false, liveNoteOn() {}, liveNoteOff() {} }) }));
 vi.stubGlobal('window', { setTimeout: (f: () => void, ms: number) => setTimeout(f, ms), clearTimeout: (t: number) => clearTimeout(t) });
 

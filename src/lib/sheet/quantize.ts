@@ -89,14 +89,14 @@ const TRIPLET_FEEL_TOL = 0.1;
  * triplet played a little uneven) takes the triplet grid too, when its off-beat notes all sit near
  * 1/3 or 2/3 and fit that grid at least as well as 16ths.
  */
-function tripletFeel(byQuarter: Map<number, number[]>, gridOf: Map<number, number>, tripletQuarters: Set<number>): void {
+function tripletFeel(byQuarter: Map<number, number[]>, gridOf: Map<number, number>, tripletQuarters: Set<number>, noTriplet: (k: number) => boolean): void {
   let straight = 0;
   for (const g of gridOf.values()) if (g === 2 || g === 4) straight++;
   const trip = tripletQuarters.size;
   if (trip < TRIPLET_FEEL_MIN || trip < TRIPLET_FEEL_SHARE * (trip + straight)) return;
   for (const [k, xs] of byQuarter) {
     const g = gridOf.get(k);
-    if (g === 3 || g === 1) continue;
+    if (g === 3 || g === 1 || noTriplet(k)) continue;
     const off = chordOnsets(xs).filter((x) => Math.abs(x) > 0.06 && Math.abs(x - 1) > 0.06);
     if (!off.length || off.some((x) => Math.abs(x - 1 / 3) > TRIPLET_FEEL_TOL && Math.abs(x - 2 / 3) > TRIPLET_FEEL_TOL)) continue;
     const e3 = off.reduce((a, x) => a + snapErr(x, 3), 0);
@@ -107,7 +107,11 @@ function tripletFeel(byQuarter: Map<number, number[]>, gridOf: Map<number, numbe
   }
 }
 
-export function quantize(raw: RawNote[], rules: SheetLevelRules): Quantized {
+/**
+ * `noTriplet(k)`: quarter k may not be written as a triplet (a compound-meter bar, or a quarter that
+ * a bar line cuts in two).
+ */
+export function quantize(raw: RawNote[], rules: SheetLevelRules, noTriplet: (k: number) => boolean = () => false): Quantized {
   const byQuarter = new Map<number, number[]>();
   for (const r of raw) {
     const q = r.on / DIV;
@@ -118,12 +122,13 @@ export function quantize(raw: RawNote[], rules: SheetLevelRules): Quantized {
   }
   const gridOf = new Map<number, number>();
   const tripletQuarters = new Set<number>();
+  const straight = rules.grids.filter((g) => g !== 3);
   for (const [k, xs] of byQuarter) {
-    const g = chooseGrid(xs, rules.grids);
+    const g = chooseGrid(xs, noTriplet(k) ? straight : rules.grids);
     gridOf.set(k, g);
     if (g === 3) tripletQuarters.add(k);
   }
-  if (rules.grids.includes(3)) tripletFeel(byQuarter, gridOf, tripletQuarters);
+  if (rules.grids.includes(3)) tripletFeel(byQuarter, gridOf, tripletQuarters, noTriplet);
   // quarters without onsets: ends snap to 8ths (quarters on Easy... 8ths too, the minimum there)
   const emptyGrid = 2;
   const snap = (pos: number) => {

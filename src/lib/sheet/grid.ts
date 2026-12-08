@@ -261,11 +261,14 @@ export function gridFromLock(lock: SheetGridLock, source: TempoInfo['source'], m
   // measure-0 segment (a meter at pos 0 relabels it; the pickup stays), then one per change
   const at0 = meters.find((x) => x.pos === 0);
   const first = at0 ? { beatsPerBar: at0.beatsPerBar, beatUnit: at0.beatUnit, ...meterShape(at0.beatsPerBar, at0.beatUnit) } : { beatsPerBar, beatUnit, compound, beatLen, measureLen };
+  // a pickup at least a bar of the relabelled meter long keeps only its remainder as the pickup (the
+  // whole bars before it become ordinary measures; the bar lines after it stay where they were)
+  const pk = pickup >= first.measureLen ? pickup % first.measureLen : pickup;
   const segs: Seg[] = [{ pos: 0, m0: 0, len: first.measureLen, beatsPerBar: first.beatsPerBar, beatUnit: first.beatUnit, compound: first.compound, beatLen: first.beatLen }];
-  const segStart = (sg: Seg, m: number) => (sg.m0 === 0 && pickup ? (m <= 0 ? 0 : pickup + (m - 1) * sg.len) : sg.pos + (m - sg.m0) * sg.len);
-  const segOf = (sg: Seg, pos: number) => (sg.m0 === 0 && pickup ? (pos < pickup ? 0 : 1 + Math.floor((pos - pickup) / sg.len)) : sg.m0 + Math.floor((pos - sg.pos) / sg.len));
+  const segStart = (sg: Seg, m: number) => (sg.m0 === 0 && pk ? (m <= 0 ? 0 : pk + (m - 1) * sg.len) : sg.pos + (m - sg.m0) * sg.len);
+  const segOf = (sg: Seg, pos: number) => (sg.m0 === 0 && pk ? (pos < pk ? 0 : 1 + Math.floor((pos - pk) / sg.len)) : sg.m0 + Math.floor((pos - sg.pos) / sg.len));
   for (const x of [...meters].sort((a, b) => a.pos - b.pos)) {
-    if (x.pos <= 0 || (pickup && x.pos < pickup)) continue;
+    if (x.pos <= 0 || (pk && x.pos < pk)) continue;
     const prev = segs[segs.length - 1];
     if (x.pos <= prev.pos) continue;
     const pm = segOf(prev, x.pos);
@@ -289,6 +292,7 @@ export function gridFromLock(lock: SheetGridLock, source: TempoInfo['source'], m
   const measureOf = (pos: number) => (pos <= 0 ? 0 : segOf(segByPos(pos), pos));
   return {
     ...base,
+    pickup: pk,
     beatsPerBar: first.beatsPerBar,
     beatUnit: first.beatUnit,
     compound: first.compound,

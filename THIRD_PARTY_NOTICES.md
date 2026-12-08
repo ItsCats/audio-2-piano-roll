@@ -97,6 +97,9 @@ The site's look outside the Piano Studio (`src/styles/site.css`; Latin subsets f
 playwright, @spotify/basic-pitch, @tensorflow/tfjs 3) are used only to build or test and are not part of the
 site.
 
+**Server functions** (`netlify/functions/`, run on Netlify and never sent to browsers): @netlify/blobs and
+@netlify/functions (MIT), and nodemailer (MIT-0, by Andris Reinman) for the report email alerts.
+
 ## 3. Optional processing server (`server/`)
 
 Nothing is vendored; `server/requirements*.txt` lists the packages, installed with pip: fastapi (MIT), starlette

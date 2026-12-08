@@ -19,7 +19,8 @@
     "test:e2e:keys": "node tests/e2e/studio-keys.mjs",
     "test:e2e:privacy": "node tests/e2e/privacy.mjs",
     "test:e2e:guitar": "node tests/e2e/guitar.mjs",
-    "test:e2e:share": "node tests/e2e/share.mjs"
+    "test:e2e:share": "node tests/e2e/share.mjs",
+    "test:e2e:share-admin": "node tests/e2e/share-admin.mjs"
   },
   "engines": {
     "node": ">=20"
@@ -48,6 +49,7 @@
     "jspdf": "4.2.1",
     "lucide-react": "^1.71.0",
     "mediabunny": "^1.65.2",
+    "nodemailer": "^10.6.4",
     "onnxruntime-web": "1.31.1",
     "opensheetmusicdisplay": "2.2.1",
     "pdfjs-dist": "6.4.299",
@@ -64,6 +66,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@tensorflow/tfjs": "^3.21.0",
     "@types/node": "^26.6.6",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",

@@ -126,6 +126,8 @@ export class PianoEngine {
    *                 starts as soon as a playable set is loaded.
    */
   async applySettings(s: AudioSettings, onProgress?: (l: number, t: number) => void, complete = false): Promise<void> {
+    // the pedal switched off while it is down: let go of the notes it holds
+    if (this.settings.pedalEnabled && !s.pedalEnabled && this.pedalDown) this.setPedal(false, this.ctx.currentTime);
     this.settings = { ...s };
     this.preset = getPreset(s.presetId);
     this.applyParams();
@@ -269,6 +271,18 @@ export class PianoEngine {
     voice.releaseAt = t;
     voice.keyDown = false;
     const g = voice.gain.gain;
+    if (voice.start > t) {
+      // not sounding yet (scheduled ahead, then paused or re-timed): it must never start. Cancelling
+      // its level step would leave the gain at 1 and let it start and fade over a second.
+      g.cancelScheduledValues(0);
+      g.setValueAtTime(0, 0);
+      try {
+        voice.src.stop(0);
+      } catch {
+        /* already stopped */
+      }
+      return;
+    }
     g.cancelScheduledValues(t);
     g.setTargetAtTime(0, t, tau);
     try {

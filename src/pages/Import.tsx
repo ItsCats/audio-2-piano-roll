@@ -75,6 +75,7 @@ function ComputerTab({ busy, separate, transcriber }: { busy: boolean; separate:
     [],
   );
 
+  const finishRef = useRef<() => Promise<void>>(async () => {});
   const finish = async () => {
     const c = capture.current;
     if (!c) return;
@@ -88,12 +89,14 @@ function ComputerTab({ busy, separate, transcriber }: { busy: boolean; separate:
     const title = name.trim() || `Recording ${new Date().toLocaleString()}`;
     void importBlob(blob, { title, source: { kind: 'capture', mimeType: blob.type, fileSize: blob.size }, separate, transcriber });
   };
+  finishRef.current = finish;
 
   const start = async () => {
     try {
       const c = await startTabAudioCapture();
       capture.current = c;
-      c.onEnded(() => void finish()); // the browser's "Stop sharing" button
+      // the browser's "Stop sharing" button: the name and options as they are then, not at Start
+      c.onEnded(() => void finishRef.current());
       setRec({ start: Date.now() });
     } catch (e) {
       const err = e as Error;
@@ -259,6 +262,8 @@ function RecordTab({ busy }: { busy: boolean }) {
       r.ondataavailable = (e) => e.data.size && chunks.current.push(e.data);
       r.onstop = () => {
         live.current = null;
+        // also when the microphone stopped by itself (the UI must leave "Recording…")
+        setRec(null);
         stream.getTracks().forEach((t) => t.stop());
         endSession();
         const blob = new Blob(chunks.current, { type: r.mimeType || 'audio/webm' });
@@ -302,7 +307,7 @@ function RecordTab({ busy }: { busy: boolean }) {
               <Smartphone size={13} className="shrink-0 text-accent-400" /> Keep this page open while recording.
             </p>
           )}
-          <Button variant="danger" onClick={() => { live.current = null; rec.r.stop(); setRec(null); }} icon={<Square size={14} />}>
+          <Button variant="danger" onClick={() => { live.current = null; if (rec.r.state !== 'inactive') rec.r.stop(); setRec(null); }} icon={<Square size={14} />}>
             Stop & transcribe
           </Button>
         </>
@@ -374,7 +379,8 @@ export default function ImportPage() {
   }, [job?.stage, job?.songId, job?.id, navigate]);
   useEffect(() => {
     // (an "Analyze again" started in the Studio stays there: its card says where the song is)
-    if (busy && startedHere.current === null && job && !job.reanalyze) startedHere.current = job.id;
+    // any new import while this page is open (also "Try again" and recordings, which get a new job id)
+    if (busy && job && !job.reanalyze && startedHere.current !== job.id) startedHere.current = job.id;
   }, [busy, job]);
 
   const onFile = (f: File) => {
