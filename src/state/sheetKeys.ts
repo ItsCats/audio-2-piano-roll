@@ -27,7 +27,16 @@ export type SheetAction =
   | { type: 'wedge'; dir: 'cresc' | 'dim' }
   | { type: 'pedal' }
   | { type: 'picker'; picker: 'dyn' | 'text' | 'key' | 'time' | 'tempo' }
-  | { type: 'help' };
+  | { type: 'help' }
+  // Write mode (notes typed at a cursor)
+  | { type: 'write'; letter: 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G'; chord: boolean }
+  | { type: 'writeLen'; len: number }
+  | { type: 'writeDot' }
+  | { type: 'writeTriplet' }
+  | { type: 'writeRest' }
+  | { type: 'cursor'; dir: 1 | -1; bar: boolean }
+  | { type: 'writeHand' }
+  | { type: 'writeBack' };
 
 export interface SheetKeyLike {
   code: string;
@@ -38,13 +47,40 @@ export interface SheetKeyLike {
   metaKey: boolean;
 }
 
+/** Lengths of the digit keys in Write mode (divisions): 16th, 8th, quarter, half, whole. */
+export const WRITE_DIGIT_LEN: Record<string, number> = { Digit3: 3, Digit4: 6, Digit5: 12, Digit6: 24, Digit7: 48 };
+
+/**
+ * Write mode's own keys (letters write notes, digits pick lengths, the arrows move the cursor), or
+ * null for a key that keeps its Edit-mode meaning there (↑ / ↓, [ ], T, H / L / R, Del …).
+ */
+function writeKeyAction(e: SheetKeyLike): SheetAction | null {
+  const letter = /^Key([A-G])$/.exec(e.code);
+  if (letter && !e.altKey) return { type: 'write', letter: letter[1] as 'A', chord: e.shiftKey };
+  if (e.code === 'Digit3' && e.altKey && !e.shiftKey) return { type: 'writeTriplet' };
+  if (e.altKey) return null;
+  if (!e.shiftKey && WRITE_DIGIT_LEN[e.code]) return { type: 'writeLen', len: WRITE_DIGIT_LEN[e.code] };
+  if (!e.shiftKey && (e.code === 'Digit0' || e.code === 'Numpad0')) return { type: 'writeRest' };
+  if (!e.shiftKey && (e.code === 'Period' || e.code === 'NumpadDecimal')) return { type: 'writeDot' };
+  if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') return { type: 'cursor', dir: e.code === 'ArrowRight' ? 1 : -1, bar: e.shiftKey };
+  if (e.code === 'Tab') return { type: 'writeHand' };
+  if (e.code === 'Backspace') return { type: 'writeBack' };
+  // fingering by digits is off while digits pick lengths (the toolbar still sets it)
+  if (/^Digit[0-9]$/.test(e.code) && !e.shiftKey) return { type: 'writeLen', len: 0 };
+  return null;
+}
+
 /**
  * The action of a key press on the sheet in Edit mode, or null (not a sheet key). `sheetFocused`:
  * the music itself has the keyboard focus (Alt+← / → then pick notes even with none selected;
- * otherwise they stay the browser's Back / Forward).
+ * otherwise they stay the browser's Back / Forward). `writeMode`: Write mode is on (its keys first).
  */
-export function sheetKeyAction(e: SheetKeyLike, hasSelection: boolean, sheetFocused = false): SheetAction | null {
+export function sheetKeyAction(e: SheetKeyLike, hasSelection: boolean, sheetFocused = false, writeMode = false): SheetAction | null {
   const mod = e.ctrlKey || e.metaKey;
+  if (writeMode && !mod) {
+    const w = writeKeyAction(e);
+    if (w) return w;
+  }
   if (mod) {
     if (e.code === 'KeyZ') return e.shiftKey ? { type: 'redo' } : { type: 'undo' };
     if (e.code === 'KeyY') return { type: 'redo' };
@@ -123,7 +159,7 @@ export const SHEET_SHORTCUTS: [string, string][] = [
   ['Drag on empty paper', 'Select the notes in a box'],
   ['Drag a selected note', 'Move it (up/down: pitch, sideways: time)'],
   ['Double-click a staff', 'Add a note there'],
-  ['N', 'Add mode on/off (click to place notes)'],
+  ['N', 'Write mode on/off (type or click to place notes)'],
   ['↑ / ↓', 'Up / down one step in the key'],
   ['Shift+↑ / ↓', 'Up / down an octave'],
   ['Alt+↑ / ↓', 'Sharp / flat (one semitone)'],
@@ -135,7 +171,7 @@ export const SHEET_SHORTCUTS: [string, string][] = [
   ['H / L / R', 'Swap hands / left hand / right hand'],
   ['T', 'Tie / untie'],
   ['Del / Backspace', 'Delete'],
-  ['Esc', 'Leave Add mode, then clear the selection'],
+  ['Esc', 'Leave Write mode, then clear the selection'],
   ['1–5 / 0', 'Fingering / clear it'],
   ['S / A / U / Shift+A', 'Staccato / accent / tenuto / marcato'],
   ['Shift+S', 'Slur over the selection'],
@@ -148,6 +184,22 @@ export const SHEET_SHORTCUTS: [string, string][] = [
   ['Ctrl/⌘+Z / Ctrl/⌘+Shift+Z', 'Undo / redo'],
   ['Ctrl/⌘+A', 'Select all'],
   ['?', 'Help and shortcuts'],
+];
+
+/** The keys of Write mode (Help, Settings). */
+export const WRITE_SHORTCUTS: [string, string][] = [
+  ['A–G', 'Write that note at the cursor (the octave closest to the last one, sharps and flats from the key)'],
+  ['Shift+A–G', 'Add that note to the chord just written'],
+  ['3 / 4 / 5 / 6 / 7', '16th / 8th / quarter / half / whole'],
+  ['.', 'Dotted on/off'],
+  ['Alt+3', 'Triplet on/off'],
+  ['0', 'Rest (clears this hand’s notes under it)'],
+  ['← / →', 'Move the cursor by the length (Shift: to the bar line)'],
+  ['Tab / Shift+Tab', 'Switch between the right and left hand'],
+  ['Backspace', 'Remove the last note written and step back'],
+  ['↑ / ↓, Shift / Alt', 'Change the note just written (step, octave, semitone)'],
+  ['Click the staff', 'Write a note there; click a note to go to it'],
+  ['Esc', 'Leave Write mode'],
 ];
 
 /** Runs sheet actions; set by the sheet view while it is mounted (it loads with the notation code). */

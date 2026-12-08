@@ -13,7 +13,8 @@ import { unzipSync } from 'fflate';
 import type { KeyInfo, Note, PedalRange, TempoInfo } from '../music/types';
 import { assignHands } from '../music/hands';
 import { newNoteId, sortNotes } from '../music/cleanup';
-import { guessMode, PIANO_MAX, PIANO_MIN, prefersFlats } from '../music/theory';
+import { guessMode, PIANO_MAX, PIANO_MIN } from '../music/theory';
+import { keyFromSignature } from '../music/keySignature';
 import { meterTempoUnit, TEMPO_UNIT_QUARTERS, type ScoreIR, type WrittenTempoUnit } from './ir';
 import { musicXmlToIR } from './musicxml';
 import { MscxError, mscxToIR } from './mscx';
@@ -21,6 +22,7 @@ import { perform, qToSec, type Performance, type PerformOptions } from './perfor
 import { decodeXmlBytes, parseXml, child, childrenNamed } from './xml';
 
 export { musicXmlToIR } from './musicxml';
+export { keyFromSignature } from '../music/keySignature';
 export { mscxToIR } from './mscx';
 export { perform } from './perform';
 export type { ScoreIR } from './ir';
@@ -209,16 +211,6 @@ function meterOf(beats: number, beatType: number): { beatsPerBar: number; beatUn
   const e = q * 2;
   if (Number.isInteger(e) && e >= 1 && e <= 16) return { beatsPerBar: e, beatUnit: 8 };
   return { beatsPerBar: 4, beatUnit: 4 };
-}
-
-const MAJOR_TONIC = (fifths: number) => (((fifths * 7) % 12) + 12) % 12;
-const NAMES_SHARP = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
-const NAMES_FLAT = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
-
-export function keyFromSignature(fifths: number, mode: 'major' | 'minor'): KeyInfo {
-  const tonic = mode === 'minor' ? (MAJOR_TONIC(fifths) + 9) % 12 : MAJOR_TONIC(fifths);
-  const flats = fifths < 0 || (fifths === 0 && prefersFlats(tonic, mode));
-  return { tonic, mode, name: `${(flats ? NAMES_FLAT : NAMES_SHARP)[tonic]} ${mode}`, confidence: 1, fifths };
 }
 
 export interface ScoreTiming {

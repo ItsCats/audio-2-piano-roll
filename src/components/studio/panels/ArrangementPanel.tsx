@@ -284,6 +284,8 @@ export function ArrangementPanel() {
   const estimated = t.estimated;
   // sheet music, MIDI files, the demo: setting the tempo re-times the whole song (TempoControl)
   const written = followsWrittenTempo(song);
+  // written in the app from a blank page: no detected notes to reset to, nothing to analyze
+  const mine = !!song.source.written;
   const warnings = t.warnings.filter((w) => w !== NO_TEMPO_READ_WARNING);
 
   const redetect = async () => {
@@ -440,7 +442,9 @@ export function ArrangementPanel() {
           <div className="flex gap-2 rounded-lg border border-ok/25 bg-ok/10 p-3 text-[12.5px] text-ink-100">
             <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-ok" />
             <p>
-              {t.method === 'midi-file'
+              {mine
+                ? 'Your own notes, written on the sheet. Easy and Medium are made from what you write.'
+                : t.method === 'midi-file'
                 ? 'Exact notes from a MIDI file.'
                 : t.method === 'score-file'
                   ? 'Exact notes from sheet music, with repeats played in order. Hard is the piece as written.'
@@ -554,14 +558,16 @@ export function ArrangementPanel() {
       {/* songs that follow a written tempo: right under what the song is, easy to find on a phone */}
       {written && <SongTempoSection />}
 
-      {song.source.kind !== 'demo' && t.method !== 'demo' && <AnalyzeAgainSection redetecting={busy} />}
+      {song.source.kind !== 'demo' && t.method !== 'demo' && !mine && <AnalyzeAgainSection redetecting={busy} />}
 
       <Section title="Difficulty levels">
         <LevelStats />
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="subtle" icon={<RotateCcw size={14} />} onClick={resetCurrent}>
-            Reset {levelName(difficulty)} to detected notes
-          </Button>
+          {!mine && (
+            <Button size="sm" variant="subtle" icon={<RotateCcw size={14} />} onClick={resetCurrent}>
+              Reset {levelName(difficulty)} to detected notes
+            </Button>
+          )}
           <Button size="sm" variant="ghost" onClick={() => {
             const fixed = song.arrangements.easy.edited || song.arrangements.medium.edited;
             if (!confirm(`Rebuild Easy and Medium from the current Hard arrangement (including your Hard edits)?${fixed ? ' Fixes and markings made on Easy and Medium will be replaced.' : ''} Hard’s fingering and markings are copied over.`)) return;
@@ -571,7 +577,7 @@ export function ArrangementPanel() {
           </Button>
         </div>
         <p className="text-[11.5px] leading-snug text-ink-400">
-          Reset puts one level back to the notes found when the song was analyzed.
+          {mine ? 'Easy and Medium follow what you write on Hard, until you change them by hand.' : 'Reset puts one level back to the notes found when the song was analyzed.'}
           {audioSong ? ' To find the notes again with other settings, like another piano model, use Analyze again above.' : ''}
         </p>
       </Section>

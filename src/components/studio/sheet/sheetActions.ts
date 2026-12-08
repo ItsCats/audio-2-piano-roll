@@ -16,6 +16,7 @@ import { cursorMeasure, deleteSelectedMark, moveSelectedMark, runMarkEdit } from
 import { easyMediumFromHard } from '../../../lib/songs';
 import type { Articulation, DynamicValue, SheetMark } from '../../../lib/music/types';
 import { DYNAMIC_VALUES } from '../../../lib/music/types';
+import { moveCursor, setWriteLength, switchHand, toggleWriteDot, toggleWriteTriplet, writeBack, writeLetter, writeRest } from './sheetWrite';
 
 const sel = () => useStudio.getState().selection;
 const selectedMidis = () => {
@@ -220,6 +221,31 @@ export function performSheetAction(a: SheetAction): boolean {
       ui.set({ panel: bar ? 'bar' : 'marks', tab: bar ? 'bar' : 'marks', picker: a.picker, menu: null, viaKey: true });
       return true;
     }
+    // Write mode (sheetWrite.ts)
+    case 'write':
+      writeLetter(a.letter, a.chord);
+      return true;
+    case 'writeLen':
+      if (a.len) setWriteLength(a.len);
+      return true;
+    case 'writeDot':
+      toggleWriteDot();
+      return true;
+    case 'writeTriplet':
+      toggleWriteTriplet();
+      return true;
+    case 'writeRest':
+      writeRest();
+      return true;
+    case 'cursor':
+      moveCursor(a.dir, a.bar);
+      return true;
+    case 'writeHand':
+      switchHand();
+      return true;
+    case 'writeBack':
+      writeBack();
+      return true;
   }
 }
 

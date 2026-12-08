@@ -1,5 +1,5 @@
 import { useNavigate, Link } from 'react-router-dom';
-import { PlayCircle, MonitorSpeaker, Music2, Keyboard, ArrowRight, Upload, Gauge, Film, MonitorPlay } from 'lucide-react';
+import { PlayCircle, MonitorSpeaker, Music2, Keyboard, ArrowRight, Upload, Gauge, Film, MonitorPlay, PenLine } from 'lucide-react';
 import { YOUTUBE_CHANNEL_URL, YOUTUBE_DEMO_URL } from '../lib/social';
 import { Dropzone } from '../components/import/Dropzone';
 import { SongCard } from '../components/SongCard';
@@ -39,6 +39,7 @@ export function HomePage() {
     },
     { icon: MonitorSpeaker, title: 'Record what’s playing', text: 'Record a song playing in another tab on your computer.', onClick: () => navigate('/import?tab=computer') },
     { icon: Music2, title: 'Import MIDI or sheet music', text: 'MIDI, MusicXML or MuseScore files. The notes come out exactly right.', onClick: () => navigate('/import?tab=midi') },
+    { icon: PenLine, title: 'Write music', text: 'Start from blank sheet music and write your own piece, note by note.', onClick: () => navigate('/import?tab=write') },
     { icon: Keyboard, title: 'Connect a MIDI keyboard', text: 'Play along and see how many notes you hit, and how on time you were.', onClick: () => navigate('/settings#midi') },
   ];
 
@@ -86,7 +87,7 @@ export function HomePage() {
 
         <section>
           <h2 className="mb-3 text-[13px] font-semibold tracking-wide text-ink-200">Ways to start</h2>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             {actions.map((a) => (
               <button
                 key={a.title}

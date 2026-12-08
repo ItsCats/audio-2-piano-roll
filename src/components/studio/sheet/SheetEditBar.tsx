@@ -17,6 +17,8 @@ import { ChevronsLeft, ChevronsRight, CircleHelp, Copy, ListPlus, Maximize } fro
 import { toggleStageFullscreen, useStageFullscreen } from '../../../state/fullscreenStore';
 import { cn } from '../../ui';
 import { Tool, Sep } from './SheetTool';
+import { placeCursor, setWriteLength, toggleWriteDot, toggleWriteTriplet, writeBack, writeRest, writeState, writeStatus } from './sheetWrite';
+import { Delete as BackIcon } from 'lucide-react';
 
 export { useCompactSheetUi };
 
@@ -60,6 +62,8 @@ export function SheetEditBar({ layout, fixed = false }: { layout: 'row' | 'dock'
   const markOn = !has && !!markText;
   const status = markText
     ? markText
+    : ui.addMode && ctx
+    ? writeStatus(ctx, touch)
     : single
     ? `${pitchLabel(single.midi, key?.fifths ?? 0, key?.minorTonic)} · ${curLen ? lengthName(curLen) : ''} · bar ${bar} · ${single.hand === 'L' ? 'left' : 'right'} hand${single.finger ? ` · finger ${single.finger}` : ''}`
     : selected.length
@@ -83,9 +87,17 @@ export function SheetEditBar({ layout, fixed = false }: { layout: 'row' | 'dock'
       <Tool dock={dock} label="Delete" title="Delete (Del)" disabled={!has && !markOn} onClick={() => (has ? sheetEdit.remove() : sheetMark.remove())} testId="sheet-delete">
         <Trash2 size={iconSize} />
       </Tool>
-      <Tool dock={dock} wide label="Add notes" title={`Add notes: ${touch ? 'tap' : 'click'} the staff (N)`} active={ui.addMode} onClick={() => ui.set({ addMode: !ui.addMode })} testId="sheet-add">
+      <Tool
+        dock={dock}
+        wide
+        label={dock ? 'Add notes' : 'Write notes'}
+        title={dock ? `Add notes: tap the staff (N)` : 'Write mode: type A–G or click the staff (N)'}
+        active={ui.addMode}
+        onClick={() => ui.set({ addMode: !ui.addMode })}
+        testId="sheet-add"
+      >
         <Pencil size={iconSize - 2} />
-        {label('Add')}
+        {label(dock ? 'Add' : 'Write')}
       </Tool>
     </>
   );
@@ -160,6 +172,97 @@ export function SheetEditBar({ layout, fixed = false }: { layout: 'row' | 'dock'
     </>
   );
 
+  // Write mode: the next note's length, rest, the hand, and what changes the note just written
+  const wLen = ui.addLen;
+  const wDotted = [9, 18, 36, 72].includes(wLen);
+  const wBase = wDotted ? wLen / 1.5 : wLen;
+  const wHand = ui.writeHand;
+  const setHand = (h: 'L' | 'R') => {
+    if (!ctx) return ui.set({ writeHand: h });
+    placeCursor(h, writeState(ctx)[h]);
+  };
+  const hint = (name: string, key: string) => (
+    <span className="flex flex-col items-center leading-none">
+      <span className="text-[12px]">{name}</span>
+      <span className="mt-0.5 font-mono text-[9.5px] text-ink-400">{key}</span>
+    </span>
+  );
+  const handTools = (
+    <>
+      <Tool dock={dock} label="Write with the left hand" title="Left hand: bass staff (Tab switches)" active={wHand === 'L'} onClick={() => setHand('L')} testId="sheet-write-left">
+        <span className="font-semibold text-lh">L</span>
+      </Tool>
+      <Tool dock={dock} label="Write with the right hand" title="Right hand: treble staff (Tab switches)" active={wHand === 'R'} onClick={() => setHand('R')} testId="sheet-write-right">
+        <span className="font-semibold text-rh">R</span>
+      </Tool>
+    </>
+  );
+  const writeRow = (
+    <>
+      <Tool dock={false} wide label="Write notes" title="Write mode on (N or Esc turns it off)" active onClick={() => ui.set({ addMode: false })} testId="sheet-add">
+        <Pencil size={14} />
+        {label('Write')}
+      </Tool>
+      <Sep dock={false} />
+      {LEN_CHIPS.filter(([l]) => !easy || l >= 6).map(([l, short, long], i) => (
+        <Tool key={l} dock={false} wide label={long} title={`${long}s (${i + 3})`} active={wBase === l} onClick={() => setWriteLength(l)} testId={`sheet-write-len-${l}`}>
+          {hint(short, String(i + 3))}
+        </Tool>
+      ))}
+      <Tool dock={false} wide label="Dotted" title="Dotted on/off (.)" active={wDotted} disabled={wBase === 3} why="A 16th can't be dotted here." onClick={toggleWriteDot} testId="sheet-write-dot">
+        {hint('Dot', '.')}
+      </Tool>
+      {!easy && (
+        <Tool dock={false} wide label="Triplet" title="Triplet 8ths or quarters on/off (Alt+3)" active={ui.triplet} onClick={toggleWriteTriplet} testId="sheet-write-triplet">
+          {hint('Triplet', 'Alt+3')}
+        </Tool>
+      )}
+      <Tool dock={false} wide label="Rest" title="A rest at the cursor (0)" onClick={writeRest} testId="sheet-write-rest">
+        {hint('Rest', '0')}
+      </Tool>
+      <Sep dock={false} />
+      <Tool dock={false} label="Sharp" title="Up a semitone (Alt+↑)" disabled={!has} onClick={() => sheetEdit.pitch('semi', 1)}>
+        {hint('♯', 'Alt+↑')}
+      </Tool>
+      <Tool dock={false} label="Flat" title="Down a semitone (Alt+↓)" disabled={!has} onClick={() => sheetEdit.pitch('semi', -1)}>
+        {hint('♭', 'Alt+↓')}
+      </Tool>
+      <Tool dock={false} label="Octave up" title="Up an octave (Shift+↑)" disabled={!has} onClick={() => sheetEdit.pitch('octave', 1)}>
+        <ChevronsUp size={16} />
+      </Tool>
+      <Tool dock={false} label="Octave down" title="Down an octave (Shift+↓)" disabled={!has} onClick={() => sheetEdit.pitch('octave', -1)}>
+        <ChevronsDown size={16} />
+      </Tool>
+      <Tool dock={false} label={tie === 'untie' ? 'Untie' : 'Tie'} title={tie === 'untie' ? 'Untie (T)' : 'Tie two notes (T)'} why={has ? 'Select two notes of the same pitch, one right after the other.' : undefined} disabled={!tie} active={tie === 'untie'} onClick={sheetEdit.tie}>
+        {hint('Tie', 'T')}
+      </Tool>
+      <Sep dock={false} />
+      {handTools}
+      <span className="px-0.5 font-mono text-[10px] text-ink-400">Tab</span>
+      <Tool dock={false} label="Remove the last note" title="Remove the last note written (Backspace)" onClick={writeBack} testId="sheet-write-back">
+        <BackIcon size={16} />
+      </Tool>
+      <Sep dock={false} />
+      <Tool dock={false} wide label="Done writing" title="Back to selecting notes (Esc)" onClick={() => ui.set({ addMode: false })} testId="sheet-write-done">
+        {label('Done')}
+      </Tool>
+    </>
+  );
+  // the phone dock in Add mode: a rest, the hand and a step back, by taps
+  const dockWrite = ui.addMode && (
+    <>
+      <Tool dock wide label="Rest" title="A rest at the cursor" onClick={writeRest} testId="sheet-write-rest">
+        {label('Rest')}
+      </Tool>
+      {handTools}
+      <Tool dock wide label="Remove the last note" title="Remove the last note written" onClick={writeBack} testId="sheet-write-back">
+        <BackIcon size={iconSize} />
+        {label('Back')}
+      </Tool>
+      <Sep dock />
+    </>
+  );
+
   const chips = ui.chips.length > 1 && (
     <span className="flex items-center gap-1">
       {ui.chips.map((c) => (
@@ -197,7 +300,7 @@ export function SheetEditBar({ layout, fixed = false }: { layout: 'row' | 'dock'
           <Redo2 size={16} />
         </Tool>
         <Sep dock={false} />
-        {tools}
+        {ui.addMode ? writeRow : tools}
         <Sep dock={false} />
         <MarkPanelButtons />
         {copyFixes}
@@ -267,7 +370,16 @@ export function SheetEditBar({ layout, fixed = false }: { layout: 'row' | 'dock'
   );
   const toolRow = (
     <>
-      {ui.tab === 'notes' ? tools : ui.tab === 'marks' ? <MarksTools dock /> : <BarTools dock />}
+      {ui.tab === 'notes' ? (
+        <>
+          {dockWrite}
+          {tools}
+        </>
+      ) : ui.tab === 'marks' ? (
+        <MarksTools dock />
+      ) : (
+        <BarTools dock />
+      )}
       {ui.tab === 'marks' && copyFixes}
     </>
   );

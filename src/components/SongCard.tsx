@@ -53,7 +53,12 @@ export function SongCard({ song }: { song: SongSummary }) {
         <div className="flex items-center gap-1.5 text-[11.5px] text-ink-300">
           <Icon size={13} />
           {/* read songs: a short word here (the Beta badge's tooltip has the full label) */}
-          <span className="truncate">{song.artist || (song.source.kind === 'score' && song.source.reader ? (song.source.reader === 'pdf' ? 'PDF' : 'Photo') : sourceLabel(song.source.kind))}</span>
+          <span className="truncate">{song.artist || (song.source.kind === 'score' && song.source.reader ? (song.source.reader === 'pdf' ? 'PDF' : 'Photo') : song.source.written ? 'Your music' : sourceLabel(song.source.kind))}</span>
+          {song.source.written && (
+            <Badge tone="ok" title="Notes you wrote on the sheet">
+              Written
+            </Badge>
+          )}
           {song.estimated && (
             <Badge tone="warn" title="Notes were estimated from audio">
               AI

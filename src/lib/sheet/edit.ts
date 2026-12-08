@@ -151,7 +151,7 @@ function pinHere(ctx: SheetCtx, n: Note): Note {
 }
 
 /** The note cut to end at a written position (its start kept). */
-function cutAt(ctx: SheetCtx, n: Note, span: { on: number }, off: number, before = Infinity): Note {
+export function cutAt(ctx: SheetCtx, n: Note, span: { on: number }, off: number, before = Infinity): Note {
   // `before`: the start of a same-pitch note it must stop for (a played note can start a little early)
   const end = Math.min(ctx.score.time.posToTime(off), before);
   const dur = Math.max(0.01, end - n.start);
@@ -226,7 +226,8 @@ function durationFor(ctx: SheetCtx, notes: Note[]): number | undefined {
   return Math.max(end, t.posToTime(t.measureStart(m + 1)));
 }
 
-function finish(ctx: SheetCtx, notes: Note[], touched: Set<number>, select?: number[]): SheetEditResult {
+/** The result of an edit: overlaps resolved (resolveOverlaps), the duration raised, the selection kept to live notes. */
+export function finish(ctx: SheetCtx, notes: Note[], touched: Set<number>, select?: number[]): SheetEditResult {
   const resolved = resolveOverlaps(ctx, notes, touched);
   const duration = durationFor(ctx, resolved);
   const alive = new Set(resolved.map((n) => n.id));
@@ -342,7 +343,7 @@ export function deleteOp(ctx: SheetCtx, ids: Set<number>): SheetEditResult | nul
 }
 
 /** The velocity a new note gets (no dynamics yet in this version: the level of the notes around it). */
-function velocityNear(ctx: SheetCtx, start: number, hand: Hand, pos?: number): number {
+export function velocityNear(ctx: SheetCtx, start: number, hand: Hand, pos?: number): number {
   // the dynamic in force there, when the level has dynamics
   const lv = pos !== undefined ? levelAt(ctx.song.arrangements[ctx.level].marks, pos, hand) : null;
   if (lv !== null) return lv;

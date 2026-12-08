@@ -7,7 +7,7 @@ import { create } from 'zustand';
 import type { Arrangement, Difficulty, Hand, Note, Song } from '../lib/music/types';
 import { getSong, saveSongUnlessDeleted } from '../lib/storage/db';
 import { useSettings } from './settingsStore';
-import { resetLevel as resetLevelOf, type ResetResult } from '../lib/songs';
+import { makeThumbnail, refreshWrittenLevels, resetLevel as resetLevelOf, type ResetResult } from '../lib/songs';
 import { newNoteId, sortNotes } from '../lib/music/cleanup';
 import { quantizeNotes } from '../lib/music/quantize';
 import { rebaseSheet } from '../lib/sheet/rebase';
@@ -157,6 +157,12 @@ export const useStudio = create<StudioState>((set, get) => {
     const p = (async () => {
       set({ saving: true });
       try {
+        // a written song's library picture shows what has been written so far
+        if (song.source.written) {
+          const thumb = makeThumbnail(song.arrangements.hard.notes, song.duration);
+          song = { ...song, thumbnail: thumb };
+          if (!thumb) delete song.thumbnail;
+        }
         if (await saveSongUnlessDeleted(song)) set({ lastSavedAt: Date.now() });
         else if (get().song?.id === song.id) set({ error: 'This song was deleted (maybe in another tab), so your change wasn’t saved.' });
       } catch (err) {
@@ -200,6 +206,18 @@ export const useStudio = create<StudioState>((set, get) => {
     });
     scheduleSave();
   };
+  /**
+   * A written song shown on Easy or Medium: those levels follow Hard as written (songs.ts
+   * refreshWrittenLevels). Not an undo step: the history is empty after a level switch or opening.
+   */
+  const refreshWritten = () => {
+    const s = get();
+    if (!s.song || s.difficulty === 'hard') return;
+    const next = refreshWrittenLevels(s.song);
+    if (!next) return;
+    set({ song: rebased(next), selection: new Set(), markSel: null });
+    scheduleSave();
+  };
   const commit = (next: Arrangement, coalesceKey?: string) => {
     const s = get();
     if (!s.song) return;
@@ -230,13 +248,17 @@ export const useStudio = create<StudioState>((set, get) => {
         song.lastPlayedAt = Date.now();
         void saveSongUnlessDeleted(song).catch((e: unknown) => console.warn('could not save the play time', e));
         set({ song: rebased(song), loading: false, past: [], future: [], selection: new Set(), markSel: null, editMode: false });
+        refreshWritten();
       } catch (err) {
         set({ loading: false, error: err instanceof Error ? err.message : String(err) });
       }
     },
     openSong: (song) => set({ song: rebased(song), past: [], future: [], selection: new Set(), markSel: null, editMode: false, error: null }),
     close: () => set({ song: null, past: [], future: [], selection: new Set(), markSel: null, analyzeOpen: false }),
-    setDifficulty: (d) => set({ difficulty: d, past: [], future: [], selection: new Set(), markSel: null }),
+    setDifficulty: (d) => {
+      set({ difficulty: d, past: [], future: [], selection: new Set(), markSel: null });
+      refreshWritten();
+    },
     setEditMode: (on) => set({ editMode: on, selection: on ? get().selection : new Set(), markSel: on ? get().markSel : null }),
     select: (ids, additive) => {
       const sel = additive ? new Set(get().selection) : new Set<number>();

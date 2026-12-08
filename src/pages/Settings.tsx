@@ -1,4 +1,4 @@
-import { SHEET_SHORTCUTS } from '../state/sheetKeys';
+import { SHEET_SHORTCUTS, WRITE_SHORTCUTS } from '../state/sheetKeys';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Server, HardDrive, Keyboard as KeyboardIcon, Music2, Info, CheckCircle2, XCircle, Loader2 } from 'lucide-react';
@@ -184,6 +184,17 @@ export default function SettingsPage() {
           <Section title="Sheet music (Edit mode)">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[12.5px]" data-testid="sheet-shortcuts">
               {SHEET_SHORTCUTS.map(([k, v]) => (
+                <div key={k} className="contents">
+                  <dt>
+                    <kbd className="rounded-md border border-ink-600 bg-ink-800 px-1.5 py-0.5 font-mono text-[11px] text-ink-100">{k}</kbd>
+                  </dt>
+                  <dd className="text-ink-300">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-3 mb-1.5 text-[12px] font-semibold text-ink-200">Write mode (N)</p>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[12.5px]" data-testid="write-shortcuts">
+              {WRITE_SHORTCUTS.map(([k, v]) => (
                 <div key={k} className="contents">
                   <dt>
                     <kbd className="rounded-md border border-ink-600 bg-ink-800 px-1.5 py-0.5 font-mono text-[11px] text-ink-100">{k}</kbd>

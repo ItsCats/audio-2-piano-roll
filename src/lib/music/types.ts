@@ -90,6 +90,11 @@ export interface Arrangement {
   showPedal?: true;
   /** The pedal was edited on the sheet: automatic pedal and regenerating ask before replacing it. */
   pedalEdited?: true;
+  /**
+   * Easy and Medium of a written song (SongSource.written): the Hard notes they were made from
+   * (lib/songs.ts hardSignature), so they are made again when Hard changed and they weren't edited.
+   */
+  fromHard?: string;
 }
 
 export interface TempoInfo {
@@ -163,6 +168,11 @@ export interface SongSource {
   sheetReader?: 'accurate' | 'quick';
   /** pages read (sheet-music reader) */
   pages?: number;
+  /**
+   * 'score' songs written in the app from a blank page ("Write music", lib/sheet/blank.ts): the notes
+   * are the user's own. Easy and Medium follow Hard as it is written (songs.ts refreshWrittenLevels).
+   */
+  written?: boolean;
 }
 
 /** Parameters of the note-extraction stage (can be re-run without re-running the model). */

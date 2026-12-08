@@ -61,7 +61,7 @@ export function SheetPdfDialog({ open, onClose }: { open: boolean; onClose: () =
           <Button size="sm" variant="ghost" onClick={cancel}>
             Cancel
           </Button>
-          <Button size="sm" variant="primary" icon={<FileText size={15} />} onClick={() => void make()} disabled={busy || !song?.arrangements[difficulty].notes.length}>
+          <Button size="sm" variant="primary" icon={<FileText size={15} />} onClick={() => void make()} disabled={busy || !song || (!song.arrangements[difficulty].notes.length && !song.sheet)}>
             Download PDF
           </Button>
         </>
