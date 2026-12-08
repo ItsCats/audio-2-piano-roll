@@ -24,6 +24,7 @@ import {
   type WriteResult,
 } from '../../../lib/sheet/write';
 import { keyAt } from '../../../lib/sheet/keys';
+import { midiStatusText } from '../../../lib/sheet/midiEntry';
 import { audition, runSheetEdit, sheetCtx } from '../../../state/sheetEdit';
 import { useSheetUi, type SheetUiState } from '../../../state/sheetUi';
 import { useStudio } from '../../../state/studioStore';
@@ -178,7 +179,8 @@ export function writeStatus(ctx: SheetCtx, touch: boolean, piano = false): strin
   const len = nextLength(ctx);
   const ui = useSheetUi.getState();
   const how = touch ? (ui.chordNext ? 'taps add to the chord' : 'tap a key or the staff') : piano ? 'type A–G or click a key' : 'type A–G';
-  return `Next: ${lengthName(len)} note · ${hand === 'L' ? 'left' : 'right'} hand · bar ${bar}, beat ${beat} · ${how}`;
+  const midi = midiStatusText(ui.midi);
+  return `Next: ${lengthName(len)} note · ${hand === 'L' ? 'left' : 'right'} hand · bar ${bar}, beat ${beat} · ${how}${midi ? ` · ${midi}` : ''}`;
 }
 
 /** The hand and position the cursor of the open song is drawn at (null outside Write mode). */

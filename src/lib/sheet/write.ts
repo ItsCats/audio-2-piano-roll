@@ -113,10 +113,14 @@ function grow(ctx: SheetCtx, cursor: number, res: SheetEditResult | null): Sheet
   return { ...(res ?? { notes: ctx.song.arrangements[ctx.level].notes }), bars, ...(duration > ctx.song.duration + 1e-9 ? { duration } : {}) };
 }
 
-/** A new note of the hand at written positions (pinned there; the end fitted to the grid). */
-function newNote(ctx: SheetCtx, hand: WriteHand, midi: number, on: number, off: number): Note {
+/**
+ * A new note of the hand at written positions (pinned there; the end fitted to the grid). `vel`: how
+ * hard it was played (a MIDI keyboard), else the loudness of the music around it.
+ */
+function newNote(ctx: SheetCtx, hand: WriteHand, midi: number, on: number, off: number, vel?: number): Note {
   const start = ctx.score.time.posToTime(on);
-  const base: Note = { id: newNoteId(), midi: onPiano(midi), start, dur: 0.1, vel: velocityNear(ctx, start, hand as Hand, on), hand };
+  const v = vel !== undefined ? Math.max(0.01, Math.min(1, vel)) : velocityNear(ctx, start, hand as Hand, on);
+  const base: Note = { id: newNoteId(), midi: onPiano(midi), start, dur: 0.1, vel: v, hand };
   return placeAt(ctx, base, on, off);
 }
 
@@ -124,9 +128,9 @@ function newNote(ctx: SheetCtx, hand: WriteHand, midi: number, on: number, off: 
  * Writes a note at the cursor: the hand's notes under it are replaced, and the cursor moves past it
  * (the note is selected afterwards).
  */
-export function writeOp(ctx: SheetCtx, at: { cursor: number; hand: WriteHand; midi: number; len: number }): WriteResult {
+export function writeOp(ctx: SheetCtx, at: { cursor: number; hand: WriteHand; midi: number; len: number; vel?: number }): WriteResult {
   const on = Math.max(0, at.cursor);
-  const n = newNote(ctx, at.hand, at.midi, on, on + Math.max(1, at.len));
+  const n = newNote(ctx, at.hand, at.midi, on, on + Math.max(1, at.len), at.vel);
   const touched = new Set<number>([n.id]);
   const notes = clearSpan(ctx, at.hand, on, n.pin!.off, touched);
   const res = finish(ctx, [...notes, n], touched, [n.id]);
@@ -171,12 +175,12 @@ export function chordOp(ctx: SheetCtx, at: { cursor: number; hand: WriteHand; le
  * Adds a tone of an exact pitch (an on-screen piano key) to the chord just written; the cursor
  * stays. Null when no chord of the hand ends at the cursor.
  */
-export function chordPitchOp(ctx: SheetCtx, at: { cursor: number; hand: WriteHand; midi: number }): WriteResult | null {
+export function chordPitchOp(ctx: SheetCtx, at: { cursor: number; hand: WriteHand; midi: number; vel?: number }): WriteResult | null {
   const chord = chordEndingAt(ctx, at.hand, at.cursor);
   if (!chord) return null;
   const midi = onPiano(at.midi);
   if (chord.notes.some((n) => n.midi === midi)) return { edit: null, cursor: at.cursor };
-  const n = newNote(ctx, at.hand, midi, chord.on, at.cursor);
+  const n = newNote(ctx, at.hand, midi, chord.on, at.cursor, at.vel);
   return { edit: finish(ctx, [...ctx.song.arrangements[ctx.level].notes, n], new Set([n.id]), [...chord.notes.map((x) => x.id), n.id]), cursor: at.cursor };
 }
 
@@ -186,12 +190,12 @@ export function chordPitchOp(ctx: SheetCtx, at: { cursor: number; hand: WriteHan
  * chord ending at the cursor a chord tone is written as a new note. `chord` in the result: it was
  * added to a chord.
  */
-export function writePitchOp(ctx: SheetCtx, at: { cursor: number; hand: WriteHand; midi: number; len: number; chord?: boolean }): WriteResult & { chord: boolean } {
+export function writePitchOp(ctx: SheetCtx, at: { cursor: number; hand: WriteHand; midi: number; len: number; chord?: boolean; vel?: number }): WriteResult & { chord: boolean } {
   if (at.chord) {
     const r = chordPitchOp(ctx, at);
     if (r) return { ...r, chord: true };
   }
-  return { ...writeOp(ctx, { cursor: at.cursor, hand: at.hand, midi: onPiano(at.midi), len: at.len }), chord: false };
+  return { ...writeOp(ctx, { cursor: at.cursor, hand: at.hand, midi: onPiano(at.midi), len: at.len, vel: at.vel }), chord: false };
 }
 
 /**

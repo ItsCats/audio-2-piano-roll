@@ -23,8 +23,10 @@ const USER_KEY_COLOR = '#c4b5fd';
 
 function onInput(e: MidiInputEvent) {
   const player = getPlayer();
+  // a keyboard making its own sound (Write mode with "Play sound" off): the Studio's piano stays quiet
+  const muted = midiInput.muteSound && e.device !== 'computer';
   if (e.type === 'noteon') {
-    player.liveNoteOn(e.midi, e.velocity);
+    if (!muted) player.liveNoteOn(e.midi, e.velocity);
     liveKeys.set(e.midi, USER_KEY_COLOR);
     const tr = useTransport.getState();
     if (scorer && tr.practiceActive) {
@@ -33,9 +35,10 @@ function onInput(e: MidiInputEvent) {
       useTransport.setState({ stats: scorer.stats() });
     }
   } else if (e.type === 'noteoff') {
+    // always: a key may have started sounding before "Play sound" went off
     player.liveNoteOff(e.midi);
     liveKeys.delete(e.midi);
-  } else {
+  } else if (!muted || !e.down) {
     player.livePedal(e.down);
   }
 }

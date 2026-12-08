@@ -85,7 +85,8 @@ interface StudioState {
   /** apply an edit to the current arrangement as a whole: notes, pedal (undoable) */
   editArr: (fn: (a: Arrangement) => Arrangement, opts?: { coalesceKey?: string }) => void;
   /** apply a song-level edit: any of the history fields (undoable, one step) */
-  editSong: (fn: (s: Song) => Partial<HistorySnap>, opts?: { coalesceKey?: string }) => void;
+  /** `coalesceMs`: how long after the last edit with the same key this one joins its undo step (800 ms). */
+  editSong: (fn: (s: Song) => Partial<HistorySnap>, opts?: { coalesceKey?: string; coalesceMs?: number }) => void;
   undo: () => void;
   redo: () => void;
   deleteSelected: () => void;
@@ -195,11 +196,11 @@ export const useStudio = create<StudioState>((set, get) => {
   };
 
   /** Puts the song with `patch` applied on screen, pushing the previous fields as an undo entry. */
-  const commitSong = (patch: Partial<HistorySnap>, coalesceKey?: string) => {
+  const commitSong = (patch: Partial<HistorySnap>, coalesceKey?: string, coalesceMs = 800) => {
     const s = get();
     if (!s.song) return;
     const now = Date.now();
-    const coalesce = coalesceKey && lastCoalesce?.key === coalesceKey && now - lastCoalesce.at < 800;
+    const coalesce = coalesceKey && lastCoalesce?.key === coalesceKey && now - lastCoalesce.at < coalesceMs;
     lastCoalesce = coalesceKey ? { key: coalesceKey, at: now } : null;
     set({
       song: rebased({ ...s.song, ...patch, updatedAt: now }),
@@ -289,7 +290,7 @@ export const useStudio = create<StudioState>((set, get) => {
     editSong: (fn, opts) => {
       const s = get();
       if (!s.song) return;
-      commitSong(fn(s.song), opts?.coalesceKey);
+      commitSong(fn(s.song), opts?.coalesceKey, opts?.coalesceMs);
     },
     undo: () => {
       const s = get();

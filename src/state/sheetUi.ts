@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import type { BarClip, BarHands } from '../lib/sheet/bars';
+import type { MidiWriteState } from '../lib/sheet/midiEntry';
 
 export type SheetPicker = 'dyn' | 'text' | 'key' | 'time' | 'tempo';
 
@@ -65,6 +66,13 @@ export interface SheetUiState {
   chordNext: boolean;
   /** The first key of the Write-mode piano for each hand (null: the hand's usual register). */
   pianoStart: { R: number | null; L: number | null };
+  /**
+   * Writing from a MIDI keyboard (components/studio/sheet/sheetMidiInput.ts): off, asking the browser,
+   * listening (`devices`: the connected keyboards' names), or the browser said no (`error`).
+   */
+  midi: MidiWriteState;
+  /** The phone / tablet Write dock shows the MIDI keyboard settings instead of the write pad. */
+  midiPanel: boolean;
   set: (p: Partial<Omit<SheetUiState, 'set'>>) => void;
 }
 
@@ -94,6 +102,8 @@ export const useSheetUi = create<SheetUiState>((set) => ({
   barsMenu: false,
   chordNext: false,
   pianoStart: { R: null, L: null },
+  midi: { state: 'off', devices: [], error: null },
+  midiPanel: false,
   set: (p) => set(p),
 }));
 

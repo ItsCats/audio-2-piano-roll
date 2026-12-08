@@ -26,6 +26,7 @@ import { setSheetActionHandler } from '../../state/sheetKeys';
 import { followsWrittenTempo } from '../../lib/sheet/retime';
 import { openTempoSetting } from '../../state/tempoUi';
 import { useWriteCursor } from './sheet/sheetWrite';
+import { useSheetMidi } from './sheet/sheetMidiInput';
 
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 1.5;
@@ -53,6 +54,8 @@ export function SheetMusicView() {
   const added = useSheetUi((s) => s.added);
   const zoomHintClosed = useSheetUi((s) => s.zoomHintClosed);
   const railCollapsed = useSheetUi((s) => s.collapsed);
+  // Write mode: a MIDI keyboard writes notes too (when its switch is on)
+  useSheetMidi(editMode && addMode);
   const layout = useSheetDockLayout();
   // a phone held sideways: the edit tools are a column beside the music (here, also in full screen)
   const rail = editMode && layout === 'rail';

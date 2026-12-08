@@ -7,7 +7,8 @@ export interface MidiDevice {
 }
 
 export type MidiInputEvent =
-  | { type: 'noteon'; midi: number; velocity: number; device: string }
+  /** `at`: when the key went down (performance.now() clock; MIDI devices only). */
+  | { type: 'noteon'; midi: number; velocity: number; device: string; at?: number }
   | { type: 'noteoff'; midi: number; device: string }
   | { type: 'pedal'; down: boolean; device: string };
 
@@ -15,12 +16,23 @@ type Listener = (e: MidiInputEvent) => void;
 
 export const midiSupported = (): boolean => typeof navigator !== 'undefined' && 'requestMIDIAccess' in navigator;
 
+/** When a MIDI message arrived: its time stamp, unless missing or off the page's clock. */
+function arrivedAt(stamp: number | undefined): number {
+  const now = performance.now();
+  return typeof stamp === 'number' && Number.isFinite(stamp) && stamp > 0 && Math.abs(now - stamp) < 2000 ? stamp : now;
+}
+
 class MidiInputManager {
   private access: MIDIAccess | null = null;
   private listeners = new Set<Listener>();
   private deviceListeners = new Set<(d: MidiDevice[]) => void>();
   devices: MidiDevice[] = [];
   error: string | null = null;
+  /**
+   * The app doesn't sound the keys of MIDI devices (writing music from a keyboard that makes its own
+   * sound). Notes from the computer keyboard still sound.
+   */
+  muteSound = false;
 
   async enable(): Promise<MidiDevice[]> {
     if (!midiSupported()) throw new Error('Web MIDI is not supported in this browser (try Chrome, Edge or Firefox).');
@@ -63,7 +75,7 @@ class MidiInputManager {
     const a = d[1];
     const b = d.length > 2 ? d[2] : 0;
     let ev: MidiInputEvent | null = null;
-    if (status === 0x90 && b > 0) ev = { type: 'noteon', midi: a, velocity: b / 127, device };
+    if (status === 0x90 && b > 0) ev = { type: 'noteon', midi: a, velocity: b / 127, device, at: arrivedAt(msg.timeStamp) };
     else if (status === 0x80 || (status === 0x90 && b === 0)) ev = { type: 'noteoff', midi: a, device };
     else if (status === 0xb0 && a === 64) ev = { type: 'pedal', down: b >= 64, device };
     if (ev) for (const l of this.listeners) l(ev);

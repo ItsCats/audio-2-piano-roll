@@ -32,7 +32,7 @@ export const replacedByLastEdit = () => lastReplaced;
  * Applies a sheet operation; returns whether anything changed. Notes it replaced (a same-pitch note
  * the edited one now covers) are reported in a message, unless `quiet` (the caller says it).
  */
-export function runSheetEdit(op: (ctx: SheetCtx) => SheetEditResult | null, opts?: { coalesceKey?: string; quiet?: boolean }): boolean {
+export function runSheetEdit(op: (ctx: SheetCtx) => SheetEditResult | null, opts?: { coalesceKey?: string; coalesceMs?: number; quiet?: boolean }): boolean {
   const ctx = sheetCtx();
   if (!ctx) return false;
   const res = op(ctx);

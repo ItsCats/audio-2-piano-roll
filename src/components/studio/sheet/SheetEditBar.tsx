@@ -23,6 +23,8 @@ import { useSettings } from '../../../state/settingsStore';
 import { barStatus } from './sheetBars';
 import { BarsMenuButton, BarsSheet } from './SheetBarsMenu';
 import { SheetWritePad } from './SheetPiano';
+import { MidiMenuButton, MidiSettings } from './SheetMidi';
+import { midiSupported } from '../../../lib/midiInput/webmidi';
 
 export { useCompactSheetUi };
 
@@ -63,6 +65,7 @@ export function SheetEditBar({ layout, fixed = false }: { layout: 'row' | 'dock'
   const key = ctx && span ? keyAt(ctx.score, ctx.score.time.measureOf(span.on)) : null;
 
   const writePiano = useSettings((s) => s.sheet.writePiano);
+  const writeMidi = useSettings((s) => !!s.sheet.midiWrite);
   const setSheet = useSettings((s) => s.setSheet);
   const markText = ctx && markSel && !has ? describeMark(ctx, markSel) : null;
   const markOn = !has && !!markText;
@@ -257,6 +260,7 @@ export function SheetEditBar({ layout, fixed = false }: { layout: 'row' | 'dock'
         <PianoIcon size={15} />
         {label('Piano')}
       </Tool>
+      <MidiMenuButton />
       <BarsMenuButton />
       <Sep dock={false} />
       <Tool dock={false} wide label="Done writing" title="Back to selecting notes (Esc)" onClick={() => ui.set({ addMode: false })} testId="sheet-write-done">
@@ -497,14 +501,32 @@ export function SheetEditBar({ layout, fixed = false }: { layout: 'row' | 'dock'
           <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-200" aria-live="polite" data-testid="sheet-status">
             {status}
           </span>
+          {/* tablets with Web MIDI (Chrome on Android): the MIDI keyboard settings in place of the pad */}
+          {midiSupported() && (
+            <Tool dock label="MIDI keyboard" active={ui.midiPanel || writeMidi} onClick={() => ui.set({ midiPanel: !ui.midiPanel, barsSheet: false, collapsed: false })} testId="sheet-midi-menu">
+              {label('MIDI')}
+            </Tool>
+          )}
           <Tool dock label={ui.collapsed ? 'Show the piano' : 'Hide the piano'} onClick={() => ui.set({ collapsed: !ui.collapsed })} testId="sheet-dock-collapse">
             <ChevronsDown size={20} className={cn('transition-transform', ui.collapsed && 'rotate-180')} />
           </Tool>
-          <button type="button" className="focus-ring h-11 shrink-0 rounded-lg bg-accent-500 px-3 text-[13px] font-medium text-white hover:bg-accent-600" style={{ touchAction: 'manipulation' }} onClick={() => ui.set({ addMode: false, barsSheet: false })} data-testid="sheet-write-done">
+          <button type="button" className="focus-ring h-11 shrink-0 rounded-lg bg-accent-500 px-3 text-[13px] font-medium text-white hover:bg-accent-600" style={{ touchAction: 'manipulation' }} onClick={() => ui.set({ addMode: false, barsSheet: false, midiPanel: false })} data-testid="sheet-write-done">
             Done
           </button>
         </div>
-        {!ui.collapsed && (ui.barsSheet ? <BarsSheet /> : <SheetWritePad />)}
+        {!ui.collapsed &&
+          (ui.midiPanel && midiSupported() ? (
+            <div className="max-h-[50vh] overflow-y-auto px-1 pb-1.5" data-testid="sheet-midi-panel">
+              <MidiSettings />
+              <button type="button" className="focus-ring mx-2 mt-1 h-11 w-[calc(100%-1rem)] rounded-lg bg-ink-800 text-[13px] font-medium text-ink-100 active:bg-ink-700" style={{ touchAction: 'manipulation' }} onClick={() => ui.set({ midiPanel: false })} data-testid="sheet-midi-close">
+                Back to the piano
+              </button>
+            </div>
+          ) : ui.barsSheet ? (
+            <BarsSheet />
+          ) : (
+            <SheetWritePad />
+          ))}
       </div>
     );
 
