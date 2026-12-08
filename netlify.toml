@@ -99,6 +99,13 @@
   for = "/models/scnet/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+# Spleeter 2-stem nets, the "Fast" splitter (2 x 26 MB in pieces under 10 MB, src/lib/separation; MIT + Apache-2.0, see
+# public/models/spleeter/README.md). Requested with ?v=<sha256 prefix> and sha256-checked like SCNet; only the pieces get
+# the long cache (the LICENSE and README next to them stay revalidated).
+[[headers]]
+  for = "/models/spleeter/*.bin"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
 # Piano specialist model (the optional "High-accuracy piano model", 41 MB in 5 pieces, src/lib/pianoSpecialist). Requested
 # with ?v=<sha256 prefix> and sha256-checked like SCNet, so a long cache is safe.
 [[headers]]

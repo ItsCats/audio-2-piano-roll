@@ -73,4 +73,16 @@ describe('"Full song" with the band model', () => {
     expect(sameAsLast(info, { ...choice, bandModel: false })).toBe(false);
     expect(sameAsLast(bandInfo({ bandModel: undefined, separation: { engine: 'scnet-browser', vocals: true, ms: 1 } }), choice)).toBe(true);
   });
+
+  it('the fast split: its own label, and "Analyze again" with the other Splitter is a new analysis', () => {
+    const fast = bandInfo({ separation: { engine: 'spleeter-browser', vocals: true, ms: 1 } });
+    expect(analysisLabel(fast)).toBe('Full song · singing separated (fast) · band model');
+    const choice = { presetId: 'mix' as const, separate: true, transcriber: 'basic-pitch' as const, pianoBlend: false, bandModel: true };
+    expect(sameAsLast(fast, { ...choice, fastSplit: true })).toBe(true);
+    expect(sameAsLast(fast, choice)).toBe(false);
+    const best = bandInfo({ separation: { engine: 'scnet-browser', vocals: true, ms: 1 } });
+    expect(sameAsLast(best, { ...choice, fastSplit: true })).toBe(false);
+    // not separated: the Splitter does not matter
+    expect(sameAsLast(bandInfo(), { ...choice, separate: false, fastSplit: true })).toBe(true);
+  });
 });

@@ -387,6 +387,7 @@ export const SPEED_ROWS: CompareRow[] = [
   { what: 'Sensitive (basic model), per minute of audio', before: '7 s', after: 'n/a', note: 'no separation' },
   { what: 'Full song + piano model, extra time per minute of audio', before: 'n/a', after: '≈ 40–60 s', note: '3 threads, band track; longer single-threaded. Runs after separation, so the peak memory stays separation’s' },
   { what: 'Peak memory of the browser tab', before: '0.4–0.9 GB', after: '1.9–2.2 GB', note: 'Separation is off by default on phones and skipped for recordings over 10 minutes (20 minutes on devices with 8 GB or more)' },
+  { what: 'Full song with the band model, Splitter Fast: separation per minute of audio', before: 'n/a', after: '≈ 3–5 s', note: '3 threads, 5 songs with a singer (SCNet, Best quality: 34–37 s); 8.5 s single-threaded on a 1-minute clip. Peak tab memory 0.6–0.8 GB; 52 MB model downloaded once' },
 ];
 
 export const SYNTHETIC_BENCHMARK =
@@ -463,7 +464,7 @@ export const LIMITATIONS: { title: string; body: string }[] = [
   { title: 'Note lengths and the pedal', body: 'Start times are precise, end times are not: the sustain pedal isn’t detected and only 15–45% of notes end at the right moment. Playback sounds right because note lengths include the ringing. MIDI imports keep their pedal. On solo piano, the piano models hear where most notes stop ringing (Normal 64–89% right, High accuracy 74–94%), and show each note as long as its key is held, with the pedal they hear in the recording.' },
   { title: 'Left / right hand', body: 'Hands are assigned by rules (pitch gaps and reach), not by watching a pianist. Medium never asks one hand to stretch more than an octave; Hard keeps every note, so a few wide stretches remain.' },
   { title: 'Octaves and overtones', body: 'A loud low note contains its own octave above. We filter these “ghost” notes, but real doubled octaves played softly can be removed by mistake, and vice versa.' },
-  { title: 'Long songs and phones', body: 'Separating vocals & drums needs about 2 GB of memory and roughly a minute per minute of audio, so it is off by default on phones and skipped for recordings over 10 minutes (20 on devices with 8 GB or more); the right hand then does not follow the singer. On phones the notes are detected on the processor (WebAssembly), not the graphics chip, to stay within the phone’s memory.' },
+  { title: 'Long songs and phones', body: 'Separating vocals & drums needs about 2 GB of memory and roughly a minute per minute of audio, so it is off by default on phones and skipped for recordings over 10 minutes (20 on devices with 8 GB or more); the right hand then does not follow the singer. For “Full song” with the band model, phones use the Fast splitter instead (about 0.7 GB and a few seconds per minute; a computer can choose it too): it separates only the singing, and the right hand follows the singer a little less often than with Best quality (43% vs 49% of sung moments on our five test songs). On phones the notes are detected on the processor (WebAssembly), not the graphics chip, to stay within the phone’s memory.' },
 ];
 
 export const METHOD_NOTES: string[] = [

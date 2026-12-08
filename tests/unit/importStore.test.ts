@@ -26,6 +26,8 @@ vi.mock('../../src/lib/transcription/pipeline', async (orig) => ({
 vi.mock('../../src/lib/separation', async (orig) => ({
   ...(await orig<typeof import('../../src/lib/separation')>()),
   separationSupport: () => support.value,
+  // the fast split: what SCNet's support says, at its own speed
+  spleeterSupport: () => ({ ...support.value, estSecondsPerMinute: 4 }),
 }));
 // the piano specialist (T1's module): only whether this browser can run it matters here
 const specialist = { available: true };
@@ -72,6 +74,11 @@ const {
   STAGE_LABELS,
   separationCrashNotice,
   stageLabel,
+  SPLITTER_DEFAULT_COMPUTER,
+  splitterDefault,
+  splitterChoice,
+  fastSplitFor,
+  browserSeparationSupport,
 } = await import('../../src/state/importStore');
 const { interruptedNotice } = await import('../../src/state/interruptedImport');
 const { useSettings } = await import('../../src/state/settingsStore');
@@ -1208,5 +1215,59 @@ describe('"Full song" with the band model', () => {
     expect(turnOff).toHaveBeenCalled();
     expect(useImport.getState().prefs.bandModel).toBe(false);
     expect(await checkCrashedBand(turnOff)).toBe(false);
+  });
+
+  it('the Splitter: Fast on phones and small-memory devices, the computer default elsewhere; the choice is remembered', () => {
+    expect(splitterDefault(true)).toBe('fast');
+    expect(splitterDefault(false)).toBe(SPLITTER_DEFAULT_COMPUTER);
+    expect(splitterChoice({ separate: {} }, true)).toBe('fast');
+    expect(splitterChoice({ separate: {} }, false)).toBe(SPLITTER_DEFAULT_COMPUTER);
+    expect(splitterChoice({ separate: {}, splitter: 'best' }, true)).toBe('best');
+    expect(splitterChoice({ separate: {}, splitter: 'fast' }, false)).toBe('fast');
+    useImport.getState().setSplitterPref('fast');
+    expect(JSON.parse(store.get('piano2vision-import-prefs')!).splitter).toBe('fast');
+    expect(parsePrefs('{"separate":{},"splitter":"best"}').splitter).toBe('best');
+    expect(parsePrefs('{"separate":{},"splitter":"quick"}')).not.toHaveProperty('splitter');
+  });
+
+  it('the fast split only for Full song with the band model; its own time estimate', () => {
+    const fast = { separate: {}, splitter: 'fast' as const };
+    expect(fastSplitFor(fast, 'mix', { constrained: false, bandAvailable: true })).toBe(true);
+    expect(fastSplitFor({ ...fast, splitter: 'best' }, 'mix', { constrained: true, bandAvailable: true })).toBe(false);
+    expect(fastSplitFor({ separate: {} }, 'mix', { constrained: true, bandAvailable: true })).toBe(true);
+    for (const p of ['piano', 'sensitive', 'custom'] as const) expect(fastSplitFor(fast, p, { bandAvailable: true })).toBe(false);
+    expect(fastSplitFor({ ...fast, bandModel: false }, 'mix', { bandAvailable: true })).toBe(false);
+    expect(fastSplitFor(fast, 'mix', { bandAvailable: false })).toBe(false);
+    // (both mocked: SCNet 60 s per minute, the fast split 4)
+    expect(browserSeparationSupport(fast, 'mix').estSecondsPerMinute).toBe(4);
+    expect(browserSeparationSupport({ ...fast, splitter: 'best' }, 'mix').estSecondsPerMinute).toBe(60);
+    expect(browserSeparationSupport(fast, 'piano').estSecondsPerMinute).toBe(60);
+  });
+
+  it('passes the Splitter to the pipeline with the band model, and the timeline says "Separating the singing"', async () => {
+    let fastSplit: boolean | undefined;
+    vi.mocked(pipeline.transcribeAudio).mockImplementation(async () => {
+      fastSplit = useImport.getState().job?.fastSplit;
+      return result();
+    });
+    useImport.getState().setSplitterPref('fast');
+    await useImport.getState().importFile(file(), { separate: true });
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).toMatchObject({ separate: true, bandModel: true, splitter: 'fast' });
+    expect(fastSplit).toBe(true);
+    expect(stageLabel({ fastSplit: true }, 'separating')).toBe('Separating the singing');
+    expect(stageLabel({}, 'separating')).toBe(STAGE_LABELS.separating);
+
+    useImport.getState().setSplitterPref('best');
+    vi.mocked(pipeline.transcribeAudio).mockClear();
+    await useImport.getState().importFile(file(), { separate: true });
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).toMatchObject({ separate: true, bandModel: true, splitter: 'best' });
+    expect(fastSplit).toBeFalsy();
+
+    // Piano solo: no band model, no Splitter
+    useSettings.setState({ detectionPreset: 'piano' });
+    vi.mocked(pipeline.transcribeAudio).mockClear();
+    await useImport.getState().importFile(file(), { separate: true });
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).not.toHaveProperty('splitter');
+    expect(fastSplit).toBeFalsy();
   });
 });

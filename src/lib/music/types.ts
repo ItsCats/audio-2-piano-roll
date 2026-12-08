@@ -250,9 +250,9 @@ export interface TranscriptionInfo {
   backend?: string;
   processingMs?: number;
   separated?: boolean;
-  /** Source separation that ran before transcription (SCNet, in the browser or on the server). */
+  /** Source separation that ran before transcription (SCNet in the browser or on the server, or the fast split: Spleeter in the browser). */
   separation?: {
-    engine: 'scnet-browser' | 'scnet-server';
+    engine: 'scnet-browser' | 'scnet-server' | 'spleeter-browser';
     vocals: boolean;
     /** no singing, or no melody line from it: the vocal stem was transcribed together with the accompaniment (pipeline.ts vocalsIntoAccomp) */
     vocalsInAccomp?: boolean;
