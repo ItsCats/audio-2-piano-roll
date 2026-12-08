@@ -167,10 +167,11 @@ export default function LibraryPage() {
                   <Link to={`/studio/${s.id}`} className="min-w-0 flex-1">
                     <p className="truncate text-[13.5px] font-medium text-ink-50">{s.title}</p>
                     <p className="flex items-center gap-1.5 text-[11.5px] text-ink-300">
-                      <Icon size={12} /> {s.artist || (s.source.reader ? sourceLabel(s.source.kind, s.source.reader) : s.source.fileName || s.source.kind)} · {s.noteCount} notes · {Math.round(s.bpm)} BPM {s.keyName && `· ${s.keyName}`}
+                      <Icon size={12} /> {s.artist || (s.source.reader ? sourceLabel(s.source.kind, s.source.reader) : s.source.written ? 'Your music' : s.source.fileName || s.source.kind)} · {s.noteCount} notes · {Math.round(s.bpm)} BPM {s.keyName && `· ${s.keyName}`}
                     </p>
                   </Link>
                   <ReanalyzingBadge songId={s.id} />
+                  {s.source.written && <Badge tone="ok">Written</Badge>}
                   {s.estimated && <Badge tone="warn">AI</Badge>}
                   {s.source.kind === 'score' && s.source.reader && (
                     <Badge tone="warn" title={`${sourceLabel(s.source.kind, s.source.reader)} by the ${s.source.sheetReader === 'accurate' ? 'Accurate sheet-music reader' : 'Quick sheet-music reader (Beta)'}. Check the notes.`}>

@@ -5,10 +5,22 @@ import { create } from 'zustand';
 export type SheetPicker = 'dyn' | 'text' | 'key' | 'time' | 'tempo';
 
 export interface SheetUiState {
-  /** Clicks / taps on the staff place notes. */
+  /**
+   * Write mode ("Add" on phones): clicks / taps on the staff place notes, and on a keyboard letters
+   * write notes at the cursor (components/studio/sheet/sheetWrite.ts).
+   */
   addMode: boolean;
-  /** Length (divisions) of notes placed in Add mode. */
+  /** Length (divisions) of notes placed in Write mode (a palette value, dotted ones included). */
   addLen: number;
+  /**
+   * Write mode's cursor of each hand (divisions) and the last pitch written by each (the next
+   * letter goes near it), for the song and level in `key` (`songId:level`); null: not placed yet.
+   */
+  write: { key: string; R: number; L: number; last: { R: number | null; L: number | null } } | null;
+  /** The hand Write mode writes with (Tab switches). */
+  writeHand: 'R' | 'L';
+  /** A song just made with "Write music": the Studio opens it in Write mode once (its id). */
+  openWrite: string | null;
   /** Triplet lengths offered on beats (Length chips). */
   triplet: boolean;
   /** Context menu at host-independent client coordinates (touch: a long press, shown as an action sheet). */
@@ -41,6 +53,9 @@ export interface SheetUiState {
 export const useSheetUi = create<SheetUiState>((set) => ({
   addMode: false,
   addLen: 12,
+  write: null,
+  writeHand: 'R',
+  openWrite: null,
   triplet: false,
   menu: null,
   added: null,

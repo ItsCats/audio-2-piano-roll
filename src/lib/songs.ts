@@ -109,7 +109,44 @@ export function easyMediumFromHard(song: Song): Song {
   const hardArr = song.arrangements.hard;
   const hard = hardArr.notes.map(({ pin: _pin, finger: _f, art: _a, artBase: _b, ...n }) => (void _pin, void _f, void _a, void _b, n));
   const all = generateAllArrangements(hard, song.basePedal, song.tempo, song.duration, arrangementOptions(song));
-  return { ...song, arrangements: { ...song.arrangements, easy: carryMarks(hardArr, all.easy), medium: carryMarks(hardArr, all.medium) }, updatedAt: Date.now() };
+  const sig = hardSignature(hardArr.notes);
+  return {
+    ...song,
+    arrangements: { ...song.arrangements, easy: { ...carryMarks(hardArr, all.easy), fromHard: sig }, medium: { ...carryMarks(hardArr, all.medium), fromHard: sig } },
+    updatedAt: Date.now(),
+  };
+}
+
+/** What Easy and Medium are made from on Hard (pitches, times, hands; a short hash). */
+export function hardSignature(notes: Note[]): string {
+  let h = 2166136261;
+  const mix = (x: number) => {
+    h ^= x;
+    h = Math.imul(h, 16777619);
+  };
+  for (const n of notes) {
+    mix(n.midi);
+    mix(Math.round(n.start * 1000));
+    mix(Math.round(n.dur * 1000));
+    mix(n.hand === 'L' ? 1 : 2);
+  }
+  return `${notes.length}:${(h >>> 0).toString(36)}`;
+}
+
+/**
+ * A written song (SongSource.written) opened on Easy or Medium: the easier levels not edited by
+ * hand are made again from Hard when Hard changed since they were made, so they follow what was
+ * written. Returns null when nothing needs to change (and for every other song).
+ */
+export function refreshWrittenLevels(song: Song): Song | null {
+  if (!song.source.written) return null;
+  const sig = hardSignature(song.arrangements.hard.notes);
+  const stale = (['easy', 'medium'] as const).filter((d) => !song.arrangements[d].edited && song.arrangements[d].fromHard !== sig);
+  if (!stale.length) return null;
+  const fresh = easyMediumFromHard(song);
+  const arrangements = { ...song.arrangements };
+  for (const d of stale) arrangements[d] = fresh.arrangements[d];
+  return { ...song, arrangements, updatedAt: Date.now() };
 }
 
 export interface BuildInput {

@@ -17,6 +17,8 @@ import { resizeMarkOp } from '../../../lib/sheet/marks';
 import { useSheetUi } from '../../../state/sheetUi';
 import { useStudio } from '../../../state/studioStore';
 import { getPlayer } from '../../../state/playback';
+import { cursorAfterNotes, nextLength, writeState } from './sheetWrite';
+import { snapForLength } from '../../../lib/sheet/write';
 
 export interface SheetGhost {
   x: number;
@@ -47,6 +49,16 @@ export function markUnder(r: SheetRenderer, x: number, y: number, pointerType: s
   if (!ctx) return null;
   const h = r.markAt(x, y, barMarkRefs(ctx), pointerType);
   return h ? markSelOfHit(ctx, h.id) : null;
+}
+
+/** The note whose drawn head is right under a point (no slack: a click beside it places a note). */
+const headAt = (r: SheetRenderer, p: { x: number; y: number }): NoteHit | null => r.notesAt(p.x, p.y, 'mouse').find((h) => p.x >= h.x0 && p.x <= h.x1 && p.y >= h.y0 && p.y <= h.y1) ?? null;
+
+/** Write mode: a click on a note selects it, and its hand's cursor goes to the note's end. */
+function selectForWrite(h: NoteHit) {
+  useStudio.getState().select(h.ids);
+  useSheetUi.getState().set({ chips: [] });
+  cursorAfterNotes(h.ids);
 }
 
 const slotGhost = (s: SheetSlot, len: number): SheetGhost => ({
@@ -91,11 +103,24 @@ export function useSheetPointer(opts: {
     const r = opts.layer()?.getBoundingClientRect();
     return r ? { x: e.clientX - r.left, y: e.clientY - r.top } : null;
   };
-  const addAt = (s: SheetSlot, touch = false) => {
-    const len = useSheetUi.getState().addLen;
+  /** The slot snapped to the grid of the length being written (and onto the hand's cursor near it). */
+  const writeSlot = (s: SheetSlot): SheetSlot => {
+    const ctx = sheetCtx();
+    if (!ctx) return s;
+    const hand = s.staff === 2 ? 'L' : 'R';
+    const pos = snapForLength(ctx, s.pos, nextLength(ctx), writeState(ctx)[hand]);
+    return pos === s.pos ? s : { ...s, pos, x: opts.renderer()?.xAt(s.measure, pos) ?? s.x };
+  };
+  const ghostAt = (s: SheetSlot | null) => (s ? slotGhost(writeSlot(s), nextLength(sheetCtx())) : null);
+  const addAt = (slot: SheetSlot, touch = false) => {
+    const s = writeSlot(slot);
+    const len = nextLength(sheetCtx());
     if (!runSheetEdit((c) => addOp(c, { pos: s.pos, midi: s.midi, staff: s.staff, len }), { quiet: touch })) return;
     const replaced = replacedByLastEdit();
     audition([s.midi]);
+    // Write mode: that hand's cursor goes right after the note placed
+    const placed = [...useStudio.getState().selection];
+    if (placed.length) cursorAfterNotes(placed);
     // a tap is easy to misplace: say what was added, with Undo right there
     if (touch) {
       const sc = opts.renderer()?.drawnScore;
@@ -162,9 +187,17 @@ export function useSheetPointer(opts: {
     }
     const base: Down = { x: p.x, y: p.y, cx: e.clientX, cy: e.clientY, t: performance.now(), type: e.pointerType, hit: null, moved: false, mode: 'tap', additive: e.shiftKey || e.ctrlKey || e.metaKey };
     if (ui.addMode) {
+      // a click right on a notehead selects that note and puts the cursor after it (a tap: on release)
+      const on = headAt(r, p);
+      if (on && !touch) {
+        selectForWrite(on);
+        down.current = null;
+        e.preventDefault();
+        return;
+      }
       down.current = { ...base, mode: 'add' };
       const s = r.slotAt(p.x, p.y);
-      useSheetOverlay.getState().set({ ghost: s ? slotGhost(s, ui.addLen) : null });
+      useSheetOverlay.getState().set({ ghost: ghostAt(s) });
       return;
     }
     // a mouse or pen on an end of the selected hairpin or pedal drags that end
@@ -243,7 +276,7 @@ export function useSheetPointer(opts: {
       // Add mode hover: the note that a click would place
       if (ui.addMode && e.pointerType !== 'touch') {
         const s = r.slotAt(p.x, p.y);
-        useSheetOverlay.getState().set({ ghost: s ? slotGhost(s, ui.addLen) : null });
+        useSheetOverlay.getState().set({ ghost: ghostAt(s) });
       }
       return;
     }
@@ -270,7 +303,7 @@ export function useSheetPointer(opts: {
       if (h) useSheetOverlay.getState().set({ ring: d.end.which === 'start' ? { ...h, x0: Math.min(p.x, h.x1 - 4) } : { ...h, x1: Math.max(p.x, h.x0 + 4) } });
     } else if (d.mode === 'add') {
       const s = r.slotAt(p.x, p.y);
-      useSheetOverlay.getState().set({ ghost: s ? slotGhost(s, ui.addLen) : null });
+      useSheetOverlay.getState().set({ ghost: ghostAt(s) });
     }
   };
 
@@ -290,6 +323,8 @@ export function useSheetPointer(opts: {
       const tap = !d.moved && performance.now() - d.t < 450 && Math.hypot(e.clientX - d.cx, e.clientY - d.cy) < 8;
       if (!tap) return;
       if (d.mode === 'add') {
+        const on = headAt(r, p);
+        if (on) return selectForWrite(on);
         const s = r.slotAt(p.x, p.y);
         if (s) addAt(s, true);
         return;

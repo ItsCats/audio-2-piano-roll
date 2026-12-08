@@ -25,6 +25,7 @@ import { performSheetAction } from './sheet/sheetActions';
 import { setSheetActionHandler } from '../../state/sheetKeys';
 import { followsWrittenTempo } from '../../lib/sheet/retime';
 import { openTempoSetting } from '../../state/tempoUi';
+import { useWriteCursor } from './sheet/sheetWrite';
 
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 1.5;
@@ -87,7 +88,8 @@ export function SheetMusicView() {
   followRef.current = sheet.follow;
   const followPaused = sheet.follow && editMode && hasSel;
   const zoom = sheet.zoom ?? defaultSheetZoom(width || window.innerWidth);
-  const empty = arr.notes.length === 0;
+  // a song with a locked grid (a written song) shows its empty bars; others say there is nothing yet
+  const empty = arr.notes.length === 0 && !song.sheet;
 
   // page width (re-render only when it really changes)
   useEffect(() => {
@@ -555,6 +557,7 @@ export function SheetMusicView() {
             >
               <div ref={hostRef} className="relative" />
               {editMode && <SheetEditOverlay />}
+              {editMode && addMode && status === 'ready' && <WriteCursor renderer={() => rendererRef.current} tick={drawTick} />}
               <div ref={tintRef} className="pointer-events-none absolute top-0 left-0 hidden rounded-sm bg-accent-500/10" />
               <div ref={cursorRef} className="pointer-events-none absolute top-0 left-0 hidden w-[3px] rounded-full bg-accent-500/80" data-testid="sheet-cursor" />
               {status !== 'ready' && (
@@ -628,5 +631,46 @@ export function SheetMusicView() {
       </div>
     )}
     </>
+  );
+}
+
+/**
+ * Write mode's cursor: a blue line across the staff of the hand being written, where the next note
+ * goes (drawn over the music; scrolled into view when it moves).
+ */
+function WriteCursor({ renderer, tick }: { renderer: () => SheetRenderer | null; tick: number }) {
+  const c = useWriteCursor();
+  const ref = useRef<HTMLDivElement>(null);
+  const r = renderer();
+  const sc = r?.drawnScore;
+  let place: { x: number; y: number; h: number } | null = null;
+  if (c && r && sc) {
+    const t = sc.time;
+    const end = t.measureStart(sc.measureCount);
+    const m = Math.min(sc.measureCount - 1, t.measureOf(c.pos));
+    const b = r.box(m);
+    const tops = r.staffTopsAt(m);
+    if (b && tops && b.gap) {
+      const x = c.pos >= end ? b.x + b.w - 4 : r.xAt(m, c.pos);
+      const top = tops[c.hand === 'L' ? 1 : 0];
+      if (x !== null) place = { x, y: top - b.gap * 1.5, h: b.gap * 7 };
+    }
+  }
+  const key = place ? `${Math.round(place.x)}:${Math.round(place.y)}` : '';
+  useEffect(() => {
+    if (key) ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [key]);
+  void tick;
+  if (!place) return null;
+  return (
+    <div
+      ref={ref}
+      aria-hidden
+      className="pointer-events-none absolute top-0 left-0 z-[11] w-[3px] rounded-full"
+      style={{ transform: `translate(${place.x - 1.5}px, ${place.y}px)`, height: place.h, background: '#6d8cff', scrollMargin: '150px 24px 48px' }}
+      data-testid="sheet-write-cursor"
+      data-hand={c!.hand}
+      data-pos={c!.pos}
+    />
   );
 }

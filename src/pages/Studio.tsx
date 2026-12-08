@@ -61,7 +61,7 @@ import { useImport } from '../state/importStore';
 import { arrowSeekDelta, shouldHandleGlobalKey } from '../state/studioKeys';
 import { sheetActionHandler, sheetKeyAction } from '../state/sheetKeys';
 import { buildSheet } from '../lib/sheet';
-import { useSheetDockLayout } from '../state/sheetUi';
+import { useSheetDockLayout, useSheetUi } from '../state/sheetUi';
 import { useGuitarUi } from '../state/guitarUi';
 import { activePart, hasGuitarPart as songHasGuitarPart } from '../lib/guitar/sanitize';
 import type { Note, Song } from '../lib/music/types';
@@ -280,7 +280,12 @@ function useStudioKeyboard(computerKeys: boolean) {
       // the sheet in Edit mode has its own keys (state/sheetKeys.ts); Space, F, E and Home stay
       const sheetHandler = sheetActionHandler();
       if (st.editMode && sheetHandler && useSettings.getState().sheet.view === 'sheet') {
-        const a = sheetKeyAction(e, st.selection.size > 0 || !!st.markSel, !!(document.activeElement as HTMLElement | null)?.closest?.('[data-testid="sheet-scroll"]'));
+        const a = sheetKeyAction(
+          e,
+          st.selection.size > 0 || !!st.markSel,
+          !!(document.activeElement as HTMLElement | null)?.closest?.('[data-testid="sheet-scroll"]'),
+          useSheetUi.getState().addMode,
+        );
         if (a) {
           e.preventDefault();
           sheetHandler(a);
@@ -572,6 +577,19 @@ export default function StudioPage() {
     }
     navigate(`/studio/${encodeURIComponent(loadedId)}`, { replace: true });
   }, [wantsLevel, loadedId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // a song just made with "Write music" (Import): Hard, on the sheet, in Edit mode with Write mode on
+  // and the cursor at the start in the right hand (once)
+  useEffect(() => {
+    const ui = useSheetUi.getState();
+    if (!loadedId || ui.openWrite !== loadedId) return;
+    ui.set({ openWrite: null });
+    const st = useStudio.getState();
+    st.setDifficulty('hard');
+    useSettings.getState().setSheet({ view: 'sheet' });
+    useGuitarUi.getState().set({ view: false });
+    st.setEditMode(true);
+    ui.set({ addMode: true, addLen: 12, triplet: false, writeHand: 'R', write: { key: `${loadedId}:hard`, R: 0, L: 0, last: { R: null, L: null } }, help: false, menu: null });
+  }, [loadedId]);
   // "Analyze again" opened from elsewhere (the Reset toast): show the Notes tab under it
   const analyzeOpen = useStudio((s) => s.analyzeOpen);
   useEffect(() => {
@@ -666,7 +684,9 @@ export default function StudioPage() {
             ) : readFromSheet(song) ? (
               <SheetReaderBadge song={song} />
             ) : (
-              <Badge tone="ok">{song.source.kind === 'midi' ? 'MIDI' : song.source.kind === 'score' ? 'Sheet music' : 'Exact'}</Badge>
+              <Badge tone="ok" title={song.source.written ? 'Notes you wrote on the sheet' : undefined}>
+                {song.source.written ? 'Written' : song.source.kind === 'midi' ? 'MIDI' : song.source.kind === 'score' ? 'Sheet music' : 'Exact'}
+              </Badge>
             )}
             <span className="hidden text-[11.5px] text-ink-400 2xl:inline">{saving ? 'Saving…' : 'Saved'}</span>
             {/* phones: the switch shares the title row; with a third view (Guitar) it moves to the row below */}

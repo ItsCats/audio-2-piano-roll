@@ -52,7 +52,15 @@ export interface MeasureBox {
   /** y (content px) of the top line of each staff, and the line gap (px). */
   staffTop?: [number, number];
   gap?: number;
+  /** x where the notes start: after the clef, key and time signature at the start of a line. */
+  noteX?: number;
 }
+
+/** Where beat 1 of a measure with no note there is drawn: a little after the bar line (or the clef, key and time). */
+const barStartX = (b: MeasureBox): number => {
+  const x0 = b.noteX ?? b.x;
+  return x0 + Math.min(24, (b.x + b.w - x0) * 0.1);
+};
 
 /** A drawn notehead (or chord tone), matched to the written note it shows. */
 export interface NoteHit {
@@ -243,6 +251,8 @@ export class SheetRenderer {
         stretchLastSystemLine: c.to < score.measureCount,
       });
       showAllTupletNumbers(osmd);
+      // every bar drawn as its own bar, also empty ones in a row: they are where notes get written
+      osmd.EngravingRules.AutoGenerateMultipleRestMeasuresFromRestMeasures = false;
       return osmd;
     };
     const xmlOf = (sp: { from: number; to: number }) => toMusicXml(score, { title: '', from: sp.from, to: sp.to, breaks: starts });
@@ -489,6 +499,9 @@ export class SheetRenderer {
           const rel = se.relInMeasureTimestamp?.RealValue ?? 0;
           const pos = ms + Math.round(rel * 48);
           for (const gve of se.graphicalVoiceEntries ?? []) for (const gn of gve.notes ?? []) raw.push({ gn, m, staff: si === 0 ? 1 : 2, pos });
+          // a whole-bar rest is drawn in the middle of the bar: it doesn't mark where beat 1 is
+          const notes = (se.graphicalVoiceEntries ?? []).flatMap((g) => g.notes ?? []);
+          if (notes.length && notes.every((gn) => gn.sourceNote?.IsWholeMeasureRest || gn.sourceNote?.isWholeRest?.())) continue;
           if (seen.has(pos)) continue;
           seen.add(pos);
           entries.push({ t: t.posToTime(pos), x: ox + se.PositionAndShape.AbsolutePosition.x * unit, pos });
@@ -496,7 +509,8 @@ export class SheetRenderer {
       }
       entries.sort((a, b) => a.t - b.t);
       const staffTop: [number, number] = [yTop, staves[1] ? oy + staves[1].PositionAndShape.AbsolutePosition.y * unit : yTop + 8 * unit];
-      boxes[m] = { measure: m, t0: score.measureStartTimes[m], t1: score.measureStartTimes[m + 1], x, w, top: yTop, bottom: yBot, entries, staffTop, gap: unit };
+      const begin = (top as { beginInstructionsWidth?: number }).beginInstructionsWidth ?? 0;
+      boxes[m] = { measure: m, t0: score.measureStartTimes[m], t1: score.measureStartTimes[m + 1], x, w, top: yTop, bottom: yBot, entries, staffTop, gap: unit, noteX: x + Math.max(0, Math.min(begin * unit, w * 0.6)) };
     }
     c.hits = this.matchHits(raw, score, ox, c.el.getBoundingClientRect().top, hostRect.left + layer.clientLeft);
   }
@@ -602,13 +616,23 @@ export class SheetRenderer {
     return { ...b, top: b.top + dy, bottom: b.bottom + dy };
   }
 
+  /** The top lines of measure m's treble and bass staves in host coordinates (null while not drawn). */
+  staffTopsAt(m: number): [number, number] | null {
+    const b = this.boxes[m];
+    if (!b?.staffTop) return null;
+    const dy = this.chunkOf(m)?.el.offsetTop ?? 0;
+    return [b.staffTop[0] + dy, b.staffTop[1] + dy];
+  }
+
   /** The cursor for a song time, or null while that part isn't drawn yet. */
   cursorAt(t: number): CursorPos | null {
     const m = this.measureAt(t);
     const b = this.box(m);
     if (!b) return null;
     const es = b.entries;
-    let x = b.x + 4;
+    // an empty bar: across it from beat 1 to the bar line
+    const x0 = barStartX(b);
+    let x = b.t1 > b.t0 ? x0 + (b.x + b.w - 4 - x0) * Math.max(0, Math.min(1, (t - b.t0) / (b.t1 - b.t0))) : b.x + 4;
     if (es.length) {
       let i = es.length - 1;
       while (i > 0 && es[i].t > t) i--;
@@ -717,7 +741,7 @@ export class SheetRenderer {
     if (!b || !s) return null;
     const a = s.time.measureStart(m);
     const end = s.time.measureStart(m + 1);
-    const pts = [{ pos: a, x: b.x + Math.min(24, b.w * 0.1) }, ...b.entries.filter((e) => e.pos !== undefined && e.pos > a).map((e) => ({ pos: e.pos!, x: e.x })), { pos: end, x: b.x + b.w - 6 }];
+    const pts = [{ pos: a, x: barStartX(b) }, ...b.entries.filter((e) => e.pos !== undefined && e.pos > a).map((e) => ({ pos: e.pos!, x: e.x })), { pos: end, x: b.x + b.w - 6 }];
     // the first entry (often after the clef and key) stands for the measure start
     const firstEntry = b.entries.find((e) => e.pos === a);
     if (firstEntry) pts[0] = { pos: a, x: firstEntry.x };
@@ -739,7 +763,7 @@ export class SheetRenderer {
     const a = s.time.measureStart(m);
     const end = s.time.measureStart(m + 1);
     const first = b.entries.find((e) => e.pos === a);
-    const pts = [{ pos: a, x: first?.x ?? b.x + Math.min(24, b.w * 0.1) }, ...b.entries.filter((e) => e.pos !== undefined && e.pos > a).map((e) => ({ pos: e.pos!, x: e.x })), { pos: end, x: b.x + b.w - 6 }];
+    const pts = [{ pos: a, x: first?.x ?? barStartX(b) }, ...b.entries.filter((e) => e.pos !== undefined && e.pos > a).map((e) => ({ pos: e.pos!, x: e.x })), { pos: end, x: b.x + b.w - 6 }];
     for (let i = 0; i + 1 < pts.length; i++) {
       const p = pts[i];
       const q = pts[i + 1];

@@ -1,6 +1,6 @@
 /** "Help and shortcuts" for editing the sheet music: touch gestures, keys and how edits behave. */
 import { Modal } from '../../ui';
-import { SHEET_SHORTCUTS } from '../../../state/sheetKeys';
+import { SHEET_SHORTCUTS, WRITE_SHORTCUTS } from '../../../state/sheetKeys';
 import { useCompactSheetUi, useSheetUi } from '../../../state/sheetUi';
 
 const TOUCH: [string, string][] = [
@@ -10,6 +10,7 @@ const TOUCH: [string, string][] = [
   ['Press and hold a note', 'More actions: select the chord or the bar, fingering, hands, delete'],
   ['More', 'Taps add notes to the selection, or take them out'],
   ['Add, then tap the staff', 'Place a note at that pitch (Undo in the message takes it back)'],
+  ['Rest · L/R · Back', 'While adding: skip ahead with a rest, switch hands, or take back the last note'],
   ['Notes · Marks · Bar', 'Fix notes; add fingering, dynamics, slurs, pedal and words; change key, time or tempo'],
 ];
 
@@ -39,11 +40,11 @@ export function SheetHelp() {
       </dl>
     </section>
   );
-  const keyList = (
-    <section key="keys">
-      <h3 className="mb-2 text-[12px] font-semibold tracking-wide text-ink-400 uppercase">Mouse and keyboard</h3>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[12.5px]" data-testid="sheet-help-keys">
-        {SHEET_SHORTCUTS.map(([k, v]) => (
+  const keys = (title: string, list: [string, string][], testId: string) => (
+    <section key={testId}>
+      <h3 className="mb-2 text-[12px] font-semibold tracking-wide text-ink-400 uppercase">{title}</h3>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[12.5px]" data-testid={testId}>
+        {list.map(([k, v]) => (
           <div key={k} className="contents">
             <dt>
               <kbd className="rounded-md border border-ink-600 bg-ink-800 px-1.5 py-0.5 font-mono text-[11px] whitespace-nowrap text-ink-100">{k}</kbd>
@@ -54,10 +55,11 @@ export function SheetHelp() {
       </dl>
     </section>
   );
+  const keyList = [keys('Mouse and keyboard', SHEET_SHORTCUTS, 'sheet-help-keys'), keys('Write mode (N)', WRITE_SHORTCUTS, 'sheet-help-write')];
   return (
     <Modal open={open} onClose={() => set({ help: false })} title="Editing the sheet music">
       <div className="flex flex-col gap-5 px-5 py-4" data-testid="sheet-help">
-        {touch ? [touchList, keyList] : [keyList, touchList]}
+        {touch ? [touchList, ...keyList] : [...keyList, touchList]}
         <section>
           <h3 className="mb-2 text-[12px] font-semibold tracking-wide text-ink-400 uppercase">Good to know</h3>
           <ul className="flex list-disc flex-col gap-1.5 pl-5 text-[13px] text-ink-300">

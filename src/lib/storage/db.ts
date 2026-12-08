@@ -171,7 +171,8 @@ export function summarize(song: Song): SongSummary {
     source: song.source,
     thumbnail: song.thumbnail,
     favorite: song.favorite,
-    noteCount: song.base.length,
+    // a written song has no detected notes: its notes are the ones written (Hard)
+    noteCount: song.source.written ? song.arrangements.hard.notes.length : song.base.length,
     bpm: song.tempo.bpm,
     keyName: song.key?.name,
     estimated: song.transcription.estimated,

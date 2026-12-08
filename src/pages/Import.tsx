@@ -1,15 +1,16 @@
 import { Suspense, lazy, useEffect, useRef, useState, type ComponentType } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { FileAudio, FileMusic, Mic, Square, Smartphone, MonitorSpeaker } from 'lucide-react';
+import { FileAudio, FileMusic, Mic, PenLine, Square, Smartphone, MonitorSpeaker } from 'lucide-react';
 import { Dropzone } from '../components/import/Dropzone';
 import { SeparationOption, useSeparationChoice } from '../components/import/SeparationOption';
 import { PianoModelOption, usePianoBlendChoice, usePianoModelChoice } from '../components/import/PianoModelOption';
 import type { TranscriptionEngine } from '../lib/transcription/pipeline';
-import { Button, cn } from '../components/ui';
+import { Badge, Button, cn } from '../components/ui';
 import { transcriberChoice, useImport, type PresetId } from '../state/importStore';
 import { JobProgress } from '../components/import/JobProgress';
 import { DetectionOptions } from '../components/import/DetectionOptions';
 import { SheetMusicTab } from '../components/import/SheetMusicTab';
+import { WriteMusicTab } from '../components/import/WriteMusicTab';
 import { HandsVideoImport } from '../components/import/HandsVideoImport';
 import { GuitarImportOptions, InstrumentChoice, useGuitarChoice } from '../components/import/GuitarImportOptions';
 import { classifyFile } from '../lib/transcription/decode';
@@ -35,7 +36,7 @@ const GameOverlay = lazy<ComponentType<{ jobId: number; onClose: () => void; onO
   })),
 );
 
-type Tab = 'audio' | 'computer' | 'midi' | 'record';
+type Tab = 'audio' | 'computer' | 'midi' | 'record' | 'write';
 
 /** A link to another tab of this page. */
 function TabLink({ tab, children }: { tab: Tab; children: string }) {
@@ -406,6 +407,7 @@ export default function ImportPage() {
     { id: 'computer', label: 'Computer sound', icon: MonitorSpeaker },
     { id: 'midi', label: 'MIDI / Sheet music', icon: FileMusic },
     { id: 'record', label: 'Record', icon: Mic },
+    { id: 'write', label: 'Write music', icon: PenLine, badge: 'NEW' },
   ] as const;
 
   // on a phone the tabs don't all fit: scroll the open one into view (centred, so the tabs on
@@ -463,6 +465,7 @@ export default function ImportPage() {
                 )}
               >
                 <t.icon size={16} /> {t.label}
+                {'badge' in t && <Badge tone="accent">{t.badge}</Badge>}
               </button>
             ))}
           </div>
@@ -505,6 +508,7 @@ export default function ImportPage() {
               />
             )}
             {tab === 'record' && <RecordTab busy={busy} />}
+            {tab === 'write' && <WriteMusicTab />}
           </div>
         </div>
       </div>
