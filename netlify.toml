@@ -65,6 +65,11 @@
   from = "/settings"
   to = "/app.html"
   status = 200
+# the owner's share-link admin (src/pages/Admin.tsx; noindex, see its [[headers]] rule below)
+[[redirects]]
+  from = "/admin"
+  to = "/app.html"
+  status = 200
 [[redirects]]
   from = "/*"
   to = "/app.html"
@@ -270,6 +275,13 @@
   [headers.values]
     Cross-Origin-Opener-Policy = "same-origin"
     Cross-Origin-Embedder-Policy = "credentialless"
+
+# The share-link admin page: never in search results, never cached (no isolation headers: it needs none)
+[[headers]]
+  for = "/admin"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Cache-Control = "no-store"
 
 [[headers]]
   for = "/*"

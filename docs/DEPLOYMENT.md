@@ -102,9 +102,9 @@ cd server && ALLOW_ANONYMOUS=1 ALLOWED_ORIGINS=http://localhost:5173 .venv/bin/u
 | --- | --- |
 | `netlify/functions/share.ts` | `POST /api/share` makes a link (same-site Origin only, gzipped data ≤ 512 KB, strictly validated by `src/lib/share/format.ts`, 20 links a day per hashed IP, blocked sharers refused); `GET /api/share/<id>` reads one (cached, tagged `share-<id>`); `DELETE /api/share/<id>` with the `X-Delete-Token` header deletes one |
 | `netlify/functions/share-page.ts` | `/s/<id>`: the app page with the song's title in `<title>` and the link-preview tags (`netlify.toml`'s `/s/*` rule is the fallback) |
-| `netlify/functions/share-report.ts` | `POST /api/share-report`: reports and copyright notices, stored for review (10 a day per hashed IP). Nothing is removed automatically |
-| `netlify/functions/share-admin.ts` | `/api/share-admin`: the owner's tools, below |
-| `netlify/functions/share-cleanup.ts` | daily: deletes earlier days' counts |
+| `netlify/functions/share-report.ts` | `POST /api/share-report`: reports and copyright notices, stored for review (10 a day per hashed IP), and emailed to you when [email alerts](#email-alerts-improvmx) are set up. Nothing is removed automatically |
+| `netlify/functions/share-admin.ts` | `/api/share-admin`: the owner's tools, below; the admin page `/admin` (`src/pages/Admin.tsx`) uses them |
+| `netlify/functions/share-cleanup.ts` | daily: deletes earlier days' counts (also the alert-email count) and records older than 3 years |
 
 Data lives in **Netlify Blobs** (store `shares`). Blobs is on by default for sites on Netlify, with nothing to set up; the store appears under *Site configuration → Blobs* (*Project configuration → Blobs*) after the first link. Locally (`vite dev`) there are no functions, so Share says it isn't available; the handlers are unit-tested with an in-memory store (`tests/unit/shareServer.test.ts`) and the page with mocked answers (`npm run test:e2e:share`).
 
@@ -116,10 +116,35 @@ Environment variables (*Site configuration → Environment variables*, scope *Fu
 | `ADMIN_TOKEN` | The owner's secret for `/api/share-admin`, 16+ characters (`openssl rand -hex 24`). Unset: admin answers 404. Never put it in a `VITE_` variable or the app. |
 | `SHARE_DAILY_LIMIT`, `REPORT_DAILY_LIMIT` | Optional: links (default 20) and reports (default 10) per hashed IP per day. |
 | `EXTRA_ALLOWED_ORIGINS` | Also needed for a custom domain that isn't the site's main `URL`. |
+| `ALERT_SMTP_USER`, `ALERT_SMTP_PASS`, `ALERT_EMAIL_TO` (and optional `ALERT_SMTP_HOST`, `ALERT_SMTP_PORT`, `ALERT_EMAIL_FROM`, `ALERT_DAILY_LIMIT`) | Email alerts for reports, below. |
+
+### Email alerts (ImprovMX)
+
+Each new report or copyright notice can send you a plain-text email (kind, reason, the links, the details as sent, and a link to the admin page). It is off until the three required variables are set (`netlify/share/notify.ts`).
+
+1. In the ImprovMX dashboard, open your domain → *SMTP credentials* and create credentials for an alias such as `alerts@<your domain>`. Note the password it shows.
+2. In Netlify (*Site configuration → Environment variables*, scope *Functions*) add:
+
+   | Variable | Value |
+   | --- | --- |
+   | `ALERT_SMTP_USER` | the full alias address, e.g. `alerts@<your domain>` |
+   | `ALERT_SMTP_PASS` | the SMTP password from ImprovMX (mark it secret) |
+   | `ALERT_EMAIL_TO` | the inbox that should get the alerts |
+   | `ALERT_EMAIL_FROM` | optional sender address; default `ALERT_SMTP_USER` |
+   | `ALERT_SMTP_HOST`, `ALERT_SMTP_PORT` | optional; default `smtp.improvmx.com` and `587` (STARTTLS); `465` uses TLS from the start |
+   | `ALERT_DAILY_LIMIT` | optional; alert emails per UTC day for the whole site (default 30). Past it you get one "more reports today" email, then none until the next day |
+
+   Then redeploy.
+3. Add the SPF, DKIM and DMARC records that ImprovMX shows for your domain (its *DNS settings* check), so the alerts don't land in spam.
+4. Open `/admin`, sign in, go to *Email alerts* and press **Send test email**. It shows whether the settings are complete (never the password) and a short error if sending fails.
+
+The email is sent after the report's answer (`context.waitUntil`); a failed email never fails the report, it only logs one line in the function's log. Subjects contain only fixed text and the report's ref, never what the sender typed; the hashed IP address is never in the email.
 
 ### Reviewing reports and removing a link
 
-All admin calls need `Authorization: Bearer $ADMIN_TOKEN`. In a terminal (never paste the token into a web page):
+The easy way: open **`/admin`** on the site (on a phone too), sign in with `ADMIN_TOKEN` and use the buttons. The page keeps the token only in that tab (in memory, or in the tab's session storage if you tick *Remember on this tab*), is kept out of search engines and isn't linked from the site. Each alert email links straight to its report (`/admin#ref=<ref>`).
+
+The same with curl. All admin calls need `Authorization: Bearer $ADMIN_TOKEN`. In a terminal (never paste the token into a web page other than the site's own `/admin`):
 
 ```bash
 SITE=https://piano2vision.com
@@ -151,6 +176,10 @@ curl -s -H "$H" -H 'Content-Type: application/json' -d '{"action":"unblock","ipH
 # delete a link and its data for good, or a report you no longer need
 curl -s -H "$H" -H 'Content-Type: application/json' -d '{"action":"delete","id":"AbCd1234"}' "$SITE/api/share-admin"
 curl -s -H "$H" -H 'Content-Type: application/json' -d '{"action":"delete-report","ref":"<ref>"}' "$SITE/api/share-admin"
+
+# email alerts: set up or not (no secrets), and a test email
+curl -s -H "$H" "$SITE/api/share-admin?view=alerts"
+curl -s -H "$H" -H 'Content-Type: application/json' -d '{"action":"test-alert"}' "$SITE/api/share-admin"
 ```
 
 The process the Copyright page promises: check each notice (complete, names a real share link, plausible owner), then remove the link and email the sender; email back for anything missing. Forward a counter-notice (with the sharer's details) to the notice's sender, and restore the link 10–14 business days later unless they say they went to court. Block a sharer after repeated valid notices. The Privacy page promises that removed links' records and reports are kept no longer than 3 years: the daily cleanup function (`share-cleanup`, published deploys only) deletes removed links, repeat-infringer records, blocks, reports and notices older than that by itself. A removal or delete drops the link from Netlify's CDN at once (cache tag `share-<id>`); browsers may keep their copy up to 5 minutes.

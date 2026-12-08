@@ -487,6 +487,8 @@ export const ROUTE_META: Record<string, RouteMeta & { h1?: string }> = {
   '/studio': { title: 'Piano Studio | Piano2Vision', description: HOME.description, noindex: true },
   '/library': { title: 'My Library | Piano2Vision', description: HOME.description, noindex: true },
   '/settings': { title: 'Settings | Piano2Vision', description: HOME.description, noindex: true },
+  // the owner's share-link admin (src/pages/Admin.tsx): not linked, not in the sitemap
+  '/admin': { title: 'Share link admin | Piano2Vision', description: 'Share link admin.', noindex: true },
 };
 
 /** pages in the sitemap and built as their own HTML file */

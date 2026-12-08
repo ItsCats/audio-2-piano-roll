@@ -8,6 +8,7 @@
  *   meta/<id>                 ShareMeta: created, hashed IP, size, title, delete-token hash, removed
  *   rate/<kind>/<ipHash>/<day>/<rand>  one share or report attempt of that hashed IP that day (UTC)
  *   removed/<id>              { at } of a link the admin removed (the daily cleanup's list)
+ *   rate/alert/site/<day>     how many alert emails the whole site sent that day (netlify/share/notify.ts)
  *   block/<ipHash>            a blocked sharer (repeat infringer): { at, note }
  *   strike/<ipHash>/<id>      a link of that sharer removed after a copyright notice
  *   report/<time>-<rand>      a report or copyright notice, kept for the owner to review
