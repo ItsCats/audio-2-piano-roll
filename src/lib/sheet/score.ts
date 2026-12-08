@@ -2,6 +2,7 @@
 import type { Difficulty, KeyInfo, Note, PedalRange, SheetGridLock, SheetKey, SheetMark, SheetMeter, SheetTempo, TempoInfo, TempoUnit } from '../music/types';
 import { chooseClefs, findOttavas } from './clefs';
 import { buildGrid, gridFromLock, SHEET_RHYTHM } from './grid';
+import { agreeRepeats } from './repeats';
 import { quantize, type RawNote } from './quantize';
 import { keyFifths } from './spelling';
 import { keyAt, minorTonicOf } from './keys';
@@ -33,6 +34,11 @@ export interface ScoreInput {
    * (keyPlan.ts autoKeySections). Default true; off for songs read from sheet music.
    */
   autoKeys?: boolean;
+  /**
+   * Repeated sections written alike where all their repeats but one agree (repeats.ts): songs made
+   * from audio, whose transcription errs differently in each repeat. Notation only.
+   */
+  repeats?: boolean;
 }
 
 /** Quarters in one beat of a tempo unit. */
@@ -126,6 +132,7 @@ export function buildScore(input: ScoreInput): Score {
     ...(input.lock && pinValid(n) && n.pin!.off > n.pin!.on ? { pin: { on: n.pin!.on, off: n.pin!.off } } : {}),
   }));
   const q = quantize(raw, rules);
+  if (input.repeats) q.notes = agreeRepeats(q.notes, time, q.tripletQuarters).notes;
   const vctx = {
     beatLen: time.beatLen,
     isBeat: time.changes

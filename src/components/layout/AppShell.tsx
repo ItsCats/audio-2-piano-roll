@@ -132,7 +132,7 @@ export function AppShell() {
               <NavLink to="/copyright" className="focus-ring rounded hover:text-ink-100">Copyright</NavLink>
             </p>
             <p className="mt-2 text-[11px] leading-relaxed text-ink-400">
-              Your songs are saved on this device. Nothing gets uploaded.
+              Your songs are saved on this device. Nothing gets uploaded unless you share a link.
             </p>
           </div>
         )}

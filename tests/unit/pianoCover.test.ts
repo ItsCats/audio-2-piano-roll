@@ -1,8 +1,9 @@
 // Hard as a piano cover for songs arranged from a whole band (music/cover.ts): the tune and the band's
 // figures in a tidied right hand, a steady broken-chord left hand following the band's chords.
 import { describe, expect, it } from 'vitest';
-import { generateArrangement, generateCover } from '../../src/lib/music/difficulty';
-import { chordWindows, findChords } from '../../src/lib/music/cover';
+import { blendTuneLine, generateArrangement, generateCover } from '../../src/lib/music/difficulty';
+import { chordWindows, findChords, songKey, windowKeys, windowsPerBar } from '../../src/lib/music/cover';
+import { BAND_TUNE } from '../../src/lib/music/melody';
 import { regularBeats } from '../../src/lib/music/beats';
 import { arrangementOptions } from '../../src/lib/songs';
 import type { Note, TempoInfo, TranscriptionInfo } from '../../src/lib/music/types';
@@ -91,6 +92,51 @@ describe('piano cover', () => {
     expect(arrangementOptions({ transcription: { ...info, bandModel: undefined }, pianoCover: true }).cover).toBeUndefined();
     const hard = generateArrangement('hard', song, [], tempo, 9.6, { cover: true, handLimits: true });
     expect(hard.notes.length).toBe(generateCover(song, tempo, 9.6).length);
+  });
+
+  it("keeps the band's bass riff", () => {
+    // the bass plays the same figure (root, 5th, 7th, 5th in 8ths) on every chord
+    const riff = [0, 7, 10, 7];
+    const bassRiff: Note[] = [];
+    for (let k = 0; k < 8; k++) riff.forEach((o, i) => bassRiff.push(n(CHORDS[k % 4][0] - 12 + o, k * 1.2 + i * 0.3, 0.28, 'L', 0.7)));
+    const cover = generateCover([...bassRiff, ...band.filter((x) => x.hand === 'R'), ...tune], tempo, 9.6);
+    const lh = cover.filter((x) => x.hand === 'L');
+    for (let k = 0; k < 8; k++)
+      riff.forEach((o, i) => {
+        const pc = (CHORDS[k % 4][0] + o) % 12;
+        expect(lh.some((x) => Math.abs(x.start - (k * 1.2 + i * 0.3)) < 0.03 && x.midi % 12 === pc)).toBe(true);
+      });
+  });
+
+  it('follows a key change (the last part a half step up)', () => {
+    // 12 bars of C G Am F, then the same 12 bars in D♭
+    const long: TempoInfo = { ...tempo, beats: regularBeats(100, 0, 60) };
+    const notes: Note[] = [];
+    for (let k = 0; k < 48; k++) {
+      const up = k >= 24 ? 1 : 0;
+      const [bass, pad] = CHORDS[k % 4];
+      notes.push(n(bass + up, k * 1.2, 1.2, 'L'));
+      for (const p of pad) notes.push(n(p + up, k * 1.2, 0.6, 'R'), n(p + up, k * 1.2 + 0.6, 0.6, 'R'));
+    }
+    const w = chordWindows(long, 57.6);
+    const keys = windowKeys(notes, w, songKey(notes), windowsPerBar(long));
+    // the key signature in force (a minor key as its relative major): C major's, then D♭ major's
+    const major = (i: number) => ((keys[i]?.tonic ?? -1) + (keys[i]?.mode === 'minor' ? 3 : 0)) % 12;
+    expect(major(4)).toBe(0);
+    expect(major(30)).toBe(1);
+    const chords = findChords(notes, w, keys);
+    expect(chords.slice(24, 28).map((c) => (c ? `${c.root}:${c.third}` : '-'))).toEqual(['1:4', '8:4', '10:3', '6:4']);
+  });
+
+  it("band songs' tune line follows the moving lead under a held pad", () => {
+    // a held high organ note over 4 s, a quicker lead below it
+    const pad = n(84, 0, 4, 'R', 0.55);
+    const lead = [72, 74, 76, 77, 79, 77, 76, 74].map((m, i) => n(m, i * 0.5, 0.45, 'R', 0.75));
+    const all = [pad, ...lead, n(48, 0, 4, 'L')];
+    const found = (line: Note[]) => lead.filter((x) => line.some((y) => y.id === x.id)).length;
+    expect(found(blendTuneLine(all, [[-Infinity, Infinity]], BAND_TUNE))).toBeGreaterThanOrEqual(7);
+    // solo piano's settings keep the held top note (right for a pianist's held melody note)
+    expect(found(blendTuneLine(all, [[-Infinity, Infinity]]))).toBeLessThan(4);
   });
 
   it('copes with no notes', () => {

@@ -16,6 +16,7 @@ import { sheetCtx, sheetEditedRecently } from '../../state/sheetEdit';
 import { barMarkRefs, markSelOfHit } from '../../state/sheetMarks';
 import { useSheetDockLayout, useSheetUi } from '../../state/sheetUi';
 import { SheetHelp } from './sheet/SheetHelp';
+import { SheetShowMenu } from './sheet/SheetShowMenu';
 import { SheetEditBar, DOCK_PAD } from './sheet/SheetEditBar';
 import { SheetEditOverlay } from './sheet/SheetEditOverlay';
 import { SheetContextMenu } from './sheet/SheetContextMenu';
@@ -138,7 +139,8 @@ export function SheetMusicView() {
     }
     const timer = window.setTimeout(build, same ? 400 : 0);
     return () => clearTimeout(timer);
-  }, [arr, song.tempo, song.key, song.duration, song.sheet, song.id, difficulty, empty]); // eslint-disable-line react-hooks/exhaustive-deps
+    // the display options (dynamics, chord symbols, pedal) are read by buildSheet (lib/sheet/display.ts)
+  }, [arr, song.tempo, song.key, song.duration, song.sheet, song.id, difficulty, empty, sheet.dynamics, sheet.chords, sheet.pedal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // draw (progressively); keep the current measure in view
   useEffect(() => {
@@ -509,6 +511,7 @@ export function SheetMusicView() {
           >
             {followPaused ? 'Paused' : 'Follow'}
           </Button>
+          <SheetShowMenu />
           {canFullscreen && (
             <>
               <span className="mx-1 h-5 w-px bg-ink-700" />

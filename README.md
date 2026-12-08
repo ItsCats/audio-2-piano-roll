@@ -99,15 +99,17 @@ The piano presets were tuned on five of the six MAESTRO pieces (Liszt held out) 
    - build command `npm run build`, publish directory `dist`, Node 22
    - SPA redirect, long-term caching for `/assets`, `/samples` and `/models`
    - security headers including a Content-Security-Policy
-   - the `backend-token` function in `netlify/functions/`
-3. Deploy. The site works fully without any environment variables.
+   - the `backend-token` function and the share-link functions in `netlify/functions/` (share links store data in Netlify Blobs; set `SHARE_IP_SALT` and `ADMIN_TOKEN`, see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#share-links))
+3. Deploy. The site works without any environment variables (set `SHARE_IP_SALT` and `ADMIN_TOKEN` before people start sharing links).
 4. *(Optional)* To use a processing server, set the variables below and redeploy.
 
 | Variable | Where | Purpose |
 | --- | --- | --- |
 | `VITE_PROCESSING_URL` | Netlify build env | Default processing-server URL shown to users (public; no secrets) |
 | `PROCESSING_SHARED_SECRET` | Netlify env (functions) | Secret used to mint 10-minute access tokens for the processing server. Must equal the server's `SHARED_SECRET`. |
-| `EXTRA_ALLOWED_ORIGINS` | Netlify env (functions) | Extra origins (e.g. a custom domain) allowed to request tokens |
+| `EXTRA_ALLOWED_ORIGINS` | Netlify env (functions) | Extra origins (e.g. a custom domain) allowed to request tokens and make share links |
+| `SHARE_IP_SALT` | Netlify env (functions) | Secret mixed into the hashed IP stored with share links and reports (spam limits, repeat infringers). Set once, keep it. See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#share-links) |
+| `ADMIN_TOKEN` | Netlify env (functions) | The owner's secret for `/api/share-admin` (review reports, remove links, block repeat infringers). 16+ characters; unset = admin off |
 
 Never commit secrets — `.env*` files are git-ignored; `.env.example` documents them.
 

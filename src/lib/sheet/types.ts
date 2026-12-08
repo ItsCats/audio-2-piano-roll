@@ -199,4 +199,21 @@ export interface Score {
   noteMarks?: Map<number, NoteMarks>;
   /** Pedal written on the sheet (Arrangement.showPedal), in divisions on the level grid; absent: not shown. */
   pedals?: { on: number; off: number }[];
+  /**
+   * Dynamics and hairpins read from the notes' loudness (display option, autoDynamics.ts): written
+   * like `marks` but never edited, selected or baked into the sound; absent: none.
+   */
+  autoMarks?: SheetMark[];
+  /** Chord symbols above the treble staff (display option, chordSymbols.ts), by position; absent: none. */
+  harmonies?: Harmony[];
+}
+
+/** A chord symbol: root and bass as pitch classes spelled with letters (C, F♯, B♭ …). */
+export interface Harmony {
+  pos: number;
+  /** Letter and alteration of the root (-1 flat, 1 sharp). */
+  root: { step: string; alter: number };
+  kind: 'major' | 'minor' | 'dominant' | 'major-seventh' | 'minor-seventh';
+  /** Slash bass (the lowest note is not the root). */
+  bass?: { step: string; alter: number };
 }

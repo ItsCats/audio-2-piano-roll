@@ -225,6 +225,11 @@ export interface TranscriptionResult {
 }
 
 export interface TranscribeOptions {
+  /**
+   * The barline model sets beat 1, the beats per bar and (where it clearly hears them better) the
+   * beats of the tracked tempo (sheet/barnet/transcribed.ts). Default on; false: the tracker alone.
+   */
+  modelBars?: boolean;
   /** Separate vocals and drums in the browser (SCNet) before transcribing. */
   separate?: boolean;
   /**
@@ -296,6 +301,22 @@ export interface TranscribeOptions {
  */
 function transcriptionTempo(accomp: Note[], merged: Note[], duration: number): TempoInfo {
   return estimateTempo(accomp.length ? accomp : merged, duration);
+}
+
+/**
+ * The tracked tempo with the barline model's bars (where beat 1 is, beats per bar, the beats where the
+ * model clearly hears them better), from the transcription's notes. Applied by import and
+ * re-detection alike, before the levels are made, so the piano roll's bar lines, the levels and the
+ * sheet agree. Any failure keeps the tracked tempo.
+ */
+async function withModelBars(tempo: TempoInfo, notes: Note[], duration: number, signal: AbortSignal | undefined): Promise<TempoInfo> {
+  try {
+    const { withModelBars: refine } = await import('../sheet/barnet/transcribed');
+    return await refine(tempo, notes, duration, signal);
+  } catch (err) {
+    if (signal?.aborted || (err as Error)?.name === 'AbortError') throw aborted();
+    return tempo;
+  }
 }
 
 /** Errors that mean the browser ran out of memory (onnxruntime, Emscripten, V8), or a worker that died without a message. */
@@ -973,7 +994,12 @@ export async function transcribeAudio(
   opts: TranscribeOptions = {},
 ): Promise<TranscriptionResult> {
   try {
-    return await transcribeAudioOnce(blob, params, onProgress, signal, opts);
+    const result = await transcribeAudioOnce(blob, params, onProgress, signal, opts);
+    if (opts.modelBars !== false && result.notes.length) {
+      onProgress({ stage: 'arranging', progress: null, detail: 'Finding the bar lines' });
+      result.tempo = await withModelBars(result.tempo, result.notes, result.duration, signal);
+    }
+    return result;
   } finally {
     // phones and small-memory devices: give the model's memory back once the import is done
     const device = pageDeviceInfo();
@@ -1720,15 +1746,17 @@ export async function reextractNotes(
   return (await reextract(post, params, duration, opts)).notes;
 }
 
-/** reextractNotes plus the tempo estimated exactly as an import does (from the accompaniment only). */
+/** reextractNotes plus the tempo made exactly as an import does (tracked from the accompaniment only, then the barline model). */
 export async function redetectNotes(
   post: StoredPosteriors,
   params: ExtractionParams,
   duration: number,
   opts: ReextractOptions = {},
+  signal?: AbortSignal,
 ): Promise<{ notes: Note[]; tempo: TempoInfo; blend?: BlendCounts }> {
   const { main, notes, blend } = await reextract(post, params, duration, opts);
-  return { notes, tempo: transcriptionTempo(main, notes, duration), ...(blend ? { blend } : {}) };
+  const tempo = await withModelBars(transcriptionTempo(main, notes, duration), notes, duration, signal);
+  return { notes, tempo, ...(blend ? { blend } : {}) };
 }
 
 /**

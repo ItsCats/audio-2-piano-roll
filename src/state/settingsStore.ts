@@ -6,6 +6,7 @@ import type { Difficulty, ExtractionParams } from '../lib/music/types';
 import { EXTRACTION_PRESETS } from '../lib/transcription/pipeline';
 import type { ExportSettings } from '../lib/export/types';
 import { DEFAULT_EXPORT } from '../lib/export/types';
+import { setSheetDisplay } from '../lib/sheet/display';
 
 export interface PracticeSettings {
   countIn: boolean;
@@ -22,9 +23,15 @@ export interface SheetSettings {
   zoom: number | null;
   paper: 'auto' | 'a4' | 'letter';
   follow: boolean;
+  /** Dynamics (p, mf, f …) read from how loud the notes are (display only; lib/sheet/autoDynamics.ts). */
+  dynamics: boolean;
+  /** Chord symbols above the staff. */
+  chords: boolean;
+  /** The pedal used for playback written as pedal marks. */
+  pedal: boolean;
 }
 
-export const DEFAULT_SHEET: SheetSettings = { view: 'roll', zoom: null, paper: 'auto', follow: true };
+export const DEFAULT_SHEET: SheetSettings = { view: 'roll', zoom: null, paper: 'auto', follow: true, dynamics: true, chords: false, pedal: false };
 
 export interface SavedExportPreset {
   id: string;
@@ -133,6 +140,13 @@ export const useSettings = create<SettingsState>()(
     },
   ),
 );
+
+// the sheet maker reads its display options from lib/sheet/display.ts
+const syncSheetDisplay = (s: SheetSettings) => setSheetDisplay({ dynamics: s.dynamics !== false, chords: !!s.chords, pedal: !!s.pedal });
+syncSheetDisplay(useSettings.getState().sheet);
+useSettings.subscribe((st, prev) => {
+  if (st.sheet !== prev.sheet) syncSheetDisplay(st.sheet);
+});
 
 /** Extraction parameters of a detection preset (default: the current one). */
 export function detectionParams(preset: string = useSettings.getState().detectionPreset): ExtractionParams {

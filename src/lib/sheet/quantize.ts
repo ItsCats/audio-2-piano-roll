@@ -77,6 +77,36 @@ export function chooseGrid(notesXs: number[], grids: number[]): number {
   return best;
 }
 
+/** Triplet feel: at least this many clearly triplet quarters, and this share of the quarters with off-beat notes. */
+const TRIPLET_FEEL_MIN = 8;
+const TRIPLET_FEEL_SHARE = 0.5;
+/** In a triplet-feel song, off-beat notes this close (quarters) to 1/3 or 2/3 are triplet 8ths. */
+const TRIPLET_FEEL_TOL = 0.1;
+
+/**
+ * A song whose off-beat notes are mostly clear triplets (12/8-like, triplets everywhere) writes them
+ * as triplets throughout: a quarter that alone could pass for 8th + 16ths (a long-short ♩♪ pair, a
+ * triplet played a little uneven) takes the triplet grid too, when its off-beat notes all sit near
+ * 1/3 or 2/3 and fit that grid at least as well as 16ths.
+ */
+function tripletFeel(byQuarter: Map<number, number[]>, gridOf: Map<number, number>, tripletQuarters: Set<number>): void {
+  let straight = 0;
+  for (const g of gridOf.values()) if (g === 2 || g === 4) straight++;
+  const trip = tripletQuarters.size;
+  if (trip < TRIPLET_FEEL_MIN || trip < TRIPLET_FEEL_SHARE * (trip + straight)) return;
+  for (const [k, xs] of byQuarter) {
+    const g = gridOf.get(k);
+    if (g === 3 || g === 1) continue;
+    const off = chordOnsets(xs).filter((x) => Math.abs(x) > 0.06 && Math.abs(x - 1) > 0.06);
+    if (!off.length || off.some((x) => Math.abs(x - 1 / 3) > TRIPLET_FEEL_TOL && Math.abs(x - 2 / 3) > TRIPLET_FEEL_TOL)) continue;
+    const e3 = off.reduce((a, x) => a + snapErr(x, 3), 0);
+    const e4 = off.reduce((a, x) => a + snapErr(x, 4), 0);
+    if (e3 > e4) continue;
+    gridOf.set(k, 3);
+    tripletQuarters.add(k);
+  }
+}
+
 export function quantize(raw: RawNote[], rules: SheetLevelRules): Quantized {
   const byQuarter = new Map<number, number[]>();
   for (const r of raw) {
@@ -93,6 +123,7 @@ export function quantize(raw: RawNote[], rules: SheetLevelRules): Quantized {
     gridOf.set(k, g);
     if (g === 3) tripletQuarters.add(k);
   }
+  if (rules.grids.includes(3)) tripletFeel(byQuarter, gridOf, tripletQuarters);
   // quarters without onsets: ends snap to 8ths (quarters on Easy... 8ths too, the minimum there)
   const emptyGrid = 2;
   const snap = (pos: number) => {

@@ -481,9 +481,9 @@ export const ROUTE_META: Record<string, RouteMeta & { h1?: string }> = {
     description: 'Measured accuracy of Piano2Vision’s audio-to-notes models: 94–98% of notes right on recorded concert piano, plus full songs, sheet music reading and speed.',
   },
   '/credits': { title: 'Credits and Licenses | Piano2Vision', h1: 'Credits and licenses', description: 'The AI models, piano samples and open-source libraries Piano2Vision is built on, with their licenses.' },
-  '/privacy': { title: 'Privacy | Piano2Vision', h1: 'Privacy', description: 'What Piano2Vision stores and sends: your songs stay on your device; visit counts only.' },
+  '/privacy': { title: 'Privacy | Piano2Vision', h1: 'Privacy', description: 'What Piano2Vision stores and sends: your songs stay on your device unless you share a link; visit counts only.' },
   '/terms': { title: 'Terms | Piano2Vision', h1: 'Terms', description: 'The terms for using Piano2Vision, a free, non-commercial website.' },
-  '/copyright': { title: 'Copyright | Piano2Vision', h1: 'Copyright', description: 'How to report a copyright problem, and the licenses of Piano2Vision’s code and models.' },
+  '/copyright': { title: 'Copyright | Piano2Vision', h1: 'Copyright', description: 'How to send a copyright notice to have a share link removed, counter-notices, and the licenses of Piano2Vision’s code and models.' },
   '/studio': { title: 'Piano Studio | Piano2Vision', description: HOME.description, noindex: true },
   '/library': { title: 'My Library | Piano2Vision', description: HOME.description, noindex: true },
   '/settings': { title: 'Settings | Piano2Vision', description: HOME.description, noindex: true },
@@ -507,6 +507,18 @@ const norm = (p: string): string => (p.replace(/\/+$/, '') || '/').toLowerCase()
 export function headFor(pathname: string): Head {
   const path = norm(pathname);
   const image = abs('/og-image.png');
+  // a share link (src/pages/Share.tsx; ids are case-sensitive). The server puts the song's title in the
+  // first load's head (netlify/share/core.ts); kept out of search results.
+  const share = /^\/s\/([0-9A-Za-z]{8})\/?$/.exec(pathname);
+  if (share)
+    return {
+      title: 'Shared sheet music | Piano2Vision',
+      description: 'Piano sheet music shared with Piano2Vision: play it, watch the falling notes, and download the PDF, MIDI or MusicXML.',
+      canonical: abs(`/s/${share[1]}`),
+      image,
+      noindex: true,
+      jsonLd: [],
+    };
   if (path === '/' || path === '/index.html')
     return {
       title: HOME.title,
