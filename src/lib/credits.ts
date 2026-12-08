@@ -134,7 +134,7 @@ export const CREDITS: CreditGroup[] = [
         license: 'MIT',
         licenseUrl: LIC.mit,
         url: 'https://github.com/starrytong/SCNet',
-        note: 'int8 ONNX file from huggingface.co/audiojs/scnet, served unmodified from this site with the author’s permission to redistribute converted copies.',
+        note: 'int8 ONNX file from huggingface.co/audiojs/scnet, served unmodified from this site with the author’s permission to redistribute converted copies. What it learned from: this checkpoint was trained on MUSDB18-HQ (Rafii et al., 2019), a set of songs whose terms say “for educational purposes only” and not for commercial use. We use the MIT model file, not the songs; the songs’ terms bound whoever trained it. Piano2Vision is free and makes no money.',
       },
       {
         name: 'Spleeter (2 stems)',

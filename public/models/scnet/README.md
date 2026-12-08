@@ -26,6 +26,15 @@ Redistribution: the weights' author confirmed in https://github.com/starrytong/S
 
 The model was trained on MUSDB18-HQ (Rafii et al., 2019).
 
+## Training data
+
+MUSDB18-HQ's songs are licensed for research and teaching only: "provided for educational purposes only and the
+material contained in them should not be used for any commercial purpose without the express permission of the
+copyright holders" (Zenodo record 3338373). The weights themselves are MIT (above). Our reading, not legal advice:
+the dataset's terms bound whoever trained the model, and we only use the MIT weights, so this is a grey area rather
+than a clear break. Piano2Vision is free and makes no money. If the site ever charges, shows ads or takes sponsors,
+review this model first (a replacement would need a splitter trained on other data). The credits page says the same.
+
 ## Citation
 
 ```bibtex
