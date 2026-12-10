@@ -16,10 +16,12 @@
 export type PianoModelId = 'fast' | 'normal' | 'high';
 
 /**
- * Every model the piano worker can run: the three piano solo models and the band model ('band': the Normal
- * model trained further on band songs, used by "Full song"; never offered as a piano solo choice).
+ * Every model the piano worker can run: the three piano solo models, the band cover model ('cover': makes the
+ * piano cover of a whole band song, used by "Full song") and the older band model ('band': the Normal model
+ * trained further on band songs; "Full song" falls back to it when the cover model cannot run). The last two are
+ * never offered as piano solo choices.
  */
-export type ModelKey = PianoModelId | 'band';
+export type ModelKey = PianoModelId | 'band' | 'cover';
 
 export const PIANO_MODEL_IDS: readonly PianoModelId[] = ['fast', 'normal', 'high'];
 
@@ -146,8 +148,34 @@ export const BAND_MODEL: PianoModelInfo = {
  */
 export const BAND_CONSTRAINED_MAX_SECONDS = 10 * 60;
 
-/** Every model by key (the piano solo ones and the band model). */
-export const MODELS: Record<ModelKey, PianoModelInfo> = { ...PIANO_MODELS, band: BAND_MODEL };
+/**
+ * The band cover model ("Full song" with the band model): the same network as the band model (2.5 M numbers, the
+ * same speed and memory) with two more outputs, `beat` and `downbeat` [1, 1001] (0..1 at 100 frames/s), trained
+ * from scratch by the owner on Slakh2100-redux (CC BY 4.0) and POP909 (MIT) to write a piano cover you can play: the
+ * tune on top in the right hand, the bass and chords in the left (public/models/c1/README.md). It hears the whole
+ * recording (drums and singer included): its notes are the cover (music/modelCover.ts) and its beat outputs give the
+ * beats and bar lines (music/c1Beats.ts). No non-commercial data, so its weights are AGPL-3.0-only like the app.
+ * Thresholds: the band model's (onset 0.3).
+ */
+export const COVER_MODEL: PianoModelInfo = {
+  id: 'cover',
+  label: 'Band model',
+  path: 'models/c1/band-cover.fp16.onnx',
+  sha256: 'a21ab9530476b2ae5564912a1c1bff4fb5e6e2bde658f114f1de0723bdb02488',
+  bytes: 6_086_775,
+  cachePrefix: 'piano2vision-band-cover-',
+  // 2026-12-10, whole app (production build, 3 threads): 6.5-10.7 s per minute of audio from loading the model to
+  // the saved song (median 7.1 on the 20 Slakh clips, 8.2 on the 25 sung mixes), so 8 with 3 threads; the band
+  // model's 1- and 2-thread figures scaled the same way
+  secondsPerMinute: [18, 18, 11, 8, 8],
+  memBaseMB: 330,
+  memPerSecondMB: 0.25,
+  license: 'AGPL-3.0-only',
+  thresholds: SMALL_THRESHOLDS,
+};
+
+/** Every model by key (the piano solo ones, the band model and the band cover model). */
+export const MODELS: Record<ModelKey, PianoModelInfo> = { ...PIANO_MODELS, band: BAND_MODEL, cover: COVER_MODEL };
 
 /** Any stored value -> a model id ('normal' unless it is one of the three). */
 export function asPianoModelId(v: unknown): PianoModelId {

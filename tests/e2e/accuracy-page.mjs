@@ -73,13 +73,13 @@ try {
       check(`${name}: "${heading}" with its table`, ok);
     }
     const band = await page.getByTestId('band-model-section').innerText();
-    check(`${name}: band model 43% → 65%`, /43%\s+65%/.test(band));
+    check(`${name}: band model tune 68% → 75%, singer 44% → 58%`, /68%\s+75%/.test(band) && /44%\s+58%/.test(band));
     const older = await page.getByText('Measured on 2026-11-11 with the older Full song method, before the band model.').count();
     check(`${name}: older-method sections say so`, older >= 3, `${older} notes`);
     const dates = page.getByTestId('test-dates');
     await dates.scrollIntoViewIfNeeded();
     const dt = await dates.innerText();
-    check(`${name}: footer lists the test dates`, dt.includes('2026-11-11') && dt.includes('Band model: 2026-12-05') && (await dates.locator('li').count()) === 8);
+    check(`${name}: footer lists the test dates`, dt.includes('2026-11-11') && dt.includes('Band model: 2026-12-05') && dt.includes('Band cover model: 2026-12-10') && (await dates.locator('li').count()) === 9);
     check(`${name}: no single "Last updated" date`, (await page.getByText(/^Last updated/).count()) === 0);
     await page.getByTestId('band-model-section').scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(shots, `accuracy-band-${name.toLowerCase()}.png`) });

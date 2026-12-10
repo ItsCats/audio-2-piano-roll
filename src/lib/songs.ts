@@ -63,7 +63,9 @@ export function arrangementOptions(song: { transcription: TranscriptionInfo; aut
     ...(song.noteLength === 'played' ? { easyAsHeard: true } : {}),
     ...(fromWholeSong(t) ? { handLimits: true } : {}),
     ...(isAudioSong(song) && t.estimated ? { quarterGrid: true } : {}),
-    ...(fromWholeSong(t) && song.pianoCover ? { cover: true, ...(song.coverStyle && song.coverStyle !== 'auto' ? { coverStyle: song.coverStyle } : {}) } : {}),
+    ...(fromWholeSong(t) && song.pianoCover
+      ? { cover: true, ...(t.bandModel?.cover ? { modelCover: true } : {}), ...(song.coverStyle && song.coverStyle !== 'auto' ? { coverStyle: song.coverStyle } : {}) }
+      : {}),
   };
 }
 

@@ -34,6 +34,7 @@ import { BASS_FOLD, DRUM_HIT_RULE, RESTRIKE, TAIL_GATE, mergeContinuations, merg
 import { assignHands } from '../music/hands';
 import { asPlayed } from '../music/noteLength';
 import { estimateTempo } from '../music/beats';
+import { c1Tempo } from '../music/c1Beats';
 import { detectKey } from '../music/theory';
 import { addExtraLead, recoverLead, type LeadRecoveryOptions } from '../music/leadRecovery';
 import { PIANO_BLEND, blendFills, blendRestrikes, blendLeadCandidates, octaveFixes, packSpecNotes, prepareSpecialist, riffPassages, specNotesFromOutputs, unpackSpecNotes, type BlendEvidence, type SpecNote } from '../music/pianoBlend';
@@ -287,6 +288,14 @@ export interface TranscribeOptions {
   bandModel?: boolean;
   /** the band model's file, instead of the shipped one (tests) */
   bandModelUrl?: string;
+  /**
+   * With `bandModel`: the band cover model makes the cover (pianoSpecialist/models.ts COVER_MODEL, on the whole
+   * recording; its notes are the cover and its beat outputs the bar lines). Default on; false: the older band
+   * model's notes, arranged by Cover v2 (tests, measurements). A failure falls back to the older band model.
+   */
+  coverModel?: boolean;
+  /** the band cover model's file, instead of the shipped one (tests) */
+  coverModelUrl?: string;
   /**
    * Which piano solo model engine 'piano-specialist' runs (pianoSpecialist/models.ts): 'fast', 'normal' (small
    * students of the high-accuracy model) or 'high' (default). The "Full song + piano model" blend always uses 'high'.
@@ -1017,7 +1026,8 @@ export async function transcribeAudio(
 ): Promise<TranscriptionResult> {
   try {
     const result = await transcribeAudioOnce(blob, params, onProgress, signal, opts);
-    if (opts.modelBars !== false && result.notes.length) {
+    // (the band cover model's own beats and bar lines are kept as they are)
+    if (opts.modelBars !== false && result.notes.length && !result.info.bandModel?.beats) {
       onProgress({ stage: 'arranging', progress: null, detail: 'Finding the bar lines' });
       result.tempo = await withModelBars(result.tempo, result.notes, result.duration, signal);
     }
@@ -1090,6 +1100,13 @@ async function transcribeAudioOnce(
     for (let i = 0; i < other.length; i++) other[i] = sep.accomp[i] - (sep.bass[i] ?? 0);
     if (vocalsBack) addVocalsInto(other, sep.vocals);
   }
+  // "Full song" with the band model: the band cover model hears the whole recording (drums and singer included), at
+  // its 16 kHz, copied before the accompaniment takes the mix's place below
+  let mix16: Float32Array | null = null;
+  if (opts.bandModel && opts.coverModel !== false) {
+    mix16 = await resampleToAsync(audio, BP_SAMPLE_RATE, SPECIALIST_SAMPLE_RATE, { signal });
+    normalise(mix16);
+  }
   // the fast split found no singing (or no sung line): its accompaniment plus its vocals is the mix itself
   // (drums included), so the band model hears the whole recording, as without separation
   const wholeMix = !!sep && vocalsBack && sep.engine === 'spleeter-browser';
@@ -1100,9 +1117,27 @@ async function transcribeAudioOnce(
   }
   normalise(audio);
 
-  // ---- "Full song" with the band model: the instruments from the band model, the sung line on top
-  if (opts.bandModel) {
+  // ---- "Full song" with the band model: the band cover model's cover of the whole recording, the sung line on top
+  // (music/modelCover.ts); if it cannot run, the older band model's notes on the accompaniment (Cover v2 arranges them)
+  let bandPhase = false;
+  if (opts.bandModel && mix16) {
     opts.onPhase?.('band-model');
+    bandPhase = true;
+    if (device && isMemoryConstrained(device)) transcriber.releaseIfIdle();
+    const input = mix16;
+    mix16 = null;
+    try {
+      const cover = await runCoverModel(input, duration, onProgress, signal, opts.coverModelUrl);
+      opts.onPhase?.('band-model-done');
+      return coverResult(cover, melody, duration, params, warnings, t0, sep, vocalsBack, vocal, separationFailure);
+    } catch (err) {
+      if (signal?.aborted || (err as Error)?.name === 'AbortError') throw aborted();
+      console.warn('[transcription] band cover model failed', specialistFailureMessage(err, 'band'), err);
+      warnings.push(COVER_MODEL_FAILED);
+    }
+  }
+  if (opts.bandModel) {
+    if (!bandPhase) opts.onPhase?.('band-model');
     // on phones the Basic Pitch worker's memory (only ever grows) is let go before the bigger model loads
     if (device && isMemoryConstrained(device)) transcriber.releaseIfIdle();
     try {
@@ -1513,6 +1548,107 @@ function bandResult(
       backend: band.threads > 1 ? `wasm (${band.threads} threads)` : 'wasm',
       processingMs: Math.round(performance.now() - t0),
       bandModel: { v: 1, status: 'ok' },
+      ...(sep
+        ? {
+            separated: true,
+            separation: {
+              engine: sep.engine,
+              vocals: melody.length > 0,
+              ...(vocalsBack ? { vocalsInAccomp: true } : {}),
+              ms: Math.round(sep.ms),
+              ...(sep.threads ? { threads: sep.threads } : {}),
+            },
+          }
+        : {}),
+      warnings,
+    },
+    ...(separationFailure ? { separationFailure } : {}),
+  };
+}
+
+// ---------------------------------------------------------------- "Full song" with the band cover model
+
+/** Shown when the band cover model could not run (the song gets the older band model's notes, arranged by Cover v2). */
+export const COVER_MODEL_FAILED = 'The band model could not make its piano cover, so this song uses the earlier band model method.';
+
+/** Progress text of the band cover model run. */
+export function coverDetail(e: { stage: 'loading-model' | 'analyzing'; loaded?: number; total?: number; done?: number; segments?: number }): string {
+  if (e.stage === 'loading-model') return bandDetail(e);
+  return e.segments ? `Arranging the band for piano (part ${Math.min(e.segments, (e.done ?? 0) + 1)} of ${e.segments})` : 'Arranging the band for piano';
+}
+
+/**
+ * The band cover model on the whole recording (16 kHz, handed to its worker): its notes, and its beat outputs when the
+ * file has them. The worker is released afterwards.
+ */
+async function runCoverModel(
+  audio16k: Float32Array,
+  duration: number,
+  onProgress: (e: ProgressEvent) => void,
+  signal: AbortSignal | undefined,
+  modelUrl?: string,
+): Promise<{ notes: Note[]; threads: number; beat?: Float32Array; downbeat?: Float32Array }> {
+  onProgress({ stage: 'analyzing', progress: null, detail: 'Loading the band model' });
+  let runPianoSpecialist: typeof import('../pianoSpecialist').runPianoSpecialist;
+  try {
+    ({ runPianoSpecialist } = await import('../pianoSpecialist'));
+  } catch (err) {
+    throw new Error(SPECIALIST_CODE_FAILED, { cause: err });
+  }
+  if (signal?.aborted) throw aborted();
+  const run = await runPianoSpecialist(
+    audio16k,
+    (e) => onProgress({ stage: 'analyzing', progress: e.stage === 'analyzing' ? e.progress : null, detail: coverDetail(e) }),
+    signal,
+    { release: true, transfer: true, model: 'cover', ...(modelUrl ? { modelUrl } : {}) },
+  );
+  return { notes: specialistNotes(run, duration, 'cover'), threads: run.threads, ...(run.beat && run.downbeat ? { beat: run.beat, downbeat: run.downbeat } : {}) };
+}
+
+/**
+ * The band cover model's notes (and the sung line, when there is one) -> the song's notes: the sung line merged on
+ * top with its collisions removed and the hands assigned (mergeMelody), every note at the model's own loudness. The
+ * cover itself is made from these notes by music/modelCover.ts.
+ */
+export function coverSongNotes(model: Note[], melody: Note[], duration: number): Note[] {
+  return mergeMelody(model, melody, duration);
+}
+
+/**
+ * The import's result for the band cover model. The beats and bar lines come from the model's beat outputs on the
+ * whole recording (c1Tempo); when they hold fewer than 8 beats (or the file has none), from the beat tracker on its
+ * notes, and then the barline model (transcribeAudio).
+ */
+function coverResult(
+  cover: { notes: Note[]; threads: number; beat?: Float32Array; downbeat?: Float32Array },
+  melody: Note[],
+  duration: number,
+  params: ExtractionParams,
+  warnings: string[],
+  t0: number,
+  sep: SeparationResult | null,
+  vocalsBack: boolean,
+  vocal: ModelRun | null,
+  separationFailure: TranscriptionResult['separationFailure'],
+): TranscriptionResult {
+  const notes = coverSongNotes(cover.notes, melody, duration);
+  if (vocal && !melody.length) warnings.push('Singing was detected but no clear melody line could be extracted from it.');
+  if (notes.length === 0) warnings.push('No notes were detected.');
+  const modelTempo = cover.beat && cover.downbeat ? c1Tempo(cover.beat, cover.downbeat, duration) : null;
+  const tempo = modelTempo ?? transcriptionTempo(cover.notes, notes, duration);
+  if (tempo.confidence < 0.15) warnings.push('Tempo could not be detected reliably; the beat grid and quantization may be off.');
+  return {
+    notes,
+    duration,
+    tempo,
+    key: detectKey(notes),
+    info: {
+      method: 'basic-pitch',
+      estimated: true,
+      params,
+      backend: cover.threads > 1 ? `wasm (${cover.threads} threads)` : 'wasm',
+      processingMs: Math.round(performance.now() - t0),
+      bandModel: { v: 1, status: 'ok', cover: true, ...(modelTempo ? { beats: true as const } : {}) },
       ...(sep
         ? {
             separated: true,

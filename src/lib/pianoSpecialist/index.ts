@@ -19,7 +19,7 @@ import { BAND_CONSTRAINED_MAX_SECONDS, MODELS, PIANO_MODELS, type ModelKey } fro
 
 export { PTI_SAMPLE_RATE, PTI_FPS, PTI_CONSTRAINED_MAX_SECONDS, specialistMemoryMB } from './protocol';
 export type { ProgressStage, RunStats } from './protocol';
-export { BAND_CONSTRAINED_MAX_SECONDS, BAND_MODEL, MODELS, PIANO_MODELS, PIANO_MODEL_IDS, asPianoModelId, type ModelKey, type PianoModelId, type PianoModelInfo } from './models';
+export { BAND_CONSTRAINED_MAX_SECONDS, BAND_MODEL, COVER_MODEL, MODELS, PIANO_MODELS, PIANO_MODEL_IDS, asPianoModelId, type ModelKey, type PianoModelId, type PianoModelInfo } from './models';
 
 /**
  * The model file (README.md there) is shipped as PIANO_SPECIALIST_MODEL_PARTS consecutive pieces of
@@ -156,7 +156,7 @@ export function pianoSpecialistSupport(
     };
   }
   // the band model is on by default on every device: phones get a length warning, not a different default
-  if (constrained && model === 'band') return { ...base, available: true, recommended: true, warnAboveSeconds: BAND_CONSTRAINED_MAX_SECONDS };
+  if (constrained && (model === 'band' || model === 'cover')) return { ...base, available: true, recommended: true, warnAboveSeconds: BAND_CONSTRAINED_MAX_SECONDS };
   return { ...base, available: true, recommended: true };
 }
 
@@ -180,6 +180,9 @@ export interface PianoSpecialistResult {
   onset: Float32Array;
   offset: Float32Array;
   velocity: Float32Array;
+  /** the band cover model only: beat / downbeat activations (nFrames each, 0..1 at 100 frames/s) */
+  beat?: Float32Array;
+  downbeat?: Float32Array;
   /** wall time of the whole call (main thread) */
   ms: number;
   threads: number;
@@ -308,6 +311,7 @@ export function runPianoSpecialist(
           onset: m.onset,
           offset: m.offset,
           velocity: m.velocity,
+          ...(m.beat && m.downbeat ? { beat: m.beat, downbeat: m.downbeat } : {}),
           ms: performance.now() - t0,
           threads: m.threads,
           stats: m.stats,

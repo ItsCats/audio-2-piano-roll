@@ -83,6 +83,7 @@ export function songToSharePayload(song: Song, level: Difficulty): SharePayload 
     estimated: t.estimated,
     ...(t.handsFromScore ? { handsFromScore: true as const } : {}),
     ...(fromWholeSong(t) ? { wholeSong: true as const } : {}),
+    ...(fromWholeSong(t) && t.bandModel?.cover ? { modelCover: true as const } : {}),
     ...(song.pianoCover ? { pianoCover: true as const } : {}),
     ...(song.pianoCover && song.coverStyle ? { coverStyle: song.coverStyle } : {}),
     ...(song.autoPedal ? { autoPedal: true as const } : {}),
@@ -144,7 +145,7 @@ export function sharePayloadToSong(p: SharePayload, opts: { id: string; now?: nu
       warnings: [],
       ...(p.handsFromScore ? { handsFromScore: true } : {}),
       // only what decides how levels are built again (songs.ts arrangementOptions)
-      ...(p.wholeSong ? { bandModel: { v: 1 as const, status: 'ok' as const } } : {}),
+      ...(p.wholeSong ? { bandModel: { v: 1 as const, status: 'ok' as const, ...(p.modelCover ? { cover: true as const } : {}) } } : {}),
     },
     base,
     basePedal: hard.pedal.map((x) => ({ ...x })),

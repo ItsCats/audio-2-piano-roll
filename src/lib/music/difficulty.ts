@@ -81,6 +81,7 @@ import {
 import { refineChords, smoothChords } from './coverChords';
 import { coverSections, voteProfiles } from './coverSections';
 import { type CoverStyle, coverLeftHand, patternOf, rightHandStabs } from './coverStyles';
+import { modelCover } from './modelCover';
 
 /**
  * Hand-span pass (music/playability.ts enforcePlayability): no hand holds or strikes notes further
@@ -209,6 +210,12 @@ export interface ArrangementOptions {
    * from the cover too. Absent: 'auto'.
    */
   coverStyle?: CoverStyle;
+  /**
+   * With `cover`: the base is the band cover model's own piano cover (TranscriptionInfo.bandModel `cover`), so the
+   * cover is made from it by music/modelCover.ts (hand limits, the sung line on top, the stretch limit; a style
+   * other than Auto puts its left-hand pattern under the model's right hand) instead of Cover v2 (generateCover).
+   */
+  modelCover?: boolean;
   /**
    * A song made from audio (songs.ts arrangementOptions): Easy, Medium, the cover's simpler levels and
    * the automatic pedal count the grid in quarter notes (tempoFix.ts quarterGrid), whatever time
@@ -492,18 +499,40 @@ export function generateCover(allNotes: Note[], tempo: TempoInfo, duration: numb
 }
 
 /**
+ * The cover's right-hand strikes that carry its tune (each strike's top note is the tune there). With
+ * `underSung` (a band model cover with a sung line, music/modelCover.ts), a strike that starts under a sung note
+ * still held is an accompaniment fill under the singer, not the tune: it is left out, so Easy and Medium hold the
+ * singer's note there.
+ */
+export function tuneStrikes(rh: Note[], underSung = false): Note[][] {
+  const groups = clusterOnsets(rh, 0.04);
+  if (!underSung) return groups;
+  const sung = rh.filter((n) => n.role === 'melody').sort((a, b) => a.start - b.start);
+  if (!sung.length) return groups;
+  const maxDur = Math.max(...sung.map((n) => n.dur));
+  let lo = 0;
+  return groups.filter((g) => {
+    if (g.some((n) => n.role === 'melody')) return true;
+    const t = Math.min(...g.map((n) => n.start));
+    while (lo < sung.length && sung[lo].start + maxDur < t) lo++;
+    for (let i = lo; i < sung.length && sung[i].start < t - 0.04; i++) if (sung[i].start + sung[i].dur > t + 0.03) return false;
+    return true;
+  });
+}
+
+/**
  * Medium of a piano cover, made from the cover itself (so every level is the same arrangement): the
  * cover's tune (its right hand's top note at each strike) with one chord tone under it on the beats,
  * and the cover's bass with the next note of its pattern on each chord's first beat, thinned to
  * quarter notes, then the hand-span pass.
  */
-export function coverMedium(cover: Note[], tempo: TempoInfo): Note[] {
+export function coverMedium(cover: Note[], tempo: TempoInfo, underSung = false): Note[] {
   const onBeat = (t: number) => {
     const b = timeToBeat(tempo.beats, t, tempo.bpm);
     return Math.abs(b - Math.round(b)) * beatPeriodAt(tempo.beats, t, tempo.bpm) <= 0.07;
   };
   const rh: Note[] = [];
-  for (const g of clusterOnsets(cover.filter((n) => n.hand === 'R'), 0.04)) {
+  for (const g of tuneStrikes(cover.filter((n) => n.hand === 'R'), underSung)) {
     const s = [...g].sort((a, b) => b.midi - a.midi);
     const top = s[0];
     rh.push({ ...top, id: newNoteId() });
@@ -537,9 +566,9 @@ export function coverMedium(cover: Note[], tempo: TempoInfo): Note[] {
  * Easy of a piano cover, made from the cover itself: the cover's tune (its right hand's top line) on
  * the 8th grid, isolated octave leaps folded back, over the cover's bass line held beat by beat.
  */
-export function coverEasy(cover: Note[], tempo: TempoInfo, duration: number): Note[] {
+export function coverEasy(cover: Note[], tempo: TempoInfo, duration: number, underSung = false): Note[] {
   const top: Note[] = [];
-  for (const g of clusterOnsets(cover.filter((n) => n.hand === 'R'), 0.04)) top.push(g.reduce((a, b) => (b.midi > a.midi ? b : a)));
+  for (const g of tuneStrikes(cover.filter((n) => n.hand === 'R'), underSung)) top.push(g.reduce((a, b) => (b.midi > a.midi ? b : a)));
   const line = fixOctaveOutliers(easySungLine(top, tempo, 2), 3, EASY_TUNE.octaveFix).map((n) => ({ ...n, id: newNoteId(), hand: 'R' as const }));
   const lh = easyBassLine(cover.filter((n) => n.hand === 'L'), tempo, duration);
   for (const l of lh) {
@@ -832,6 +861,11 @@ export function clampToDuration(notes: Note[], duration: number): Note[] {
     .map((n) => (n.start + n.dur > duration ? { ...n, dur: Math.max(0.03, duration - n.start) } : n));
 }
 
+/** The piano cover of `base` for these options (opts.cover): the band cover model's own, or Cover v2. */
+export function makeCover(base: Note[], tempo: TempoInfo, duration: number, opts: ArrangementOptions): Note[] {
+  return opts.modelCover ? modelCover(base, tempo, duration, opts.coverStyle) : generateCover(base, tempo, duration, opts.coverStyle);
+}
+
 export function generateArrangement(
   difficulty: Difficulty,
   base: Note[],
@@ -843,13 +877,13 @@ export function generateArrangement(
   madeCover?: Note[],
 ): Arrangement {
   const grid = levelGrids(tempo, opts);
-  const cover = opts.cover ? (madeCover ?? generateCover(base, grid.cover, duration, opts.coverStyle)).map((n) => ({ ...n })) : null;
+  const cover = opts.cover ? (madeCover ?? makeCover(base, grid.cover, duration, opts)).map((n) => ({ ...n })) : null;
   const generated = cover
     ? difficulty === 'hard'
       ? cover
       : difficulty === 'medium'
-        ? coverMedium(cover, grid.q)
-        : coverEasy(cover, grid.q, duration)
+        ? coverMedium(cover, grid.q, !!opts.modelCover)
+        : coverEasy(cover, grid.q, duration, !!opts.modelCover)
     : difficulty === 'hard'
       ? generateHard(base, opts)
       : difficulty === 'medium'
@@ -876,7 +910,7 @@ export function generateAllArrangements(
   /** with `opts.cover`: the cover to make the levels from (Easy & Medium from Hard pass Hard's notes) */
   madeCover?: Note[],
 ): Record<Difficulty, Arrangement> {
-  const cover = opts.cover ? (madeCover ?? generateCover(base, levelGrids(tempo, opts).cover, duration, opts.coverStyle)) : undefined;
+  const cover = opts.cover ? (madeCover ?? makeCover(base, levelGrids(tempo, opts).cover, duration, opts)) : undefined;
   return {
     easy: generateArrangement('easy', base, basePedal, tempo, duration, opts, cover),
     medium: generateArrangement('medium', base, basePedal, tempo, duration, opts, cover),

@@ -116,9 +116,10 @@ uses the band model and separation runs in this browser: **Fast** (Spleeter) or 
   v² / (v² + a²), cross-faded over the overlap; the vocals are resynthesised straight at 22.05 kHz (half-rate
   iSTFT), and the accompaniment is the mix minus the vocals (so it keeps the drums). Unit tests: perfect
   reconstruction > 60 dB with a unit mask, no seams between chunks, cancel; a smoke run of the real nets.
-* **Routing** (`pipeline.ts transcribeAudioOnce`): the vocal stem gets the same presence gate as SCNet's; with a sung
-  line the band model hears the accompaniment (drums included: it was trained on full band mixes), and with no
-  singing or no sung line it hears **the whole decoded recording**, exactly as without separation (the fast
+* **Routing** (`pipeline.ts transcribeAudioOnce`): the vocal stem gets the same presence gate as SCNet's and gives the
+  sung line. The band cover model (3b2) always hears the whole recording, whichever splitter ran. The earlier band
+  model (its fallback) hears the accompaniment with a sung line (drums included: it was trained on full band mixes),
+  and with no singing or no sung line **the whole decoded recording**, exactly as without separation (the fast
   split's accompaniment plus its vocals is the mix itself). The progress says "Separating the singing", the song is
   saved with `separation.engine = 'spleeter-browser'` ("singing separated (fast)"), and "Analyze again" counts the
   Splitter as part of the choice.
@@ -145,19 +146,60 @@ uses the band model and separation runs in this browser: **Fast** (Spleeter) or 
 
 ## 3b2. Full song with the band model ("Use the band model", on by default)
 
-Since 2026-12-05 "Full song" (Basic Pitch engine, audio imports) runs **the band model** where the piano worker can run
-(`importStore.ts` `bandModelChoice`, `BAND_MODEL_DEFAULT` true, `bandModelAvailable`; remembered as the `bandModel` import
-pref). It is the Normal piano model trained further on Slakh2100 band songs (`public/models/piano-student/README.md`).
+Since 2026-12-10 "Full song" (Basic Pitch engine, audio imports) runs **the band cover model** where the piano worker
+can run (`importStore.ts` `bandModelChoice`, `BAND_MODEL_DEFAULT` true, `bandModelAvailable`; remembered as the
+`bandModel` import pref). It is our own model, trained from scratch on Slakh2100-redux (CC BY 4.0) and POP909 (MIT) to
+write a playable piano cover and to mark beats and downbeats (`public/models/c1/README.md`, `models.ts COVER_MODEL`,
+AGPL-3.0-only).
 
-* **Flow** (`pipeline.ts transcribeAudioOnce`): separation and the vocal tune line run as before; then, instead of Basic
-  Pitch and the band steps (bass line, stem passes, lead recovery), the band model listens to the accompaniment (the song
-  without vocals or drums when separated, else the whole mix), resampled to 16 kHz (`runBandModel`). `bandNotes` merges
-  the sung line on top (`mergeMelody`) and plays the left hand at 0.6× velocity (`BAND_LEFT_HAND_VELOCITY`; the owner's
-  listening test). `info.method` stays 'basic-pitch' with `info.bandModel = { v: 1, status: 'ok' }`; no posteriors are
-  stored, so "Re-detect" is hidden; auto pedal still applies. The piano-model blend (3c) is not offered with it.
-* **Failure**: any error (download, memory) adds the warning `BAND_MODEL_FAILED` and the older Full song path runs.
-  A crash marker (`piano2vision-band-model-running`) is set while it runs; a tab that dies there turns the choice off
-  on the next load (`checkCrashedBand`).
+* **Flow** (`pipeline.ts transcribeAudioOnce`): before separation replaces the audio with the accompaniment, a 16 kHz
+  copy of the **whole mix** is made. Separation and the vocal tune line run as before; then the cover model hears that
+  whole-mix copy (`runCoverModel`; progress "Arranging the band for piano (part x of y)"). Its notes, with the sung
+  line merged on top (`coverSongNotes` → `mergeMelody`, every note at the model's loudness), are the song's notes.
+  `info.bandModel = { v: 1, status: 'ok', cover: true, beats?: true }`.
+* **Beats and bar lines** (`music/c1Beats.ts c1Tempo`, a port of the training kit's decoder, checked against its
+  Python output in `tests/unit/c1Beats.test.ts`): the beat outputs give a steady beat period, a dynamic-programming
+  beat track, and the bar phase (4 or 3 beats) with the most downbeat activation (`beats: true`; the barline model
+  is skipped). With fewer than 8 beats, or no beat outputs, the beat tracker on the notes and then the barline model
+  are used, as before. Beats are never taken from the separated accompaniment (it has no drums).
+* **The cover** (`music/modelCover.ts`; see "Piano cover" below): the model's notes are Hard after the hand limits,
+  the sung tune on top and a stretch limit that counts held notes.
+* **Failure**: any error (download, memory) adds the warning `COVER_MODEL_FAILED` and the earlier band model runs
+  (below); if that fails too, `BAND_MODEL_FAILED` and the older Full song path. The crash marker
+  (`piano2vision-band-model-running`, `checkCrashedBand`) covers both.
+* **Time** (2026-12-10, production build, headless Chromium, 3 WASM threads, shared 4-core x86 VM): the cover model
+  step, from loading the model to the saved song, took 6.5–10.7 s per minute of audio (median 7.1 on the Slakh
+  clips, 8.2 on the sung mixes; `COVER_MODEL.secondsPerMinute`). Whole import per minute of audio, against the same test run of the earlier band model on 4 band clips and 4 sung mixes: Best quality splitter 57 → 55 s (band) and 85 → 72 s (sung), Fast splitter 14 → 13 s and 25 → 23 s. Over all 45 clips: Best quality 55 s (band) and 66 s (sung), Fast 14 s and 22 s (the sung mixes are short, so loading the models weighs more).
+* **Memory**: the same network as the earlier band model (below), with the same figures; not measured separately.
+* **Measured** (2026-12-10, `run_app.mjs`-style runs of the real app on a production build: the 20 Slakh band test
+  clips, 19 with answer keys, and 25 sung test mixes, both splitters; odd-numbered songs were used for the few
+  tuning choices, even-numbered songs only to confirm). Even half, against the earlier band model + Cover v2:
+
+  | | Best quality splitter | Fast splitter |
+  |---|---|---|
+  | Hard tune notes in the right hand (any octave) | 0.752 → 0.803 | 0.757 → 0.811 |
+  | Hard left hand on the bass pitch class | 0.720 → 0.757 | 0.712 → 0.763 |
+  | Hard pitch-class note F (80 ms, every band note) | 0.752 → 0.782 | 0.741 → 0.775 |
+  | Hard right-hand strikes wider than an octave (held notes counted) | 0.0 % → 0.0 % | 0.1 % → 0.0 % |
+  | Sung mixes: Easy right hand plays the singer (any octave) | 0.443 → 0.580 | 0.421 → 0.547 |
+  | Downbeat F / beat F | 0.702 → 0.778 / 0.744 → 0.792 | 0.731 → 0.778 / 0.771 → 0.792 |
+
+  All songs (both halves): tune 0.677 → 0.750 (Fast 0.701 → 0.766), bass 0.709 → 0.726 (0.697 → 0.730), note F
+  0.765 → 0.780 (0.761 → 0.780), Easy plays the singer 0.444 → 0.576 (0.401 → 0.534), downbeat F 0.615 → 0.719
+  (0.569 → 0.719). The model's notes used directly as the cover scored 3.8 % on wide right-hand strikes and 0.34 on
+  Easy following the singer. Easy in the singer's exact octave fell 0.261 → 0.092: a low voice is played an octave up.
+
+### The earlier band model (the fallback)
+
+Used when the cover model cannot run, and by "Full song" songs made before 2026-12-10. It is the Normal piano model
+trained further on Slakh2100 band songs (`public/models/piano-student/README.md`, `models.ts BAND_MODEL`).
+
+* **Flow**: instead of Basic Pitch and the band steps (bass line, stem passes, lead recovery), the band model listens
+  to the accompaniment (the song without vocals or drums when separated, else the whole mix), resampled to 16 kHz
+  (`runBandModel`). `bandNotes` merges the sung line on top (`mergeMelody`) and plays the left hand at 0.6× velocity
+  (`BAND_LEFT_HAND_VELOCITY`). `info.bandModel = { v: 1, status: 'ok' }`; the cover is Cover v2 (`generateCover`).
+  No posteriors are stored, so "Re-detect" is hidden; auto pedal still applies. The piano-model blend (3c) is not
+  offered with either model.
 * **Memory** (2026-12-08, headless desktop Chromium, 3 WASM threads, the whole app with the band model and no splitter,
   synthetic band mixes): peak tab 558 MB for a 4-minute song, 653 MB for 10 minutes, 826 MB for 20 (about 17 MB more
   per minute; the model's own share is `memBaseMB` 330 + 15 MB a minute). Phones were not measured. On
@@ -334,6 +376,27 @@ sheet takes as it is.
   way out there for now.
 
 ### Piano cover (songs from the band model, `Song.pianoCover`)
+
+**Songs from the band cover model** (3b2, `bandModel.cover`; `ArrangementOptions.modelCover`, `difficulty.ts makeCover`)
+keep the model's own notes as the cover (`music/modelCover.ts`):
+
+* **Hand limits**: Hard's limits for band songs (reach of a ninth, at most five notes per hand, inner and doubled notes
+  dropped first).
+* **Sung tune on top** (`sungOnTop`), when a sung line was found: the line moves by whole phrases into the right hand's
+  register (a low voice up an octave; `rightHandShifts`, low edge C4). The model's right-hand notes within 2 semitones
+  of the sung note sounding at their start go, those above it move down by octaves under it (or go), notes still held
+  into a new sung note are let go there, and the notes under the singer play softer than it. Without singing the
+  model's cover is used as it is.
+* **Stretch limit** (`limitHeldSpan`), counting the notes still held, not only those struck together: the right hand
+  stays within an octave of its top note (the tune; a sung note when one sounds), the left hand within a ninth of its
+  bass. Held inner notes are let go early; struck ones move an octave toward the tune (right hand) or go. The tune
+  note and the bass are never cut.
+* **Easy and Medium** come from the cover (`coverEasy`, `coverMedium`), except that the model's strikes under a sung
+  note still held are treated as fills, not the tune (`tuneStrikes`), so Easy holds the singer's note there.
+* **Styles**: Auto is the model's own left hand. Ballad, Pop, Energetic and Waltz keep the model's right hand and put
+  the style's left-hand pattern under it, on chords found in the model's notes as below.
+
+Measured: see 3b2. Songs from the earlier band model use Cover v2:
 
 Hard is a piano cover (`difficulty.ts generateCover`), and Easy and Medium are made from the cover itself (`coverMedium`, `coverEasy`), so every level is the same arrangement:
 

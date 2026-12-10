@@ -29,7 +29,9 @@
  * 7. The Splitter (Full song with the band model, in this browser): shown on a computer with its default
  *    (SPLITTER_DESKTOP) and on the iPhone on Fast; on Fast the option reads "Separate the singing", the choice
  *    is remembered, and an import runs the fast split ("Separating the singing"), saves it as such and still
- *    follows the singer, with no console (or CSP) errors. `--only splitter` runs just this part.
+ *    follows the singer; the band model makes the piano cover ("Arranging the band for piano") with its own
+ *    beats, and Hard's right hand stays within an octave counting held notes; no console (or CSP) errors.
+ *    `--only splitter` runs just this part.
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -182,7 +184,7 @@ const readSong = (page, id) =>
           const g = r.result.transaction('songs').objectStore('songs').get(id);
           g.onsuccess = () => {
             const s = g.result;
-            resolve(s ? { transcription: s.transcription, base: s.base.map((n) => ({ midi: n.midi, start: n.start, role: n.role ?? null })), hard: s.arrangements.hard.notes.map((n) => ({ midi: n.midi, start: n.start, role: n.role ?? null })) } : null);
+            resolve(s ? { transcription: s.transcription, base: s.base.map((n) => ({ midi: n.midi, start: n.start, role: n.role ?? null })), hard: s.arrangements.hard.notes.map((n) => ({ midi: n.midi, start: n.start, dur: n.dur, hand: n.hand, role: n.role ?? null })), bpm: s.tempo.bpm } : null);
           };
         };
       }),
@@ -400,6 +402,20 @@ try {
     check(r.seen.some((l) => /^Separating the singing/.test(l)), 'splitter   ', 'the card said "Separating the singing"');
     check(sp?.engine === 'spleeter-browser' && sp.vocals === true && r.song.transcription.bandModel?.status === 'ok', 'splitter   ', 'saved: fast split, band model');
     check(melody > 0, 'splitter   ', `follows the singer (${melody} sung melody notes)`);
+    // the band cover model made the cover, with its own beats, and Hard's hands stay in reach counting held notes
+    check(r.song.transcription.bandModel?.cover === true && r.seen.some((l) => /Arranging the band for piano/.test(l)), 'splitter   ', 'the band model made the piano cover ("Arranging the band for piano")');
+    check(r.song.transcription.bandModel?.beats === true, 'splitter   ', `beats and bar lines from the band model (${Math.round(r.song.bpm)} BPM)`);
+    const wide = (hand, span) => {
+      const ns = r.song.hard.filter((n) => n.hand === hand);
+      let bad = 0;
+      for (const o of ns) {
+        const t = o.start + 0.03;
+        const on = ns.filter((n) => n.start <= t && n.start + n.dur > t).map((n) => n.midi);
+        if (Math.max(...on) - Math.min(...on) > span) bad++;
+      }
+      return bad / Math.max(1, ns.length);
+    };
+    check(wide('R', 12) <= 0.005, 'splitter   ', `Hard: right hand within an octave (${(wide('R', 12) * 100).toFixed(1)}% wider)`);
     check((await sideScroll(page)) <= 0, 'splitter   ', 'no sideways scroll');
     check(!errors.length, 'splitter   ', errors.length ? `console errors: ${errors.slice(0, 3).join(' | ')}` : 'no console errors');
     await ctx.close();

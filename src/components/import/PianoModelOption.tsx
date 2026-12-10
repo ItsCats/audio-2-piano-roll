@@ -5,7 +5,7 @@ import { bandModelAvailable, bandModelChoice, pageBlendEnv, pianoBlendAvailabili
 import { useSeparationChoice } from './SeparationOption';
 import { PIANO_MODEL_IDS, PIANO_MODELS, pianoSpecialistSupport, type PianoModelId, type PianoSpecialistSupport } from '../../lib/pianoSpecialist';
 import type { TranscriptionEngine } from '../../lib/transcription/pipeline';
-import { COVER_STYLES } from '../../lib/music/coverStyles';
+import { COVER_STYLES, coverStyleHint } from '../../lib/music/coverStyles';
 
 /**
  * The piano solo model picker for the "Piano solo" preset (lib/pianoSpecialist): Fast, Normal (the
@@ -103,7 +103,7 @@ export function useBandModelChoice(opts: { preset?: PresetId } = {}): {
   const preset = opts.preset ?? global;
   const prefs = useImport((s) => s.prefs);
   const setPref = useImport((s) => s.setBandModelPref);
-  const support = useMemo(() => pianoSpecialistSupport(undefined, undefined, undefined, 'band'), []);
+  const support = useMemo(() => pianoSpecialistSupport(undefined, undefined, undefined, 'cover'), []);
   const available = useMemo(() => bandModelAvailable(), []);
   return {
     offered: preset === 'mix',
@@ -156,7 +156,7 @@ export function BandModelOption({ className, preset, seconds }: { className?: st
         <span className="text-[13px] font-medium text-ink-50">Use the band model (recommended)</span>
         <span id="band-model-hint" className="flex flex-col gap-0.5 text-[12px] leading-relaxed text-ink-300">
           <span>
-            {`Turns guitars, bass, keys and strings into piano notes, with the singer’s tune on top. Gets about 65% of notes right on our band test songs (older method: about 43%). Adds ${perMinuteText(estSecondsPerMinute)} per minute of song; downloads ${downloadMB} MB once.`}
+            {`Turns the whole band into a piano cover you can play, with the singer’s tune on top and each hand within reach. On our test songs its right hand plays 75% of the tune notes (before: 68%), and Easy follows the singer 58% of the time (before: 44%). Adds ${perMinuteText(estSecondsPerMinute)} per minute of song; downloads ${downloadMB} MB once.`}
           </span>
           {memoryNote && (
             <span className="text-warn" data-testid="band-model-memory">
@@ -245,7 +245,7 @@ function CoverStyleOption() {
             type="button"
             role="radio"
             aria-checked={value === c.id}
-            title={c.hint}
+            title={coverStyleHint(c.id, true)}
             onClick={() => setValue(c.id)}
             className={cn(
               'focus-ring h-7 rounded-full border px-3 text-[12px] font-medium transition-colors duration-150',
@@ -256,7 +256,7 @@ function CoverStyleOption() {
           </button>
         ))}
       </div>
-      <span className="text-[12px] leading-relaxed text-ink-400">{COVER_STYLES.find((c) => c.id === value)?.hint} You can change it later in the Studio&apos;s Notes tab.</span>
+      <span className="text-[12px] leading-relaxed text-ink-400">{coverStyleHint(value, true)} You can change it later in the Studio&apos;s Notes tab.</span>
     </div>
   );
 }

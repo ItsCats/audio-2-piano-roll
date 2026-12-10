@@ -22,13 +22,13 @@
  * "Basic model" = Basic Pitch, which "Piano solo" used before (and still uses where the piano models can't run).
  *
  * Later sections (2026-12-08 refresh) copy figures measured elsewhere, not a new run of the round-2 songs:
- * BAND_MODEL_EFFECT (pianoSpecialist/models.ts BAND_MODEL, docs/TRANSCRIPTION.md 3b2 and "Fast split"),
+ * BAND_MODEL_EFFECT (pianoSpecialist/models.ts COVER_MODEL, public/models/c1/README.md, docs/TRANSCRIPTION.md 3b2),
  * BARS_FROM_NOTES (public/models/barnet/README.md, theory.ts detectKey) and GUITAR_EFFECT (docs/TRANSCRIPTION.md 3e).
  * The round-2 song sections (the five sung songs, the instrumental track, separation, playability, speed) were
  * measured with the Full song method before the band model; they say so. TEST_DATES lists when each part was
  * measured; ACCURACY_UPDATED is when the page last changed.
  */
-export const ACCURACY_UPDATED = '2026-12-08';
+export const ACCURACY_UPDATED = '2026-12-10';
 
 /** When each part of the page was measured (shown in the footer, oldest first). */
 export const TEST_DATES: { what: string; date: string }[] = [
@@ -40,6 +40,7 @@ export const TEST_DATES: { what: string; date: string }[] = [
   { what: 'Fast and Normal piano models', date: '2026-12-04' },
   { what: 'Band model', date: '2026-12-05' },
   { what: 'Splitters with the band model, bars and time signatures', date: '2026-12-08' },
+  { what: 'Band cover model', date: '2026-12-10' },
 ];
 
 export interface GlanceCard {
@@ -337,16 +338,18 @@ export const INSTRUMENTAL = {
 export const BAND_MODEL_EFFECT = {
   title: 'Full song with the band model (the default)',
   intro:
-    'Since December 5, “Full song” uses the band model: our Normal piano model trained further on band songs, so it writes guitars, bass, keys and strings as piano notes, with the singer’s tune on top. Measured on 19 band songs made from MIDI files (Slakh2100), so every note is known. The model never trained on them.',
+    'Since December 10, “Full song” uses our band cover model. It listens to the whole song, drums and singer included, and writes a piano cover you can play; it also finds the beats and bar lines. The singer’s tune, found in the separated singing, goes on top of the right hand. Measured through the app on 20 band songs made from MIDI files (Slakh2100), so every note is known, and on 25 test mixes of a real singer over a band song. The model never trained on any of them. “Before” is the earlier band model with our cover arranger (December 8).',
   rows: [
-    { what: 'Notes right, every instrument except the drums', before: '43%', after: '65%', note: '19 band songs. Older method with the piano-model option: 48%. Normal piano model alone: 50%. The band model did better on all 19 songs.' },
-    { what: 'The same, with the Fast splitter', before: 'n/a', after: '65%', note: 'Best quality splitter: 66%' },
-    { what: 'Easy right hand plays the singer’s note', before: '50%', after: '49% / 43%', note: 'The 5 songs with a singer above. Band model with the Best quality / Fast splitter (2026-12-08); older method 2026-11-11.' },
-    { what: 'Band model time per minute of song', before: 'n/a', after: '≈ 7–12 s', note: '3 threads, after the splitter. The Fast splitter takes 3–5 s per minute, Best quality 34–37 s.' },
-    { what: 'Peak memory of the browser tab', before: '1.9–2.2 GB', after: '0.6–0.8 GB', note: 'With the Fast splitter, 4–5-minute songs (Best quality: 2.1–2.2 GB). Band model without a splitter: 0.56 GB for 4 minutes, 0.83 GB for 20.' },
+    { what: 'Hard: the right hand plays the tune', before: '68%', after: '75%', note: 'Tune notes played in any octave, 19 scored band songs, Best quality splitter. Fast splitter: 70% → 77%.' },
+    { what: 'Hard: the left hand plays the bass note', before: '71%', after: '73%', note: 'Fast splitter: 70% → 73%.' },
+    { what: 'Easy right hand plays the singer’s note', before: '44%', after: '58%', note: '25 sung mixes, Best quality splitter. Fast splitter: 40% → 53%. In the singer’s exact octave: 26% → 9%, because a low voice is played an octave up.' },
+    { what: 'Bar lines start on beat 1', before: '62%', after: '72%', note: 'Downbeats found (F-score), band songs. The beats now come from the band model hearing the whole song, so both splitters score the same (Fast splitter before: 57%).' },
+    { what: 'Whole import time per minute of song', before: '57 s', after: '55 s', note: 'Band songs, Best quality splitter, both run the same way on the same computer. Fast splitter: 14 → 13 s. Sung mixes: 85 → 72 s (Best quality), 25 → 23 s (Fast).' },
   ] as CompareRow[],
   notes: [
-    'These band songs are played by sampled instruments from MIDI and have no singing, so real recordings with effects and a singer will score lower. We have not yet measured the band model on the instrumental track above or on the playable-levels checks.',
+    'Hand stretch: Hard’s right hand now stays within an octave even counting the notes still held (0% of strikes wider; with the model’s notes used as they are: 4%). The left hand stays within a ninth.',
+    'Hard’s notes that match a note the band plays (any octave, within 80 ms): 77% → 78% (Fast splitter: 76% → 78%). This is not the same test as the earlier “65% of notes right”, which counted every note the band model heard before the cover was made.',
+    'These band songs are played by sampled instruments from MIDI, and the singers sing over a different song than the band plays, so real recordings will score lower.',
     'Phones use the Fast splitter by default. The band model has not been measured on a phone yet; on phones the Import page warns about songs over 10 minutes.',
   ],
 };

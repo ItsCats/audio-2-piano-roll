@@ -117,6 +117,9 @@ export interface ResultMessage {
   onset: Float32Array;
   offset: Float32Array;
   velocity: Float32Array;
+  /** models with 'beat' / 'downbeat' outputs (the band cover model): nFrames activations each, 0..1 at 100 frames/s */
+  beat?: Float32Array;
+  downbeat?: Float32Array;
   /** wall time of the job in the worker */
   ms: number;
   /** WASM threads onnxruntime ran with */
@@ -172,9 +175,9 @@ export function keptFrames(i: number, segments: number): { from: number; to: num
 }
 
 /** Copy the kept frames of one segment's [1001 x 88] output into the deframed [nFrames x 88] map. */
-export function placeSegment(out: Float32Array, seg: Float32Array, i: number, segments: number): void {
+export function placeSegment(out: Float32Array, seg: Float32Array, i: number, segments: number, width = PTI_PITCHES): void {
   const { from, to, dest } = keptFrames(i, segments);
-  out.set(seg.subarray(from * PTI_PITCHES, to * PTI_PITCHES), dest * PTI_PITCHES);
+  out.set(seg.subarray(from * width, to * width), dest * width);
 }
 
 /** One 160000-sample model input starting at `start` (zeros past the end of `audio`). */

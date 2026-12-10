@@ -24,15 +24,21 @@ describe('Accuracy page refresh (2026-12-08)', () => {
   });
 
   it('band model figures match the Import page and the model notes', () => {
-    const [notes] = BAND_MODEL_EFFECT.rows;
-    expect([notes.before, notes.after]).toEqual(['43%', '65%']);
+    const [tune, bass, singer, bars] = BAND_MODEL_EFFECT.rows;
+    expect([tune.before, tune.after]).toEqual(['68%', '75%']);
+    expect([bass.before, bass.after]).toEqual(['71%', '73%']);
+    expect([singer.before, singer.after]).toEqual(['44%', '58%']);
+    expect([bars.before, bars.after]).toEqual(['62%', '72%']);
     // the Import page's checkbox says the same
-    expect(read('src/components/import/PianoModelOption.tsx')).toContain('Gets about 65% of notes right on our band test songs (older method: about 43%)');
-    // models.ts: band 0.654, Basic Pitch Full song 0.426, with the blend 0.480, Normal 0.501
-    const models = read('src/lib/pianoSpecialist/models.ts');
-    for (const x of ['0.654', '0.426', '0.480', '0.501']) expect(models).toContain(x);
-    expect(notes.note).toContain('48%');
-    expect(notes.note).toContain('50%');
+    expect(read('src/components/import/PianoModelOption.tsx')).toContain('its right hand plays 75% of the tune notes (before: 68%), and Easy follows the singer 58% of the time (before: 44%)');
+    // the model notes and the docs hold the measurements behind them
+    const readme = read('public/models/c1/README.md');
+    for (const x of ['0.691 / 0.803', '0.692 / 0.757', '0.573 / 0.580', '0.660 / 0.778']) expect(readme).toContain(x);
+    const doc = read('docs/TRANSCRIPTION.md');
+    for (const x of ['tune 0.677 → 0.750', 'bass 0.709 → 0.726', 'Easy plays the singer 0.444 → 0.576', 'downbeat F 0.615 → 0.719']) expect(doc).toContain(x);
+    // no placeholders left, and no model identifiers or test-song titles on the page
+    const page = JSON.stringify(BAND_MODEL_EFFECT);
+    expect(page).not.toMatch(/@@|C1|onnx|Track000/);
     // the phone limit the notes mention
     expect(BAND_MODEL_EFFECT.notes.join(' ')).toContain(`over ${BAND_CONSTRAINED_MAX_SECONDS / 60} minutes`);
     // the sung-song recheck with the band model is said where the old numbers are

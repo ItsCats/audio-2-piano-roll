@@ -142,9 +142,18 @@ describe('the Splitter in the pipeline', () => {
     expect(details).toContain(P.FAST_SPLIT_SEPARATING);
     expect(details).toContain('Separating the singing: part 1 of 2');
     expect(r.info.separation).toMatchObject({ engine: 'spleeter-browser', vocals: true, ms: 900 });
-    expect(r.info.bandModel).toEqual({ v: 1, status: 'ok' });
-    // the vocal pass heard the vocal stem; with a sung line the band model hears the accompaniment only
+    expect(r.info.bandModel).toEqual({ v: 1, status: 'ok', cover: true });
+    // the vocal pass heard the vocal stem; the band cover model hears the whole decoded recording
     expect(corr(FakeWorker.heard[0], vocals)).toBeGreaterThan(0.999);
+    expect(vi.mocked(specialist.runPianoSpecialist).mock.calls[0][3]).toMatchObject({ model: 'cover' });
+    expect(heardTone(55)).toBeGreaterThan(0.4);
+    expect(heardTone(440)).toBeGreaterThan(0.5);
+  });
+
+  it('Fast, with the earlier band model (coverModel off): with a sung line it hears the accompaniment only', async () => {
+    vi.mocked(separation.separateFast).mockResolvedValue(sepResult('spleeter-browser', true));
+    const r = await P.transcribeAudio(blob(), mix, () => {}, undefined, { separate: true, bandModel: true, coverModel: false, splitter: 'fast' });
+    expect(r.info.bandModel).toEqual({ v: 1, status: 'ok' });
     expect(heardTone(440)).toBeGreaterThan(0.99);
     expect(Math.abs(heardTone(55))).toBeLessThan(0.01);
     expect(Math.abs(heardTone(660))).toBeLessThan(0.01);
@@ -166,7 +175,11 @@ describe('the Splitter in the pipeline', () => {
     expect(separation.separateStems).toHaveBeenCalledTimes(1);
     expect(separation.separateFast).not.toHaveBeenCalled();
     expect(r.info.separation).toMatchObject({ engine: 'scnet-browser' });
-    // SCNet's accompaniment plus its vocal stem, not the decoded mix
+    // the band cover model hears the decoded mix, never SCNet's accompaniment
+    expect(heardTone(55)).toBeGreaterThan(0.4);
+    // the earlier band model: SCNet's accompaniment plus its vocal stem, not the decoded mix
+    vi.mocked(specialist.runPianoSpecialist).mockClear();
+    await P.transcribeAudio(blob(), mix, () => {}, undefined, { separate: true, bandModel: true, coverModel: false, splitter: 'best' });
     expect(Math.abs(heardTone(55))).toBeLessThan(0.01);
     vi.mocked(separation.separateStems).mockClear();
     await P.transcribeAudio(blob(), mix, () => {}, undefined, { separate: true, bandModel: true });

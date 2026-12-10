@@ -34,6 +34,20 @@ export const COVER_STYLES: readonly { id: CoverStyle; label: string; hint: strin
   { id: 'waltz', label: 'Waltz', hint: 'For songs in 3/4: bass on beat 1 and chords on the other beats (oom-pah-pah).' },
 ];
 
+/**
+ * What a style plays, for a song whose cover the band model made (TranscriptionInfo.bandModel.cover):
+ * Auto keeps the model's own piano part; the other styles keep its right hand and play their left-hand
+ * pattern under it (modelCover.ts styledCover).
+ */
+export const MODEL_COVER_AUTO_HINT = 'The band model’s own piano part: its left hand follows the band’s bass and rhythm.';
+
+export function coverStyleHint(style: CoverStyle | undefined, modelCover = false): string | undefined {
+  const id = style ?? 'auto';
+  if (modelCover && id === 'auto') return MODEL_COVER_AUTO_HINT;
+  const hint = COVER_STYLES.find((c) => c.id === id)?.hint;
+  return hint && modelCover ? `${hint} The band model’s right hand stays on top.` : hint;
+}
+
 /** The left-hand texture a style plays in a meter. */
 export type LhPattern = 'groove' | 'ballad' | 'pop' | 'energetic' | 'waltz';
 

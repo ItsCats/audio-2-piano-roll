@@ -4,7 +4,7 @@ import type { PresetId } from '../../state/importStore';
 
 export const PRESET_DESCRIPTIONS: Record<PresetId, string> = {
   piano: 'Best for solo piano recordings. Tuned to ignore ringing strings and reverb.',
-  mix: 'For full songs with vocals, drums and band. Follows sustained melody lines.',
+  mix: 'For full songs with vocals, drums and band. Writes a piano cover with the singer’s tune on top.',
   sensitive: 'Catches quiet and fast notes, at the cost of more false notes to clean up.',
   custom: 'Your custom thresholds from Settings.',
 };

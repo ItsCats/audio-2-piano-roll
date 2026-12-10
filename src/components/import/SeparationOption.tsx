@@ -111,7 +111,7 @@ const EXPLAIN_PIANO_SERVER = `${PIANO_WHAT} Runs on your processing server.`;
 export const PIANO_PART_LIMITS = 'Guitars, synths and other instruments stay in: the separation can’t tell them apart from the piano.';
 
 const explainFast = (est: number) =>
-  `The right hand follows the singer, and the band model hears the instruments without the voice. Downloads a ${spleeterDownloadMB()} MB model once and takes ${fastSplitTime(est)} per minute of song`;
+  `The right hand follows the singer’s tune, and the band model arranges the rest. Downloads a ${spleeterDownloadMB()} MB model once and takes ${fastSplitTime(est)} per minute of song`;
 
 /**
  * The checkbox's words: "Remove singing and drums" under Piano solo (`piano`), "Separate the singing"
