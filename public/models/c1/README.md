@@ -16,7 +16,7 @@ shared with the piano models), `src/lib/transcription/pipeline.ts` (where it run
 | Input | `audio` [1, 160000] float32: 10 s of 16 kHz mono |
 | Outputs | `frame`, `onset`, `offset`, `velocity` [1, 1001, 88] at 100 frames/s, pitch 0 = MIDI 21 (as the piano models); `beat`, `downbeat` [1, 1001] (0..1) |
 | Note thresholds | onset 0.3, offset 0.2, frame 0.3 (the band model's) |
-| License | AGPL-3.0-only, like the app (see [LICENSE](LICENSE)) |
+| License | CC BY 4.0, separate from the app's AGPL code (see [LICENSE](LICENSE)); also published as [ItsCats/band-to-piano-cover](https://huggingface.co/ItsCats/band-to-piano-cover) |
 
 ## How it was made
 

@@ -48,7 +48,7 @@ describe('"Full song" with the band model', () => {
     }
     const readme = fs.readFileSync(path.join(root, 'public/models/c1/README.md'), 'utf8');
     for (const x of ['Slakh2100', 'CC BY 4.0', 'POP909', 'MIT']) expect(readme).toContain(x);
-    expect(fs.readFileSync(path.join(root, 'public/models/c1/LICENSE'), 'utf8')).toContain('AGPL-3.0-only');
+    expect(fs.readFileSync(path.join(root, 'public/models/c1/LICENSE'), 'utf8')).toContain('licensed under the Creative');
     expect(fs.readFileSync(path.join(root, 'netlify.toml'), 'utf8')).toContain('for = "/models/c1/*.onnx"');
     // the notes at the model's own threshold
     expect(COVER_MODEL.thresholds?.onsetThreshold).toBe(0.3);

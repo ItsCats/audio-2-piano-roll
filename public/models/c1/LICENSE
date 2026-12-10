@@ -1,10 +1,15 @@
-band-cover.fp16.onnx — the Piano2Vision band cover model
+band-cover.fp16.onnx — the Piano2Vision band cover model ("Band to Piano Cover by Piano2Vision")
 
 Copyright (C) 2026 The Piano2Vision contributors
 
-The model weights are part of Piano2Vision and are licensed under the GNU Affero General Public License,
-version 3 only (AGPL-3.0-only), the same license as the app's code (see LICENSE at the top of this
-repository).
+The model weights in this folder (band-cover.fp16.onnx) and its README.md are licensed under the Creative
+Commons Attribution 4.0 International License (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/ ,
+separately from the app's code, which stays under the GNU Affero General Public License (see LICENSE at the top
+of this repository). You may share and adapt the model for any purpose, including commercially, as long as you
+give credit: "Band to Piano Cover by Piano2Vision", with a link to https://piano2vision.com or
+https://huggingface.co/ItsCats/band-to-piano-cover , say whether you changed it, and link to the license.
+
+The model is provided as is, without warranty of any kind (CC BY 4.0, section 5).
 
 The network was trained from scratch (random starting weights; no weights of any other model were used) on
 the following data. None of it is included in this file.
