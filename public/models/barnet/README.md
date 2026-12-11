@@ -50,6 +50,17 @@ app's old beat guess: 0.50); time signature exactly right: 81% (round 1: 81%); p
 (round 1: 87%). On transcribed-looking versions of the same 503 songs (made with fixed seeds the way
 round 2's practice songs are): F = 0.70 (round 1: 0.66).
 
+## Syncopated music: a check from the notes
+
+Music whose left hand plays on the "and" more often than on the beat can make the model count the
+off-beats as beats, so every bar line lands half a beat (or a beat and a half) early. On MIDI import,
+when the model found no pickup and no compound time but the first note falls between two of its
+beats, the app also finds the bars from the notes (`noteBars.ts`): bar 1 starts at the first note, the
+left hand's rhythm in the first 4 bars becomes a pattern, and a search over the bars follows that
+pattern (or a bass on the beats) through the song. Those bars replace the model's only when most of
+the model's beats sit on their off-beat 8ths (`offBeatFix` in `index.ts`). The same import drops
+notes shorter than 25 ms in a played-in file (a key brushed, not played).
+
 ## Songs made from audio
 
 The same model also runs on the notes of a transcribed recording (`src/lib/sheet/barnet/transcribed.ts`,

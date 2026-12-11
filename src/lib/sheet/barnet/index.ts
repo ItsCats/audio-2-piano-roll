@@ -9,6 +9,7 @@ import type { Note, PedalRange, SheetTempo, Song, TempoInfo } from '../../music/
 import { gridFromLock, gridParams, sheetTempo } from '../grid';
 import { inferredTempoMarks } from '../score';
 import type { BarResult } from './decode';
+import { noteBars, type NoteBarsNote } from './noteBars';
 import { runBarnetWorker } from './run';
 import type { BarnetRequest } from './worker';
 
@@ -71,6 +72,46 @@ export function tempoFromBars(r: BarResult, firstNote: number): TempoInfo | unde
   return { bpm, beats, beatsPerBar, beatUnit, downbeatIndex: db, confidence: 0.8, source: 'manual' };
 }
 
+/**
+ * The bars from the notes (noteBars.ts) in place of the model's, when the model counted the off-beats
+ * as beats: no pickup and no compound time, yet the first note falls between two of the model's beats, and
+ * most of its beats sit on the off-beat 8ths of the bars the notes give. Otherwise undefined (the
+ * model's bars stay).
+ */
+export function offBeatFix(r: BarResult, tempo: TempoInfo, notes: NoteBarsNote[], firstNote: number): TempoInfo | undefined {
+  if (r.compound || r.pickup || (tempo.beatUnit ?? 4) !== 4) return undefined;
+  const bpb = tempo.beatsPerBar;
+  // the model's own beats (tempoFromBars may have moved the first bar line onto the first note)
+  const b = r.beats;
+  const i = b.findIndex((t, k) => k + 1 < b.length && t <= firstNote && firstNote < b[k + 1]);
+  if (i < 0) return undefined;
+  const frac = (firstNote - b[i]) / (b[i + 1] - b[i]);
+  if (frac < 0.3 || frac > 0.7) return undefined;
+  const ibis = b.slice(1).map((t, k) => t - b[k]).sort((x, y) => x - y);
+  const ibi = ibis[ibis.length >> 1];
+  const bars = noteBars(notes, ibi / 2, bpb);
+  if (!bars) return undefined;
+  // the model's beats on the bars' off-beat 8ths
+  const N = 2 * bpb;
+  let off = 0, all = 0;
+  for (const t of b) {
+    if (t < bars[0] || t >= bars[bars.length - 1]) continue;
+    let j = 0;
+    while (j + 2 < bars.length && bars[j + 1] <= t) j++;
+    const e = ((t - bars[j]) / (bars[j + 1] - bars[j])) * N;
+    const k = Math.round(e);
+    all++;
+    if (Math.abs(e - k) < 0.25 && k % 2 === 1) off++;
+  }
+  if (!all || off / all < 0.5) return undefined;
+  const beats: number[] = [];
+  for (let j = 0; j + 1 < bars.length; j++) for (let q = 0; q < bpb; q++) beats.push(bars[j] + (q * (bars[j + 1] - bars[j])) / bpb);
+  beats.push(bars[bars.length - 1]);
+  const d = beats.slice(1).map((t, k) => t - beats[k]).sort((x, y) => x - y);
+  const bpm = Math.round(60 / d[d.length >> 1]);
+  return { bpm, beats, beatsPerBar: bpb, beatUnit: 4, downbeatIndex: 0, confidence: 0.8, source: 'manual' };
+}
+
 /** Tempo marks where the played tempo changes (sheet tempo marks, not re-timed). */
 function tempoChanges(time: ReturnType<typeof gridFromLock>, duration: number): SheetTempo[] {
   const end = time.toPos(duration);
@@ -102,8 +143,9 @@ export async function withBarModel(song: Song, signal?: AbortSignal): Promise<So
       signal,
     );
     if (!r) return song;
-    const tempo = tempoFromBars(r, firstNote);
-    if (!tempo) return song;
+    const modelTempo = tempoFromBars(r, firstNote);
+    if (!modelTempo) return song;
+    const tempo = offBeatFix(r, modelTempo, notes, firstNote) ?? modelTempo;
     const sheetNotes: { start: number }[] = [...song.arrangements.hard.notes];
     for (const lv of ['easy', 'medium'] as const) {
       let first = Infinity;

@@ -13,9 +13,17 @@ export interface ParsedMidi {
   warnings: string[];
   /** The hands come from the file (named hand tracks or the two-staff layout), not from splitHands. */
   handsKnown: boolean;
+  /**
+   * Ids of notes shorter than BLIP_SECONDS: in a file played in on a keyboard, a finger brushing a
+   * key, not a note (the import drops them there, importStore.ts). Absent when there are none.
+   */
+  blips?: number[];
   /** Time-signature changes after the first measure (song seconds), for the sheet (Song.sheet.meters). */
   meters?: { time: number; beatsPerBar: number; beatUnit: 2 | 4 | 8 }[];
 }
+
+/** Shorter notes are key brushes in a played-in file (ParsedMidi.blips). */
+export const BLIP_SECONDS = 0.025;
 
 const handFromName = (name: string): Note['hand'] | null => {
   const n = name.toLowerCase();
@@ -39,12 +47,15 @@ export function parseMidi(data: ArrayBuffer): ParsedMidi {
   })();
 
   let notes: Note[] = [];
+  const blips: number[] = [];
   tracks.forEach((t, ti) => {
     const hint = named[ti] ?? (twoStaff ? (ti === 0 ? 'R' : 'L') : null);
     for (const n of t.notes) {
       if (n.midi < 21 || n.midi > 108) continue;
+      const id = newNoteId();
+      if (n.duration < BLIP_SECONDS) blips.push(id);
       notes.push({
-        id: newNoteId(),
+        id,
         midi: n.midi,
         start: n.time,
         dur: Math.max(0.02, n.duration),
@@ -136,6 +147,7 @@ export function parseMidi(data: ArrayBuffer): ParsedMidi {
     duration,
     warnings,
     handsKnown: hintsKnown,
+    ...(blips.length ? { blips } : {}),
     ...(meters.length ? { meters } : {}),
   };
 }

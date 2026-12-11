@@ -1625,6 +1625,10 @@ export const useImport = create<ImportState>((set, get) => {
           // a played-in file: the barline model writes the bars, time signature and tempo changes
           const barnet = await import('../lib/sheet/barnet');
           if (barnet.wantsBarModel(song)) {
+            // played in on a keyboard: a key brushed for a few milliseconds isn't a note
+            const blips = new Set(parsed.blips ?? []);
+            const kept = blips.size ? parsed.notes.filter((n) => !blips.has(n.id)) : parsed.notes;
+            if (blips.size && kept.length >= 16) song = songFromMidi({ ...parsed, notes: kept }, file.name, file.size);
             update({ kind: 'midi', stage: 'arranging', detail: 'Finding the bar lines' });
             song = await barnet.withBarModel(song, ctx.signal);
           }
