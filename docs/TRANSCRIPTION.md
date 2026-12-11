@@ -389,8 +389,11 @@ keep the model's own notes as the cover (`music/modelCover.ts`):
   model's cover is used as it is.
 * **Stretch limit** (`limitHeldSpan`), counting the notes still held, not only those struck together: the right hand
   stays within an octave of its top note (the tune; a sung note when one sounds), the left hand within a ninth of its
-  bass. Held inner notes are let go early; struck ones move an octave toward the tune (right hand) or go. The tune
-  note and the bass are never cut.
+  bass. Held inner notes are let go early; struck ones move an octave toward the tune (right hand) or go. Sung notes
+  and the bass are never cut. Where nobody sings, a right-hand note still held above a new strike's top note is let
+  go there (`MODEL_COVER.releaseHeld`), so the new tune note is on top: on the 20 band test songs (website path,
+  Hard) tune on top rose 0.03 on the odd half and 0.04 on the even half with nothing else changed; on a real song
+  scored against a hand-made cover, tune on top +0.08 and chord tones -0.007 (shorter held notes).
 * **Easy and Medium** come from the cover (`coverEasy`, `coverMedium`), except that the model's strikes under a sung
   note still held are treated as fills, not the tune (`tuneStrikes`), so Easy holds the singer's note there.
 * **Styles**: Auto is the model's own left hand. Ballad, Pop, Energetic and Waltz keep the model's right hand and put

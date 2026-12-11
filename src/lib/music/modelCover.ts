@@ -15,7 +15,8 @@
  *  4. The stretch limit (limitHeldSpan): the playability pass above limits the notes struck together; this one also
  *     counts the notes still held. The right hand stays within an octave of its top note (the tune) across every
  *     note sounding, the left hand within MODEL_COVER.lhSpan of its bass. Held inner notes are let go early, struck
- *     ones move an octave toward the top (right hand) or go. The top tune note and the bass are never touched.
+ *     ones move an octave toward the top (right hand) or go; right-hand notes still held above a new strike's top
+ *     are let go there (MODEL_COVER.releaseHeld), so the tune is on top. Sung notes and the bass are never touched.
  *
  * Easy and Medium are made from this cover (difficulty.ts coverEasy / coverMedium), as for Cover v2, except that the
  * model's strikes under a sung note still held are fills, not the tune (difficulty.ts tuneStrikes): Easy and Medium
@@ -50,6 +51,13 @@ export const MODEL_COVER = {
   clash: 2,
   /** the model's notes under a sung note play at least this much softer than it (velocity 0..1) */
   underGap: 0.1,
+  /**
+   * Where nobody sings, a right-hand note still held above a new strike's top note is let go there, so the strike's
+   * top (the tune) is on top (limitHeldSpan). Band test songs, website path, Hard: tune on top +0.03 on the odd half
+   * and +0.04 on the even half, nothing else changed; on a real song with a hand-made cover, tune on top +0.08 and
+   * chord tones -0.007 (held notes shorter). Off: a held top note stays the hand's anchor (the C1 behavior).
+   */
+  releaseHeld: true,
 };
 
 const copy = (n: Note): Note => ({ ...n });
@@ -128,11 +136,11 @@ export function sungOnTop(notes: Note[]): Note[] {
 
 /**
  * Each hand within reach across every note it holds (see the file comment, step 4). At each strike the hand's
- * anchor is its outer note: the right hand's top (a sung note sounding, else the strike's top note, or a tune note
- * still held above it), the left hand's bottom (the strike's lowest note, or a bass note still held under it).
- * (Letting a held tune or bass note go when a strike lands more than `span` from it instead scored the same on the
- * odd half of the band test songs; keeping it is what a pianist does.) Notes further than `span` from the anchor, and held notes outside it (above the tune,
- * under the bass), are let go there when held; struck ones move by octaves toward the anchor (right hand) or go.
+ * anchor is its outer note: the right hand's top (a sung note sounding, else the strike's top note; with
+ * MODEL_COVER.releaseHeld off, also a tune note still held above it), the left hand's bottom (the strike's lowest
+ * note, or a bass note still held under it). Notes further than `span` from the anchor, and held notes outside it
+ * (above the tune, under the bass), are let go there when held; struck ones move by octaves toward the anchor
+ * (right hand) or go.
  * Sung notes are never changed. Returns new note objects for the hand, the other hand's notes as they were.
  */
 export function limitHeldSpan(notes: Note[], hand: 'L' | 'R', span: number): Note[] {
@@ -148,7 +156,7 @@ export function limitHeldSpan(notes: Note[], hand: 'L' | 'R', span: number): Not
     const sungNow = [...strike, ...sounding].filter(isSung);
     let anchor = edge.midi;
     if (sungNow.length) anchor = up ? Math.max(...sungNow.map((n) => n.midi)) : Math.min(...sungNow.map((n) => n.midi));
-    else for (const h of sounding) if (outer.has(h) && (up ? h.midi > anchor : h.midi < anchor)) anchor = h.midi;
+    else if (!up || !MODEL_COVER.releaseHeld) for (const h of sounding) if (outer.has(h) && (up ? h.midi > anchor : h.midi < anchor)) anchor = h.midi;
     const lo = up ? anchor - span : anchor;
     const hi = up ? anchor : anchor + span;
     const inside = (m: number) => m >= lo && m <= hi;

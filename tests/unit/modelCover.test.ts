@@ -43,14 +43,37 @@ describe('band model cover: the stretch limit counts held notes', () => {
     expect(out2.map((x) => x.midi).sort()).toEqual([67, 79]);
   });
 
-  it('keeps a held tune note on top and lets the inner note under it go', () => {
+  it('lets a held note above a new strike go, so the new strike is on top (releaseHeld)', () => {
+    expect(MODEL_COVER.releaseHeld).toBe(true);
     const tune = n(84, 0, 2, 'R');
     const low = n(70, 0.5, 0.5, 'R');
     const out = limitHeldSpan([tune, low], 'R', 12);
-    // 70 is more than an octave under the held tune note: moved up an octave (82) under it
-    expect(out.find((x) => x.id === tune.id)).toMatchObject({ midi: 84, dur: 2 });
-    expect(out.some((x) => x.midi === 82)).toBe(true);
+    expect(out.find((x) => x.id === tune.id)).toMatchObject({ midi: 84 });
+    expect(out.find((x) => x.id === tune.id)!.dur).toBeCloseTo(0.49, 5);
+    expect(out.find((x) => x.start === 0.5)).toMatchObject({ midi: 70, dur: 0.5 });
     expect(widest(out, 'R')).toBeLessThanOrEqual(12);
+  });
+
+  it('with releaseHeld off, keeps a held tune note on top and moves the note under it up', () => {
+    MODEL_COVER.releaseHeld = false;
+    try {
+      const tune = n(84, 0, 2, 'R');
+      const low = n(70, 0.5, 0.5, 'R');
+      const out = limitHeldSpan([tune, low], 'R', 12);
+      // 70 is more than an octave under the held tune note: moved up an octave (82) under it
+      expect(out.find((x) => x.id === tune.id)).toMatchObject({ midi: 84, dur: 2 });
+      expect(out.some((x) => x.midi === 82)).toBe(true);
+      expect(widest(out, 'R')).toBeLessThanOrEqual(12);
+    } finally {
+      MODEL_COVER.releaseHeld = true;
+    }
+  });
+
+  it('releaseHeld keeps a held note that is under the new strike and within reach', () => {
+    const held = n(72, 0, 2, 'R');
+    const top = n(79, 1, 0.5, 'R');
+    const out = limitHeldSpan([held, top], 'R', 12);
+    expect(out.find((x) => x.id === held.id)).toMatchObject({ midi: 72, dur: 2 });
   });
 
   it('keeps the bass root in the left hand and drops struck notes too far above it', () => {
