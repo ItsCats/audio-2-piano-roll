@@ -151,18 +151,21 @@ export const BAND_CONSTRAINED_MAX_SECONDS = 10 * 60;
 /**
  * The band cover model ("Full song" with the band model): the same network as the band model (2.5 M numbers, the
  * same speed and memory) with two more outputs, `beat` and `downbeat` [1, 1001] (0..1 at 100 frames/s), trained
- * from scratch by the owner on Slakh2100-redux (CC BY 4.0) and POP909 (MIT) to write a piano cover you can play: the
- * tune on top in the right hand, the bass and chords in the left (public/models/c1/README.md). It hears the whole
- * recording (drums and singer included): its notes are the cover (music/modelCover.ts) and its beat outputs give the
- * beats and bar lines (music/c1Beats.ts). No non-commercial data, so its weights are AGPL-3.0-only like the app.
+ * by the owner to write a piano cover you can play: the tune on top in the right hand, the bass and chords in the
+ * left (public/models/c1/README.md). Version 1 (2026-12-10) was trained from scratch on Slakh2100-redux (CC BY 4.0)
+ * and POP909 (MIT); version 2 (2026-12-12) is version 1 trained further with fuller answer keys (nothing above the
+ * tune) and more data: Lakh MIDI (CC BY 4.0) songs and VocalSet (CC BY 4.0) singers. It hears the whole recording
+ * (drums and singer included): its notes are the cover (music/modelCover.ts) and its beat outputs give the beats and
+ * bar lines (music/c1Beats.ts). No non-commercial data; the weights are CC BY 4.0, separate from the AGPL code.
  * Thresholds: the band model's (onset 0.3).
  */
 export const COVER_MODEL: PianoModelInfo = {
   id: 'cover',
   label: 'Band model',
   path: 'models/c1/band-cover.fp16.onnx',
-  sha256: 'a21ab9530476b2ae5564912a1c1bff4fb5e6e2bde658f114f1de0723bdb02488',
+  sha256: '7144aac62146b384c5c283d6e44e7abd4ede2efa651f81ac7ed6663846995cc6',
   bytes: 6_086_775,
+  // the cache name ends with the file's hash, so version 1 in a visitor's cache is dropped (worker.ts loadModel)
   cachePrefix: 'piano2vision-band-cover-',
   // 2026-12-10, whole app (production build, 3 threads): 6.5-10.7 s per minute of audio from loading the model to
   // the saved song (median 7.1 on the 20 Slakh clips, 8.2 on the 25 sung mixes), so 8 with 3 threads; the band
@@ -170,7 +173,7 @@ export const COVER_MODEL: PianoModelInfo = {
   secondsPerMinute: [18, 18, 11, 8, 8],
   memBaseMB: 330,
   memPerSecondMB: 0.25,
-  license: 'AGPL-3.0-only',
+  license: 'CC BY 4.0',
   thresholds: SMALL_THRESHOLDS,
 };
 

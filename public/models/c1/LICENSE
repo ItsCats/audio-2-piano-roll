@@ -12,7 +12,8 @@ https://huggingface.co/ItsCats/band-to-piano-cover , say whether you changed it,
 The model is provided as is, without warranty of any kind (CC BY 4.0, section 5).
 
 The network was trained from scratch (random starting weights; no weights of any other model were used) on
-the following data. None of it is included in this file.
+the following data (version 1, 2026-12-10), then trained further on the same data plus the Lakh MIDI Dataset and
+VocalSet below (version 2, 2026-12-12, this file). None of the data is included in this file.
 
 Slakh2100 (Slakh2100-redux) — Ethan Manilow, Gordon Wichern, Prem Seetharaman, Jonathan Le Roux, "Cutting
 Music Source Separation Some Slakh: A Dataset to Study the Impact of Training Data Quality and Quantity",
@@ -46,3 +47,16 @@ Changes: POP909's songs were played by a band made of SoundFont instruments (Mus
 GeneralUser GS 2.0.3 by S. Christian Collins, GeneralUser GS License v2.0), with POP909's own piano
 arrangement as the answer key and its beat files for the beats and bar lines. The POP909 songs the app's
 sheet-music tests use were left out.
+
+Lakh MIDI Dataset (LMD) — Colin Raffel, "Learning-Based Methods for Comparing Sequences, with Applications to
+Audio-to-MIDI Alignment and Matching", PhD thesis, Columbia University, 2016,
+https://colinraffel.com/projects/lmd/, licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+Changes (version 2): songs from the dataset were played by the SoundFont instruments above as what the model hears,
+with piano answer keys made from their notes by Piano2Vision's own cover arranger and the beats and bar lines from
+the MIDI files. The source files of the app's band test songs, and any other file of the same songs, were left out.
+
+VocalSet — Julia Wilkins, Prem Seetharaman, Alison Wahl, Bryan Pardo, "VocalSet: A Singing Voice Dataset",
+ISMIR 2018, https://zenodo.org/records/1442513 (v1.2), licensed CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Changes (version 2): its singing recordings were mixed over band
+songs, with their notes found by pitch tracking. Four singers (male9, female8, male11, female9) were left out for
+tests and checks.
