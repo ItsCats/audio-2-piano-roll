@@ -77,6 +77,8 @@ export interface SharePayload {
   handsFromScore?: true;
   /** notes from a whole band (songs.ts fromWholeSong): Hard has hand limits */
   wholeSong?: true;
+  /** with wholeSong: the notes are the band cover model's own cover (TranscriptionInfo.bandModel `cover`) */
+  modelCover?: true;
   pianoCover?: true;
   /** with pianoCover: the cover's style (Song.coverStyle) */
   coverStyle?: CoverStyle;
@@ -251,7 +253,7 @@ export function validateSharePayload(raw: unknown): ShareCheck {
     need(KINDS.includes(r.kind as ShareKind), 'kind');
     need(METHODS.includes(r.method as TranscriptionInfo['method']), 'method');
     need(typeof r.estimated === 'boolean', 'estimated');
-    for (const f of ['handsFromScore', 'wholeSong', 'pianoCover', 'autoPedal'] as const) need(r[f] === undefined || r[f] === true, f);
+    for (const f of ['handsFromScore', 'wholeSong', 'modelCover', 'pianoCover', 'autoPedal'] as const) need(r[f] === undefined || r[f] === true, f);
     need(r.coverStyle === undefined || COVER_STYLE_IDS.includes(r.coverStyle as CoverStyle), 'coverStyle');
     let sheet: SongSheet | undefined;
     if (r.sheet !== undefined) {
@@ -287,6 +289,7 @@ export function validateSharePayload(raw: unknown): ShareCheck {
       estimated: r.estimated as boolean,
       ...(r.handsFromScore ? { handsFromScore: true as const } : {}),
       ...(r.wholeSong ? { wholeSong: true as const } : {}),
+      ...(r.wholeSong && r.modelCover ? { modelCover: true as const } : {}),
       ...(r.pianoCover ? { pianoCover: true as const } : {}),
       ...(r.pianoCover && r.coverStyle ? { coverStyle: r.coverStyle as CoverStyle } : {}),
       ...(r.autoPedal ? { autoPedal: true as const } : {}),

@@ -17,7 +17,7 @@ import { regularBeats } from '../../../lib/music/beats';
 import { detectKey } from '../../../lib/music/theory';
 import { generateAllArrangements } from '../../../lib/music/difficulty';
 import { DIFFICULTIES, type CoverStyle, type Difficulty, type ExtractionParams, type NoteLength, type Song, type TempoInfo } from '../../../lib/music/types';
-import { COVER_STYLES } from '../../../lib/music/coverStyles';
+import { COVER_STYLES, coverStyleHint } from '../../../lib/music/coverStyles';
 import { AUDIO_METERS, audioMeterOf, doubleTempo, gridTempoText, halveTempo, setDownbeatAt, shiftBarlines, withMeter, type AudioMeter } from '../../../lib/music/tempoFix';
 import { getPlayer } from '../../../state/playback';
 import { Badge, Button, Section, Segmented, Slider, Toggle, cn } from '../../ui';
@@ -163,7 +163,9 @@ function PianoCoverControl() {
         />
       </div>
       <p className="text-[11.5px] leading-snug text-ink-400">
-        Piano cover: the tune on top of the right hand, and a left-hand pattern that follows the song&apos;s chords and bass. Every note: everything the band plays, kept within each hand&apos;s reach.
+        {song.transcription.bandModel?.cover
+          ? 'Piano cover: the band model’s piano part, with the singer’s tune on top and each hand kept within an octave or so. Every note: everything the band model heard, kept within each hand’s reach.'
+          : 'Piano cover: the tune on top of the right hand, and a left-hand pattern that follows the song’s chords and bass. Every note: everything the band plays, kept within each hand’s reach.'}
       </p>
       {song.pianoCover && <CoverStyleControl />}
     </div>
@@ -208,7 +210,8 @@ function CoverStyleControl() {
     useStudio.getState().editSong(() => ({ coverStyle: next.coverStyle, arrangements: next.arrangements }));
     toastWithUndo(`Cover style: ${COVER_STYLES.find((c) => c.id === to)?.label ?? to}`, 'Every level was re-arranged in this style.');
   };
-  const hint = COVER_STYLES.find((c) => c.id === value)?.hint;
+  const modelCover = song.transcription.bandModel?.cover === true;
+  const hint = coverStyleHint(value, modelCover);
   return (
     <div className="flex flex-col gap-1.5" data-testid="cover-style">
       <span className="text-[12.5px] text-ink-200">Cover style</span>
@@ -219,7 +222,7 @@ function CoverStyleControl() {
             type="button"
             role="radio"
             aria-checked={value === c.id}
-            title={c.hint}
+            title={coverStyleHint(c.id, modelCover)}
             onClick={() => change(c.id)}
             className={cn(
               'focus-ring h-7 rounded-full border px-3 text-[12px] font-medium transition-colors duration-150',
@@ -230,7 +233,7 @@ function CoverStyleControl() {
           </button>
         ))}
       </div>
-      {hint && <p className="text-[11.5px] leading-snug text-ink-400">{hint} The tune stays on top, and the riffs the band repeats are kept.</p>}
+      {hint && <p className="text-[11.5px] leading-snug text-ink-400">{modelCover ? hint : `${hint} The tune stays on top, and the riffs the band repeats are kept.`}</p>}
     </div>
   );
 }

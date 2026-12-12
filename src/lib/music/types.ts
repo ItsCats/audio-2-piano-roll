@@ -277,9 +277,12 @@ export interface TranscriptionInfo {
   /**
    * "Full song" with the band model (pipeline.ts, pianoSpecialist/models.ts BAND_MODEL): the instruments'
    * notes came from the band model instead of Basic Pitch ('ok'). Absent: Basic Pitch (and every song imported
-   * before the band model existed).
+   * before the band model existed). `cover`: the band cover model made the notes, and they are the piano cover
+   * itself (music/modelCover.ts; pianoSpecialist/models.ts COVER_MODEL); absent: the older band model's notes, which
+   * Cover v2 arranges. `beats`: the beats and bar lines came from the band cover model's beat outputs
+   * (music/c1Beats.ts), not the beat tracker and the barline model.
    */
-  bandModel?: { v: 1; status: 'ok' };
+  bandModel?: { v: 1; status: 'ok'; cover?: true; beats?: true };
   warnings: string[];
   /** Rough 0..1 indicator of how clean the model output was (mean peak note confidence). */
   confidence?: number;

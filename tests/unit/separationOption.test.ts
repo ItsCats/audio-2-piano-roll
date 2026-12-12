@@ -104,7 +104,7 @@ describe('"Analyze again" knows the song’s length', () => {
   it('Full song with the Splitter on Fast (in this browser): "Separate the singing", its download and time', () => {
     const t = separationOptionText({ piano: false, ...desktop, est: 3, fast: true });
     expect(t.label).toBe('Separate the singing');
-    expect(t.explain).toMatch(/^The right hand follows the singer, and the band model hears the instruments without the voice\. Downloads a \d+ MB model once and takes a few seconds per minute of song/);
+    expect(t.explain).toMatch(/^The right hand follows the singer’s tune, and the band model arranges the rest\. Downloads a \d+ MB model once and takes a few seconds per minute of song/);
     // on the server (SCNet there) and Piano solo: the words as before
     expect(separationOptionText({ piano: false, ...desktop, engine: 'server', fast: true }).label).toBe('Separate vocals & drums');
     expect(separationOptionText({ piano: true, ...desktop, fast: true }).label).toBe('Remove singing and drums');

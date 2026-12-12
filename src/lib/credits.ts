@@ -101,8 +101,17 @@ export const CREDITS: CreditGroup[] = [
         note: 'We designed a small network (dilated convolutions over 50 frames per second of played notes and pedal) and trained it from scratch: the scores were played back with human-like timing (tempo drift and jumps, slowdowns, uneven chords, pedal, wrong notes), and the scores’ own bar lines were the answers. No score is included in the model (public/models/barnet/LICENSE).',
       },
       {
+        name: 'Band cover model (our own)',
+        use: 'The band model for Full song: listens to the whole song, drums and singer included, and writes a piano cover you can play (the tune on top in the right hand, the bass and chords in the left), and marks the beats and bar lines. The singer’s tune is still found separately and put on top. Downloaded only when you use it.',
+        author: 'The Piano2Vision contributors. Trained on Slakh2100 (Ethan Manilow, Gordon Wichern, Prem Seetharaman, Jonathan Le Roux, “Cutting Music Source Separation Some Slakh”, IEEE WASPAA 2019; CC BY 4.0) and POP909 (Ziyu Wang, Ke Chen et al., “POP909: A Pop-song Dataset for Music Arrangement Generation”, ISMIR 2020; MIT, Copyright (c) 2020 Music X Lab)',
+        license: 'CC BY 4.0 (model weights, separate from the app’s AGPL code)',
+        licenseUrl: LIC.ccby4,
+        url: 'https://zenodo.org/records/4599666',
+        note: 'We trained it from scratch, with no weights of any other model and no non-commercial data: Slakh2100-redux songs (without the 20 the band tests use) with piano covers made by our own Cover v2 arranger from their MIDI notes as the answers, and POP909 songs played by a band of SoundFont instruments (MuseScore_General, MIT; GeneralUser GS by S. Christian Collins) with POP909’s own piano arrangements as the answers; the beats and bar lines come from the songs’ MIDI and beat files. Some songs got a synthesized singer-like voice on top. No audio or notes from these datasets are included (public/models/c1/LICENSE).',
+      },
+      {
         name: 'Band model (our own)',
-        use: 'The band model for Full song: our Normal piano model, trained further on band songs so it turns guitars, bass, keys and strings into piano notes. The singer’s tune is still found separately and put on top. Downloaded only when you use it.',
+        use: 'The earlier band model for Full song, used when the band cover model above cannot run: our Normal piano model, trained further on band songs so it turns guitars, bass, keys and strings into piano notes, which our Cover v2 arranger turns into a cover. Downloaded only when it is needed.',
         author: 'The Piano2Vision contributors. Trained on Slakh2100 (Ethan Manilow, Gordon Wichern, Prem Seetharaman, Jonathan Le Roux, “Cutting Music Source Separation Some Slakh”, IEEE WASPAA 2019; CC BY 4.0) and the MAESTRO dataset v3 (CC BY-NC-SA 4.0)',
         license: 'CC BY-NC-SA 4.0 (model weights, non-commercial)',
         licenseUrl: LIC.ccbyncsa4,

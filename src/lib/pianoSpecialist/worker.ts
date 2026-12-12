@@ -151,6 +151,9 @@ async function run(req: RunRequest): Promise<void> {
   const N = starts.length;
   const nFrames = deframedLength(N);
   const outs = PTI_OUTPUTS.map(() => new Float32Array(nFrames * PTI_PITCHES));
+  // the band cover model: two extra (1, 1001) outputs, beat and downbeat
+  const beatNames = s.outputNames.includes('beat') && s.outputNames.includes('downbeat') ? (['beat', 'downbeat'] as const) : null;
+  const beatOuts = beatNames ? beatNames.map(() => new Float32Array(nFrames)) : null;
   const input = new Float32Array(PTI_SEGMENT_SAMPLES);
   const inName = s.inputNames[0];
   progress({ stage: 'analyzing', progress: 0, done: 0, segments: N });
@@ -166,6 +169,13 @@ async function run(req: RunRequest): Promise<void> {
       const data = t.data as Float32Array;
       if (data.length !== PTI_SEGMENT_FRAMES * PTI_PITCHES) throw new Error(`Unexpected model output ${name} [${t.dims.join(', ')}].`);
       placeSegment(outs[k], data, i, N);
+      t.dispose();
+    });
+    beatNames?.forEach((name, k) => {
+      const t = res[name];
+      const data = t.data as Float32Array;
+      if (data.length !== PTI_SEGMENT_FRAMES) throw new Error(`Unexpected model output ${name} [${t.dims.join(', ')}].`);
+      placeSegment(beatOuts![k], data, i, N, 1);
       t.dispose();
     });
     progress({ stage: 'analyzing', progress: (i + 1) / N, done: i + 1, segments: N });
@@ -187,11 +197,12 @@ async function run(req: RunRequest): Promise<void> {
       onset,
       offset,
       velocity,
+      ...(beatOuts ? { beat: beatOuts[0], downbeat: beatOuts[1] } : {}),
       ms: performance.now() - t0,
       threads,
       stats: { fromCache, reusedSession: reused, loadMs, createMs, inferMs, segments: N },
     },
-    outs.map((o) => o.buffer),
+    [...outs, ...(beatOuts ?? [])].map((o) => o.buffer),
   );
 }
 

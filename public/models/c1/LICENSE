@@ -1,0 +1,48 @@
+band-cover.fp16.onnx — the Piano2Vision band cover model ("Band to Piano Cover by Piano2Vision")
+
+Copyright (C) 2026 The Piano2Vision contributors
+
+The model weights in this folder (band-cover.fp16.onnx) and its README.md are licensed under the Creative
+Commons Attribution 4.0 International License (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/ ,
+separately from the app's code, which stays under the GNU Affero General Public License (see LICENSE at the top
+of this repository). You may share and adapt the model for any purpose, including commercially, as long as you
+give credit: "Band to Piano Cover by Piano2Vision", with a link to https://piano2vision.com or
+https://huggingface.co/ItsCats/band-to-piano-cover , say whether you changed it, and link to the license.
+
+The model is provided as is, without warranty of any kind (CC BY 4.0, section 5).
+
+The network was trained from scratch (random starting weights; no weights of any other model were used) on
+the following data. None of it is included in this file.
+
+Slakh2100 (Slakh2100-redux) — Ethan Manilow, Gordon Wichern, Prem Seetharaman, Jonathan Le Roux, "Cutting
+Music Source Separation Some Slakh: A Dataset to Study the Impact of Training Data Quality and Quantity",
+IEEE WASPAA 2019, https://zenodo.org/records/4599666, licensed CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Changes: the songs' mixes were used as what the model hears;
+piano answer keys were made from the songs' MIDI notes with Piano2Vision's own cover arranger, and the beats
+and bar lines from their MIDI files; some songs got a synthesized singer-like voice on top. The 20 songs the
+app's band tests use (Track00001–Track00020) were left out.
+
+POP909 — Ziyu Wang, Ke Chen et al., "POP909: A Pop-song Dataset for Music Arrangement Generation", ISMIR 2020,
+https://github.com/music-x-lab/POP909-Dataset. Licensed under the MIT License:
+
+  Copyright (c) 2020 Music X Lab
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+  associated documentation files (the "Software"), to deal in the Software without restriction, including
+  without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the
+  following conditions:
+
+  The above copyright notice and this permission notice shall be included in all copies or substantial
+  portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
+  LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO
+  EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+  IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
+  USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Changes: POP909's songs were played by a band made of SoundFont instruments (MuseScore_General, MIT; and
+GeneralUser GS 2.0.3 by S. Christian Collins, GeneralUser GS License v2.0), with POP909's own piano
+arrangement as the answer key and its beat files for the beats and bar lines. The POP909 songs the app's
+sheet-music tests use were left out.

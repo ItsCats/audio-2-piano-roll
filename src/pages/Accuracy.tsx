@@ -653,7 +653,7 @@ export default function AccuracyPage() {
 
         <section data-testid="band-model-section">
           <SectionTitle title={BAND_MODEL_EFFECT.title} sub={BAND_MODEL_EFFECT.intro} />
-          <BeforeAfterTable rows={BAND_MODEL_EFFECT.rows} cols={['', 'Older Full song', 'Band model']} />
+          <BeforeAfterTable rows={BAND_MODEL_EFFECT.rows} cols={['', 'Before', 'Band cover model']} />
           {BAND_MODEL_EFFECT.notes.map((n) => (
             <Note key={n}>{n}</Note>
           ))}
@@ -765,7 +765,7 @@ export default function AccuracyPage() {
           <h2 className="text-[15px] font-semibold text-ink-50">Getting the best result</h2>
           <ol className="mt-3 flex flex-col gap-2 text-[13px] leading-relaxed text-ink-200">
             {[
-              'Choose the right detection preset when importing: Piano solo for piano recordings, Full song for songs with a band or singer. Piano solo’s Normal piano model suits most songs; pick High accuracy for the hardest pieces when you can wait a few minutes. Full song uses the band model (on by default), which gets the most notes right on band songs.',
+              'Choose the right detection preset when importing: Piano solo for piano recordings, Full song for songs with a band or singer. Piano solo’s Normal piano model suits most songs; pick High accuracy for the hardest pieces when you can wait a few minutes. Full song uses the band model (on by default), which turns the whole band into a piano cover with the singer’s tune on top.',
               'For songs with a singer, keep “Separate vocals & drums” on: the right hand then follows the singer. To play only the piano part of a song with singing, pick Piano solo and tick “Remove singing and drums”.',
               'Use the cleanest recording you can. Less echo, crowd noise and background music means better notes.',
               'In the Studio, blend in the original recording (Sound tab → Original recording) to hear differences.',
