@@ -11,7 +11,8 @@ shared with the piano models), `src/lib/transcription/pipeline.ts` (where it run
 |---|---|
 | File | `band-cover.fp16.onnx` |
 | Size | 6,086,775 bytes |
-| SHA-256 | `a21ab9530476b2ae5564912a1c1bff4fb5e6e2bde658f114f1de0723bdb02488` |
+| SHA-256 | `7144aac62146b384c5c283d6e44e7abd4ede2efa651f81ac7ed6663846995cc6` |
+| Version | 2 (2026-12-12); version 1 (2026-12-10) had SHA-256 `a21ab9530476b2ae5564912a1c1bff4fb5e6e2bde658f114f1de0723bdb02488` |
 | Numbers (weights) | ≈ 2.5 M (the same network as the band model and the Normal piano model, plus a small beat head) |
 | Input | `audio` [1, 160000] float32: 10 s of 16 kHz mono |
 | Outputs | `frame`, `onset`, `offset`, `velocity` [1, 1001, 88] at 100 frames/s, pitch 0 = MIDI 21 (as the piano models); `beat`, `downbeat` [1, 1001] (0..1) |
@@ -19,6 +20,8 @@ shared with the piano models), `src/lib/transcription/pipeline.ts` (where it run
 | License | CC BY 4.0, separate from the app's AGPL code (see [LICENSE](LICENSE)); also published as [ItsCats/band-to-piano-cover](https://huggingface.co/ItsCats/band-to-piano-cover) |
 
 ## How it was made
+
+Version 1:
 
 - **Trained from scratch** (random starting weights) by the site’s owner on their own GPU, in about a night. No
   weights of any other model were used, and no non-commercial data.
@@ -32,6 +35,22 @@ shared with the piano models), `src/lib/transcription/pipeline.ts` (where it run
 - **Export**: PyTorch → ONNX (opset 17) with the weights stored as float16; checked to give the same answers as
   the trained network.
 
+Version 2 (this file):
+
+- **Trained further from version 1** by the owner on their own GPU (about 4.6 hours, 40,853 steps; the step kept,
+  22,019, was picked on check songs only). No weights of any other model, and no non-commercial data.
+- **New answer keys ("Cover v3")**, made by our arranger from each training song's true notes: the tune is always the
+  top note of the right hand (nothing above it, and held notes above a new tune note are let go), with fuller chords
+  under it and the same hand limits as the app.
+- **More data**: besides version 1's, Lakh MIDI Dataset songs (CC BY 4.0) played by SoundFont instruments, and real
+  singing from VocalSet (CC BY 4.0) over band songs, so the model learns to follow a real singer. The VocalSet
+  singers used for tests and checks, the source songs of the band tests, and any other MIDI file of those songs were
+  left out.
+- **File**: the trained network's float16 weights (`c3_E.fp16.safetensors`, SHA-256
+  `2c3b859b4f3ef0dd59bba1735b71ec0db0b4684c115fe33b5dbc5bf60b39e2da`) put into version 1's ONNX graph (the same
+  network; batch norms folded into the convolutions, GRU gates in ONNX order). The owner's own export of the same
+  weights scored the measurements below; this file was checked against version 1 weight by weight and on test audio.
+
 ## How the app uses it
 
 1. The whole recording, at 16 kHz, in 10 s windows (the middle halves kept), as for the piano models.
@@ -44,7 +63,32 @@ shared with the piano models), `src/lib/transcription/pipeline.ts` (where it run
    the app's beat tracker and barline model are used instead.
 4. If it cannot run, the older band model and Cover v2 make the song.
 
-## Measurements
+## Measurements of version 2 (2026-12-12)
+
+Measured by the training kit through the app's own cover code (the same tune merging, hand limits, `releaseHeld` and
+quarter grid as the site, Hard level, each model with its own beats and bar lines, note threshold 0.3) on a **fresh
+test set**: 20 clips of 150 s from Lakh MIDI songs never trained on, never used to pick a model and never scored
+before, each with a VocalSet test singer over it. The ship rule was written before training started.
+
+| Fresh set, Hard | Version 1 | Version 2 |
+|---|---|---|
+| Tune on top (the tune note, nothing higher in the right hand) | 0.648 | 0.693 |
+| Tune notes in the right hand (any octave) | 0.799 | 0.822 |
+| Left hand on the bass pitch class | 0.696 | 0.730 |
+| Chord root | 0.690 | 0.755 |
+| Pitch-class note F (80 ms) | 0.745 | 0.741 |
+| Bar lines (beat 1 F, 70 ms) | 0.688 | 0.740 |
+| Easy's top note follows the real singer (pitch class) | 0.333 | 0.423 |
+| Chord-tone F | 0.876 | 0.902 |
+| Notes per second | 7.5 | 11.3 |
+
+Not deciding, also measured: on the 20 old Slakh band test songs (odd and even halves averaged) Hard's tune on top
+0.490 → 0.468, tune any octave 0.797 → 0.761, bass octave 0.701 → 0.826, notes above the tune per second 0.56 → 0.51,
+chord root 0.799 → 0.814, 12.7 notes per second (was 9.9). On POP909's test songs the notes match POP909's own piano
+arrangements less often (0.722 → 0.648), because version 2 learned fuller covers than those arrangements, while its
+tune on top rose (0.732 → 0.764) and its wide reaches fell (0.543 → 0.208).
+
+## Measurements of version 1
 
 Measured 2026-12-10 through the real app (production build, headless Chromium, 3 WASM threads): the 20 Slakh band
 test clips (Track00001–Track00020, 19 with answer keys; never trained on) and 25 test mixes of a real singer over a

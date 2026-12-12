@@ -150,7 +150,11 @@ Since 2026-12-10 "Full song" (Basic Pitch engine, audio imports) runs **the band
 can run (`importStore.ts` `bandModelChoice`, `BAND_MODEL_DEFAULT` true, `bandModelAvailable`; remembered as the
 `bandModel` import pref). It is our own model, trained from scratch on Slakh2100-redux (CC BY 4.0) and POP909 (MIT) to
 write a playable piano cover and to mark beats and downbeats (`public/models/c1/README.md`, `models.ts COVER_MODEL`,
-weights CC BY 4.0, separate from the AGPL code).
+weights CC BY 4.0, separate from the AGPL code). **Version 2** (2026-12-12, the file now shipped) is that model
+trained further with fuller "Cover v3" answer keys (the tune always on top, chords filled in under it) and more data
+(Lakh MIDI songs, VocalSet singers, both CC BY 4.0). It passed the ship rule written before it trained, on 20 fresh
+Lakh MIDI clips through the app's cover code: every gate held, and bass, chord root, singer following and chord-tone F
+all rose (README "Measurements of version 2"). The in-app figures below are version 1's.
 
 * **Flow** (`pipeline.ts transcribeAudioOnce`): before separation replaces the audio with the accompaniment, a 16 kHz
   copy of the **whole mix** is made. Separation and the vocal tune line run as before; then the cover model hears that

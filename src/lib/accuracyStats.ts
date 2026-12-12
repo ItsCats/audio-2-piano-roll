@@ -22,13 +22,14 @@
  * "Basic model" = Basic Pitch, which "Piano solo" used before (and still uses where the piano models can't run).
  *
  * Later sections (2026-12-08 refresh) copy figures measured elsewhere, not a new run of the round-2 songs:
- * BAND_MODEL_EFFECT (pianoSpecialist/models.ts COVER_MODEL, public/models/c1/README.md, docs/TRANSCRIPTION.md 3b2),
+ * BAND_MODEL_EFFECT (pianoSpecialist/models.ts COVER_MODEL, public/models/c1/README.md, docs/TRANSCRIPTION.md 3b2;
+ * its last note copies the README's version 2 fresh-set table, measured by the training kit, not through the app),
  * BARS_FROM_NOTES (public/models/barnet/README.md, theory.ts detectKey) and GUITAR_EFFECT (docs/TRANSCRIPTION.md 3e).
  * The round-2 song sections (the five sung songs, the instrumental track, separation, playability, speed) were
  * measured with the Full song method before the band model; they say so. TEST_DATES lists when each part was
  * measured; ACCURACY_UPDATED is when the page last changed.
  */
-export const ACCURACY_UPDATED = '2026-12-10';
+export const ACCURACY_UPDATED = '2026-12-12';
 
 /** When each part of the page was measured (shown in the footer, oldest first). */
 export const TEST_DATES: { what: string; date: string }[] = [
@@ -41,6 +42,7 @@ export const TEST_DATES: { what: string; date: string }[] = [
   { what: 'Band model', date: '2026-12-05' },
   { what: 'Splitters with the band model, bars and time signatures', date: '2026-12-08' },
   { what: 'Band cover model', date: '2026-12-10' },
+  { what: 'Band cover model, version 2 (fresh test songs, the app’s cover code)', date: '2026-12-12' },
 ];
 
 export interface GlanceCard {
@@ -351,6 +353,7 @@ export const BAND_MODEL_EFFECT = {
     'Hard’s notes that match a note the band plays (any octave, within 80 ms): 77% → 78% (Fast splitter: 76% → 78%). This is not the same test as the earlier “65% of notes right”, which counted every note the band model heard before the cover was made.',
     'These band songs are played by sampled instruments from MIDI, and the singers sing over a different song than the band plays, so real recordings will score lower.',
     'Phones use the Fast splitter by default. The band model has not been measured on a phone yet; on phones the Import page warns about songs over 10 minutes.',
+    'December 12: the band cover model was updated (version 2), trained further for fuller chords with the tune always on top, and with real singers. The table above is version 1. On 20 new songs it never trained on, each with a real singer over it, through the app’s own cover code (Hard), version 1 → version 2: tune on top 65% → 69%, bass 70% → 73%, chord root 69% → 76%, bar lines on beat 1 69% → 74%, Easy follows the singer 33% → 42%, notes matching the band 75% → 74%. Hard now plays about 11 notes per second instead of 7.5, so it is fuller and harder to play.',
   ],
 };
 
