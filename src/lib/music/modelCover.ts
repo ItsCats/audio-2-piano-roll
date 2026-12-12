@@ -3,10 +3,13 @@
  * `cover`). The model was trained to write a playable piano cover, so its notes ARE the cover (Hard): no Cover v2
  * re-arranging. What is done to them:
  *
+ *  0. The model's clicks go (notes shorter than MODEL_COVER.minNote), and the sung line is cleaned (cleanSungLine:
+ *     half-step slips out of the key moved to the key note the model plays, slides and wobbles joined, onsets on the
+ *     16th grid).
  *  1. The hand limits of every band song's Hard (difficulty.ts handLimits: reach of a ninth and at most five notes
  *     per hand struck or held, inner and doubled notes dropped first).
  *  2. With a sung line (role 'melody', from the separated vocal stem): the sung tune on top of the right hand,
- *     moved by whole phrases into the right hand's register (melody.ts rightHandShifts). The model's right-hand
+ *     moved by whole phrases to the octave where the model plays it, else near C5-D5 (sungShifts). The model's right-hand
  *     notes that clash with the sung note sounding at their start (within MODEL_COVER.clash semitones) go; those
  *     above it move down by octaves under it (or go); those still held above a new sung note are let go there; and
  *     the notes under a sung note play softer than it. Where nobody sings, the model's right hand is kept as it is.
@@ -23,13 +26,14 @@
  * hold the singer's note there. (Dropping those fills from Hard too gave Easy the same singer score on the odd half
  * of the sung test mixes, but cost Hard notes on band songs where an instrument was taken for singing.)
  */
-import type { CoverStyle, Note, TempoInfo } from './types';
+import type { CoverStyle, KeyInfo, Note, TempoInfo } from './types';
 import { sortNotes, songDuration } from './cleanup';
 import { COVER, chordWindowBeats, chordsFromProfiles, dropUnderLeft, rightHandCeiling, songKey, windowKeys, windowProfiles, windowsPerBar } from './cover';
 import { refineChords, smoothChords } from './coverChords';
 import { coverSections, voteProfiles } from './coverSections';
 import { coverLeftHand, patternOf, rightHandStabs } from './coverStyles';
-import { rightHandShifts } from './melody';
+import { phrases, rightHandShifts } from './melody';
+import { quantizeNotes } from './quantize';
 import { LEVEL_OPTIONS, playabilityPass } from './playability';
 
 export const MODEL_COVER = {
@@ -50,7 +54,32 @@ export const MODEL_COVER = {
   /** the model's right-hand notes this close (semitones) to the sung note sounding at their start go */
   clash: 2,
   /** the model's notes under a sung note play at least this much softer than it (velocity 0..1) */
-  underGap: 0.1,
+  underGap: 0.15,
+  /**
+   * The model's notes shorter than this (s) are dropped before the cover is made (sung notes never): a note whose
+   * onset fired but whose frames did not hold is a click when played (about 1 in 7 of the model's notes on a real
+   * sung song). 0 keeps them (the C1 behavior).
+   */
+  minNote: 0.05,
+  /**
+   * The sung line's octave, phrase by phrase (sungShifts): the octave where the model plays the same notes, and
+   * else the one nearest `sungCenter`, a whole octave away costing `sungOctaveCost` semitones-of-distance/4. On a
+   * real sung song the singer came out around D4 while the model played the tune around D5 and the intro sat
+   * around G5: kept at D4, the right hand fell into the left hand's range. Off: rightHandShifts (the C1 behavior).
+   */
+  sungByModel: true,
+  sungCenter: 74,
+  sungHigh: 86,
+  sungOctaveCost: 2,
+  sungAgree: 4,
+  /**
+   * The sung line cleaned before it goes on top (cleanSungLine): a note outside the key moves a half step to the
+   * key note the model plays there, a short note (under `fragment` s) next to a note at most `slide` semitones away
+   * joins it (slides and wobbles read as notes), and the onsets snap to the 16th grid. Off: the line as detected.
+   */
+  cleanSung: true,
+  fragment: 0.12,
+  slide: 2,
   /**
    * Where nobody sings, a right-hand note still held above a new strike's top note is let go there, so the strike's
    * top (the tune) is on top (limitHeldSpan). Band test songs, website path, Hard: tune on top +0.03 on the odd half
@@ -88,6 +117,115 @@ function overlapping(sorted: Note[], maxDur: number, a: number, b: number, slack
   return out;
 }
 
+const pc = (m: number) => ((m % 12) + 12) % 12;
+
+/** The pitch classes of a key's scale: major, or natural minor plus its raised 7th. */
+function scaleOf(key: KeyInfo): Set<number> {
+  const steps = key.mode === 'major' ? [0, 2, 4, 5, 7, 9, 11] : [0, 2, 3, 5, 7, 8, 10, 11];
+  return new Set(steps.map((x) => (key.tonic + x) % 12));
+}
+
+/** Weighted (by duration) quantile of the notes' pitches. */
+function pitchQuantile(ns: Note[], q: number): number {
+  const s = [...ns].sort((a, b) => a.midi - b.midi);
+  const total = s.reduce((a, n) => a + Math.max(0.01, n.dur), 0);
+  let acc = 0;
+  for (const n of s) {
+    acc += Math.max(0.01, n.dur);
+    if (acc >= total * q - 1e-9) return n.midi;
+  }
+  return s[s.length - 1]?.midi ?? 0;
+}
+
+/**
+ * The sung line's octave shift, phrase by phrase (see MODEL_COVER.sungByModel). Per phrase (notes closer than 1 s),
+ * each whole-octave shift k with the phrase's median inside [sungLow, sungHigh] and its low notes above the left
+ * hand costs |median + k - sungCenter| / 4 + sungOctaveCost per octave moved, minus sungAgree x the share of its notes
+ * the model plays at exactly that pitch (a note of the model's right hand starting within 0.12 s or sounding there).
+ * The cheapest wins (ties: the smaller move). Without any allowed shift, rightHandShifts decides.
+ */
+export function sungShifts(line: Note[], modelRight: Note[], left: Note[]): Map<Note, number> {
+  const o = MODEL_COVER;
+  const out = new Map<Note, number>();
+  const fallback = rightHandShifts(line, left, { low: o.sungLow, clearance: o.sungClearance });
+  const right = sortNotes(modelRight);
+  const rightMax = right.reduce((m, n) => Math.max(m, n.dur), 0);
+  const lh = sortNotes(left);
+  const lhMax = lh.reduce((m, n) => Math.max(m, n.dur), 0);
+  for (const ph of phrases(line, 1)) {
+    const t0 = ph[0].start;
+    const t1 = Math.max(...ph.map((n) => n.start + n.dur));
+    const med = pitchQuantile(ph, 0.5);
+    const low = pitchQuantile(ph, 0.1);
+    const lhNotes = overlapping(lh, lhMax, t0, t1, 0);
+    const lhTop = lhNotes.length ? pitchQuantile(lhNotes, 0.9) : -Infinity;
+    const heard = ph.map((n) => overlapping(right, rightMax, n.start - 0.12, n.start + 0.12, 0).map((r) => r.midi));
+    let best = Infinity;
+    let shift: number | undefined;
+    for (const k of [0, 12, -12, 24, -24, 36]) {
+      const m = med + k;
+      if (m < o.sungLow || m > o.sungHigh || low + k <= lhTop) continue;
+      const agree = heard.filter((h, i) => h.includes(ph[i].midi + k)).length / ph.length;
+      const cost = Math.abs(m - o.sungCenter) / 4 + (o.sungOctaveCost * Math.abs(k)) / 12 - o.sungAgree * agree;
+      if (cost < best - 1e-9) [best, shift] = [cost, k];
+    }
+    for (const n of ph) out.set(n, shift ?? fallback.get(n) ?? 0);
+  }
+  return out;
+}
+
+/**
+ * The sung line cleaned before it goes on top (see MODEL_COVER.cleanSung). `others`: the model's notes (any hand),
+ * the evidence for a half-step fix. Returns new notes (the same ids), time-sorted.
+ */
+export function cleanSungLine(sung: Note[], others: Note[], tempo: TempoInfo | undefined, key: KeyInfo | undefined): Note[] {
+  const o = MODEL_COVER;
+  let line = sortNotes(sung).map(copy);
+  // 1. a note outside the key: a half step to the key note the model plays at its start
+  if (key) {
+    const scale = scaleOf(key);
+    const by = sortNotes(others);
+    const byMax = by.reduce((m, n) => Math.max(m, n.dur), 0);
+    for (const n of line) {
+      if (scale.has(pc(n.midi))) continue;
+      const pcs = overlapping(by, byMax, n.start - 0.05, n.start + Math.min(n.dur, 0.25), 0.02).map((x) => pc(x.midi));
+      const fits = [n.midi - 1, n.midi + 1].filter((m) => scale.has(pc(m)) && pcs.includes(pc(m)));
+      if (fits.length === 1) n.midi = fits[0];
+    }
+  }
+  // 2. short notes next to a near one join it (twice: a slide can be two short notes)
+  for (let pass = 0; pass < 2; pass++) {
+    const out: Note[] = [];
+    for (let i = 0; i < line.length; i++) {
+      const n = line[i];
+      const next = line[i + 1];
+      const prev = out[out.length - 1];
+      if (n.dur < o.fragment) {
+        if (next && next.start - (n.start + n.dur) < 0.06 && Math.abs(next.midi - n.midi) <= o.slide && next.dur > n.dur) {
+          next.dur = next.start + next.dur - n.start;
+          next.start = n.start;
+          continue;
+        }
+        if (prev && n.start - (prev.start + prev.dur) < 0.06 && Math.abs(prev.midi - n.midi) <= o.slide && prev.dur > n.dur) {
+          prev.dur = Math.max(prev.dur, n.start + n.dur - prev.start);
+          continue;
+        }
+      }
+      out.push(n);
+    }
+    line = out;
+  }
+  // 3. onsets on the 16th grid (triplets kept), each note ending before the next
+  if (tempo?.beats && tempo.beats.length >= 2) {
+    line = sortNotes(quantizeNotes(line, tempo, { subdivision: 4, strength: 1, quantizeDurations: false, window: 0.45, triplets: true }));
+    for (let i = 0; i + 1 < line.length; i++) {
+      const gap = line[i + 1].start - line[i].start;
+      if (line[i].dur > gap - 0.02) line[i] = { ...line[i], dur: Math.max(0.06, gap - 0.02) };
+    }
+  }
+  return line;
+}
+
 /** Hard's hand limits for a band song (difficulty.ts playableBand). */
 function handLimits(notes: Note[]): Note[] {
   return sortNotes(playabilityPass(notes, { ...LEVEL_OPTIONS.hard, trimShort: true, trimLong: true, drop: true }).notes);
@@ -101,7 +239,12 @@ export function sungOnTop(notes: Note[]): Note[] {
   const sung = sortNotes(notes.filter(isSung));
   if (!sung.length) return notes.map(copy);
   const left = sortNotes(notes.filter((n) => n.hand === 'L' && !isSung(n)).map(copy));
-  const shifts = MODEL_COVER.shiftSung ? rightHandShifts(sung, left, { low: MODEL_COVER.sungLow, clearance: MODEL_COVER.sungClearance }) : new Map<Note, number>();
+  const modelRight = notes.filter((n) => n.hand === 'R' && !isSung(n));
+  const shifts = !MODEL_COVER.shiftSung
+    ? new Map<Note, number>()
+    : MODEL_COVER.sungByModel
+      ? sungShifts(sung, modelRight, left)
+      : rightHandShifts(sung, left, { low: MODEL_COVER.sungLow, clearance: MODEL_COVER.sungClearance });
   const line = sung.map((n) => ({ ...n, midi: Math.min(108, n.midi + (shifts.get(n) ?? 0)), hand: 'R' as const }));
   const lineMax = Math.max(...line.map((n) => n.dur));
   const leftMax = left.length ? Math.max(...left.map((n) => n.dur)) : 0;
@@ -218,7 +361,12 @@ function styledCover(notes: Note[], tempo: TempoInfo, duration: number, style: C
 /** The band cover model's song notes -> its piano cover (Hard), in `style` (absent / 'auto': the model's own). */
 export function modelCover(base: Note[], tempo: TempoInfo, duration: number, style: CoverStyle = 'auto'): Note[] {
   if (!base.length) return [];
-  let notes = sungOnTop(handLimits(base.map(copy)));
+  let start = base.filter((n) => isSung(n) || n.dur >= MODEL_COVER.minNote).map(copy);
+  if (MODEL_COVER.cleanSung && start.some(isSung)) {
+    const others = start.filter((n) => !isSung(n));
+    start = [...others, ...cleanSungLine(start.filter(isSung), others, tempo, songKey(others))];
+  }
+  let notes = sungOnTop(handLimits(start));
   if (style !== 'auto') notes = styledCover(notes, tempo, duration, style);
   notes = limitHeldSpan(limitHeldSpan(notes, 'R', MODEL_COVER.rhSpan), 'L', MODEL_COVER.lhSpan);
   return sortNotes(notes);
