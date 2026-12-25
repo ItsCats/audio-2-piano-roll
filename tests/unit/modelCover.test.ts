@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Note, TempoInfo } from '../../src/lib/music/types';
-import { MODEL_COVER, limitHeldSpan, modelCover, sungOnTop } from '../../src/lib/music/modelCover';
+import type { KeyInfo, Note, TempoInfo } from '../../src/lib/music/types';
+import { MODEL_COVER, cleanSungLine, limitHeldSpan, modelCover, sungOnTop, sungShifts } from '../../src/lib/music/modelCover';
 import { COVER_STYLES, MODEL_COVER_AUTO_HINT, coverStyleHint } from '../../src/lib/music/coverStyles';
 import { coverEasy, makeCover, tuneStrikes } from '../../src/lib/music/difficulty';
 
@@ -114,7 +114,7 @@ describe('band model cover: the sung tune on top', () => {
     expect(out.some((x) => x.id === clash.id)).toBe(false);
     const moved = out.find((x) => x.id === above.id)!;
     expect(moved.midi).toBe(67);
-    expect(moved.vel).toBeCloseTo(0.7, 5);
+    expect(moved.vel).toBeCloseTo(s.vel - MODEL_COVER.underGap, 5);
     expect(out.find((x) => x.role === 'melody')).toMatchObject({ midi: 72, hand: 'R' });
     // the sung note is the top of the right hand
     expect(Math.max(...out.filter((x) => x.hand === 'R').map((x) => x.midi))).toBe(72);
@@ -197,5 +197,46 @@ describe('band model cover: the whole cover', () => {
     expect(coverStyleHint(undefined)).toBe(COVER_STYLES[0].hint);
     expect(coverStyleHint('pop', true)).toContain('right hand stays on top');
     for (const c of COVER_STYLES) expect(coverStyleHint(c.id, true)).not.toMatch(/C1|onnx|model id/i);
+  });
+});
+
+describe('band model cover: the sung line after the intro', () => {
+  const dMajor: KeyInfo = { tonic: 2, mode: 'major', name: 'D major', confidence: 1 };
+
+  it('puts a phrase in the octave where the model plays it, else near the middle of the right hand', () => {
+    const line = [sung(62, 0, 0.5), sung(66, 0.5, 0.5), sung(64, 1, 0.5), sung(62, 1.5, 0.5)];
+    const model = [n(74, 0, 0.4, 'R'), n(78, 0.5, 0.4, 'R'), n(76, 1, 0.4, 'R')];
+    expect(new Set(sungShifts(line, model, [n(38, 0, 2, 'L')]).values())).toEqual(new Set([12]));
+    // a phrase already around G4 with nothing to follow stays where it is sung
+    const mid = [sung(67, 5, 0.5), sung(71, 5.5, 0.5), sung(69, 6, 0.5)];
+    expect(new Set(sungShifts(mid, [], [n(43, 5, 2, 'L')]).values())).toEqual(new Set([0]));
+    // ...but follows the model an octave up where it plays the tune there
+    const up = [n(79, 5, 0.4, 'R'), n(83, 5.5, 0.4, 'R')];
+    expect(new Set(sungShifts(mid, up, [n(43, 5, 2, 'L')]).values())).toEqual(new Set([12]));
+  });
+
+  it('moves an out-of-key note to the key note the model plays, joins slides, and snaps onsets to the 16th grid', () => {
+    const slip = sung(65, 1.02, 0.4); // F in D major; the model plays F# there
+    const scoop = sung(68, 2.0, 0.08); // a slide into A
+    const target = sung(69, 2.1, 0.4);
+    const late = sung(71, 3.04, 0.3); // 0.04 s after the beat (a 16th is 0.125 s): snaps onto it
+    const others = [n(78, 1.0, 0.5, 'R'), n(50, 1.0, 1, 'L')];
+    const out = cleanSungLine([slip, scoop, target, late], others, tempo, dMajor);
+    expect(out.find((x) => x.id === slip.id)!.midi).toBe(66);
+    expect(out.some((x) => x.id === scoop.id)).toBe(false);
+    expect(out.find((x) => x.id === target.id)).toMatchObject({ midi: 69, start: 2 });
+    expect(out.find((x) => x.id === late.id)!.start).toBeCloseTo(3, 5);
+    // a chromatic note nobody plays a neighbour of stays
+    const chrom = sung(63, 5, 0.4);
+    expect(cleanSungLine([chrom], [], tempo, dMajor)[0].midi).toBe(63);
+  });
+
+  it('drops the model\'s clicks (notes under MODEL_COVER.minNote) but never a sung note', () => {
+    const click = n(81, 0.5, 0.01, 'R');
+    const keep = n(76, 0.5, 0.3, 'R');
+    const hard = modelCover([click, keep, n(45, 0.5, 1, 'L')], tempo, 2);
+    expect(hard.some((x) => x.id === click.id)).toBe(false);
+    expect(hard.some((x) => x.id === keep.id)).toBe(true);
+    expect(MODEL_COVER.minNote).toBeGreaterThan(0.03);
   });
 });
