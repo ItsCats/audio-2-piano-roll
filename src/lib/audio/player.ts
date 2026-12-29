@@ -9,6 +9,11 @@
  * In the background (another app or tab in front) the page's timers slow down, so the timer runs
  * in a worker (ticker.ts) and the notes are scheduled a minute ahead: the sound keeps going even if
  * the page gets no time for a while. Pause, seek and changes cut what was scheduled ahead.
+ *
+ * iPhone: Safari can leave an AudioContext "running" with a clock that never moves, or never answer
+ * resume() (after an import, a call, another app's sound; WebKit bugs 263627, 273511, 276016). The song
+ * then sat at 0:00 however often Play was pressed. While playing, watchClock() checks that the clock moves:
+ * if not, it suspends and resumes the context, then builds a new one and goes on from the same place.
  */
 import type { Hand, Note, PedalRange, TempoInfo } from '../music/types';
 import { PianoEngine } from './pianoEngine';
@@ -25,6 +30,15 @@ const LOOKAHEAD = 0.2;
 export const BACKGROUND_AHEAD = 60;
 const BOTH_HANDS: Record<Hand, boolean> = { L: true, R: true };
 const TICK_MS = 25;
+/** the watch on the audio clock: how often, and how long it may stand still before each step */
+const WATCH_MS = 100;
+const STUCK_RESTART_MS = 500;
+const STUCK_REBUILD_MS = 1200;
+const STUCK_GIVE_UP_MS = 1500;
+/** paused after standing still this long: the next Play starts on a new context (made inside the tap) */
+const STUCK_PAUSE_MS = 300;
+/** how long resume() may take before the context counts as dead */
+const RESUME_MS = 1500;
 
 interface Anchor {
   ctxTime: number;
@@ -55,11 +69,14 @@ export interface PlayerVoice {
 }
 
 export class PlaybackController {
-  readonly ctx: AudioContext;
-  readonly engine: PianoEngine;
-  private master: GainNode;
-  private clickBus: GainNode;
-  private originalGain: GainNode;
+  // (made by buildAudio, again when the phone's audio got stuck)
+  private audioCtx!: AudioContext;
+  private piano!: PianoEngine;
+  private master!: GainNode;
+  private clickBus!: GainNode;
+  private originalGain!: GainNode;
+  private audioSettings: AudioSettings | null = null;
+  private originalBlob: Blob | null = null;
   private originalEl: HTMLAudioElement | null = null;
   private originalSrc: MediaElementAudioSourceNode | null = null;
   /** keeping the original recording in step (originalSync.ts) */
@@ -95,12 +112,39 @@ export class PlaybackController {
     loop: null,
   };
 
+  /** the sound didn't start even on a new context (the app shows a message) */
+  onSoundStuck: (() => void) | null = null;
+  private rebuiltListeners = new Set<Listener>();
+  /** the context is known to be stuck: the next Play makes a new one */
+  private audioStale = false;
+  private watchTimer: ReturnType<typeof setInterval> | null = null;
+  private watchedTime = -1;
+  private stuckMs = 0;
+  /** what was tried since the clock last moved: 0 nothing, 1 suspend and resume, 2 a new context */
+  private stuckStep: 0 | 1 | 2 = 0;
+
+  get ctx(): AudioContext {
+    return this.audioCtx;
+  }
+  get engine(): PianoEngine {
+    return this.piano;
+  }
+
   constructor() {
+    this.buildAudio();
+    const doc = typeof document === 'undefined' ? null : document;
+    if (doc) {
+      this.hidden = doc.visibilityState === 'hidden';
+      doc.addEventListener('visibilitychange', () => this.setHidden(doc.visibilityState === 'hidden'));
+    }
+  }
+
+  private buildAudio(): void {
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    this.ctx = new AC({ latencyHint: 'interactive' });
+    this.audioCtx = new AC({ latencyHint: 'interactive' });
     this.master = this.ctx.createGain();
     this.master.connect(this.ctx.destination);
-    this.engine = new PianoEngine(this.ctx, this.master);
+    this.piano = new PianoEngine(this.ctx, this.master);
     // metronome and original recording bypass the piano's compressors: delay them to match
     const align = () => {
       const d = this.ctx.createDelay(0.1);
@@ -113,11 +157,88 @@ export class PlaybackController {
     this.originalGain = this.ctx.createGain();
     this.originalGain.gain.value = 0;
     this.originalGain.connect(align());
-    const doc = typeof document === 'undefined' ? null : document;
-    if (doc) {
-      this.hidden = doc.visibilityState === 'hidden';
-      doc.addEventListener('visibilitychange', () => this.setHidden(doc.visibilityState === 'hidden'));
+  }
+
+  /** A new context with the same settings, original recording and song; the old one is closed. */
+  private rebuildAudio(): void {
+    const old = this.audioCtx;
+    const blob = this.originalBlob;
+    this.audioStale = false;
+    this.setOriginalAudio(null);
+    this.piano.dispose();
+    this.buildAudio();
+    this.watchedTime = -1;
+    if (this.audioSettings) void this.applyAudioSettings(this.audioSettings).catch(() => {});
+    if (blob) this.setOriginalAudio(blob);
+    void old.close().catch(() => {});
+    for (const l of this.rebuiltListeners) l();
+  }
+
+  /** Called when the context was replaced: a voice set with setVoice must be made again on the new one. */
+  onAudioRebuilt(l: Listener): () => void {
+    this.rebuiltListeners.add(l);
+    return () => this.rebuiltListeners.delete(l);
+  }
+
+  /** Resumes the context; false when it doesn't answer in time. */
+  private async wakeAudio(): Promise<boolean> {
+    if (this.ctx.state === 'running') return true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<false>((res) => (timer = setTimeout(() => res(false), RESUME_MS)));
+    const woke = this.ctx.resume().then(
+      () => true,
+      () => false,
+    );
+    const ok = await Promise.race([woke, late]);
+    clearTimeout(timer);
+    return ok;
+  }
+
+  /** While playing: does the audio clock really move? (see the top of this file) */
+  private watchClock(): void {
+    if (!this.playing) return;
+    const now = this.ctx.currentTime;
+    if (now !== this.watchedTime || this.hidden) {
+      this.watchedTime = now;
+      this.stuckMs = 0;
+      this.stuckStep = 0;
+      return;
     }
+    // counted in checks, not on the wall clock: a busy page checks less often and is no sign of stuck audio
+    this.stuckMs += WATCH_MS;
+    if (this.stuckStep === 0 && this.stuckMs >= STUCK_RESTART_MS) {
+      this.stuckStep = 1;
+      const ctx = this.ctx;
+      void ctx.suspend().catch(() => {});
+      setTimeout(() => void ctx.resume().catch(() => {}), 50);
+    } else if (this.stuckStep === 1 && this.stuckMs >= STUCK_REBUILD_MS) {
+      const t = Math.max(0, this.getTime());
+      this.stopScheduling();
+      this.pausedAt = t;
+      this.starting = this.startOnNewAudio(t).finally(() => (this.starting = null));
+    } else if (this.stuckStep === 2 && this.stuckMs >= STUCK_GIVE_UP_MS) {
+      this.pause();
+      this.onSoundStuck?.();
+    }
+  }
+
+  private async startOnNewAudio(t: number): Promise<void> {
+    this.startCancelled = false;
+    this.rebuildAudio();
+    const ok = await this.wakeAudio();
+    if (ok && !this.engine.loaded && !this.altVoice) await this.engine.load();
+    if (!ok) this.audioStale = true;
+    if (!ok || this.startCancelled) {
+      this.emit();
+      if (!ok && !this.startCancelled) this.onSoundStuck?.();
+      return;
+    }
+    this.startFrom(t, false);
+    // a new clock that stands still from the start must not look like one that moved
+    this.watchedTime = this.ctx.currentTime;
+    this.stuckMs = 0;
+    this.stuckStep = 2;
+    this.emit();
   }
 
   /**
@@ -256,6 +377,7 @@ export class PlaybackController {
   }
 
   async applyAudioSettings(s: AudioSettings, onProgress?: (l: number, t: number) => void): Promise<void> {
+    this.audioSettings = s;
     this.originalGain.gain.setTargetAtTime(s.originalVolume, this.ctx.currentTime, 0.05);
     await this.engine.applySettings(s, onProgress);
   }
@@ -269,6 +391,7 @@ export class PlaybackController {
       this.originalEl = null;
       this.originalSrc = null;
     }
+    this.originalBlob = blob;
     if (!blob) return;
     const el = new Audio();
     el.src = URL.createObjectURL(blob);
@@ -325,7 +448,20 @@ export class PlaybackController {
 
   private async startPlaying(): Promise<void> {
     audioSessionForPlayback(); // iPhone: sound even with the silent switch on
-    if (this.ctx.state !== 'running') await this.ctx.resume();
+    // known to be stuck: a new context, made and resumed inside the tap (iPhone allows sound only then)
+    if (this.audioStale) this.rebuildAudio();
+    if (!(await this.wakeAudio())) {
+      if (this.startCancelled) {
+        this.audioStale = true;
+        return;
+      }
+      this.rebuildAudio();
+      if (!(await this.wakeAudio())) {
+        this.audioStale = true;
+        if (!this.startCancelled) this.onSoundStuck?.();
+        return;
+      }
+    }
     if (!this.engine.loaded && !this.altVoice) await this.engine.load();
     if (this.startCancelled || this.playing) return;
     let from = this.pausedAt;
@@ -337,6 +473,7 @@ export class PlaybackController {
   pause(): void {
     if (this.starting) this.startCancelled = true;
     if (!this.playing) return;
+    if (this.stuckMs >= STUCK_PAUSE_MS) this.audioStale = true;
     this.pausedAt = Math.max(0, this.getTime());
     this.stopScheduling();
     this.voice.allNotesOff(this.ctx.currentTime, false);
@@ -404,6 +541,7 @@ export class PlaybackController {
     this.syncOriginal(ctxStart);
     this.tick();
     this.stopTimer = startTicker(() => this.tick(), TICK_MS);
+    this.watchTimer ??= setInterval(() => this.watchClock(), WATCH_MS);
   }
 
   /** Stop the scheduler; metronome clicks scheduled after now are cut (the notes: voice.allNotesOff). */
@@ -420,7 +558,13 @@ export class PlaybackController {
       }
     }
     this.clicks = [];
-    if (setPlaying) this.playing = false;
+    if (!setPlaying) return; // starting again right away
+    this.playing = false;
+    if (this.watchTimer !== null) clearInterval(this.watchTimer);
+    this.watchTimer = null;
+    this.watchedTime = -1;
+    this.stuckMs = 0;
+    this.stuckStep = 0;
   }
 
   private click(at: number, accent: boolean) {
@@ -529,6 +673,7 @@ export class PlaybackController {
 
   /** Play a note immediately (MIDI keyboard / clicking the on-screen piano). */
   liveNoteOn(midi: number, vel: number): void {
+    if (this.audioStale) this.rebuildAudio();
     if (this.ctx.state !== 'running') {
       audioSessionForPlayback();
       void this.ctx.resume();
