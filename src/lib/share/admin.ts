@@ -4,6 +4,8 @@
  * when "Remember on this tab" is on (a new key; never localStorage, never the URL).
  */
 
+import type { CountEvent } from '../useKinds';
+
 export const ADMIN_TOKEN_KEY = 'piano2vision-admin-token';
 
 export type ReportReason = 'copyright' | 'offensive' | 'spam' | 'other';
@@ -67,7 +69,7 @@ export interface DayUse {
 }
 
 /** All imports (or exports), or one type of them, over some days. */
-export const totalOf = (days: DayUse[], event: 'import' | 'export', kind?: string): number =>
+export const totalOf = (days: DayUse[], event: CountEvent, kind?: string): number =>
   days.reduce((sum, d) => sum + Object.entries(d.counts).reduce((s, [k, n]) => (kind ? k === `${event}/${kind}` : k.startsWith(`${event}/`)) ? s + n : s, 0), 0);
 
 export class AdminError extends Error {

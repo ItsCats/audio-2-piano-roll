@@ -160,7 +160,6 @@
  "Follows the band: its bass line and rhythm under a broken-chord pattern (a waltz in 3/4).": "밴드를 따릅니다. 펼침화음 패턴 아래에 밴드의 베이스 라인과 리듬을 둡니다(3/4에서는 왈츠).",
  "Ballad": "발라드",
  "Soft broken chords on every eighth note, held with the pedal.": "8분음표마다 부드러운 펼침화음을 치고 페달로 이어 줍니다.",
- "Pop": "팝",
  "Bass in octaves on the beat and short chords between the beats.": "박마다 옥타브 베이스를, 박 사이에 짧은 코드를 칩니다.",
  "Energetic": "에너지 넘침",
  "Driving octaves on every eighth note and short chords on beats 2 and 4.": "8분음표마다 힘찬 옥타브를, 2박과 4박에 짧은 코드를 칩니다.",
@@ -428,6 +427,7 @@
  "Reading the separated parts": "분리된 파트를 읽는 중",
  "Separating the singing": "노래를 분리하는 중",
  "Removing singing and drums": "노래와 드럼을 제거하는 중",
+ "Removing the singing": "노래 제거 중",
  "After removing the singing and drums, nothing was left to turn into notes. Untick “Remove singing and drums” to transcribe the whole recording.": "노래와 드럼을 제거하고 나니 음으로 바꿀 소리가 남지 않았습니다. 녹음 전체를 채보하려면 ‘노래와 드럼 제거’를 해제하세요.",
  "The piano model found very few piano notes. If this song has no piano, try “Full song”.": "피아노 모델이 피아노 음을 거의 찾지 못했습니다. 피아노가 없는 곡이라면 ‘전체 곡’을 사용해 보세요.",
  "Finding the piano notes": "피아노 음을 찾는 중",
@@ -505,7 +505,8 @@
  "The processing server could not separate this song ({0}); it was separated in the browser instead.": "처리 서버에서 이 곡을 분리하지 못해({0}) 대신 브라우저에서 분리했습니다.",
  "The processing server could not separate this song ({0}); the full mix was transcribed ({1}).": "처리 서버에서 이 곡을 분리하지 못해({0}) 전체 믹스를 채보했습니다({1}).",
  "The processing server could not separate this song ({0}); the full mix was transcribed.": "처리 서버에서 이 곡을 분리하지 못해({0}) 전체 믹스를 채보했습니다.",
- "“Remove singing and drums” is now off for Piano solo; tick it again to retry.": "피아노 솔로에서 “노래와 드럼 제거”가 꺼졌습니다. 다시 시도하려면 다시 체크하세요.",
+ "“Remove the singing” is now off for Piano solo; tick it again to retry.": "이제 피아노 솔로에서 “노래 제거”가 꺼졌습니다. 다시 시도하려면 체크하세요.",
+ "“Remove singing and drums” is now off for Piano solo; tick it again to retry. The Fast splitter needs much less memory.": "피아노 솔로에서 “노래와 드럼 제거”가 꺼졌습니다. 다시 시도하려면 다시 체크하세요. “빠름”은 메모리를 훨씬 적게 씁니다.",
  "\"Separate vocals & drums\" is now off for this detection preset; tick it again to retry.": "이 감지 프리셋에서 “보컬과 드럼 분리”가 꺼졌습니다. 다시 시도하려면 다시 체크하세요.",
  "Original audio not stored": "원본 오디오가 저장되지 않았습니다",
  "Browser storage is full or unavailable ({0}). The arrangement is still saved.": "브라우저 저장 공간이 가득 찼거나 사용할 수 없습니다({0}). 편곡은 저장되었습니다.",
@@ -690,5 +691,10 @@
  "loading the piano model": "피아노 모델 불러오기",
  "separation": "분리",
  "pitch detection": "음 감지",
- "pitch detection {0} of {1}": "음 감지 {0}/{1}"
+ "pitch detection {0} of {1}": "음 감지 {0}/{1}",
+ "singing removed (fast)": "노래 제거(빠름)",
+ "singing separated (fast)": "노래 분리(빠름)",
+ "basic model": "기본 모델",
+ "band model": "밴드 모델",
+ "high-accuracy piano model": "고정밀 피아노 모델"
 }

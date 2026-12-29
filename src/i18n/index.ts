@@ -40,6 +40,8 @@ export function say<T>(text: T): T {
   if (known !== undefined) return known as T;
   let out = look(text);
   if (out === text) out = (matcher ??= new Matcher(templates)).match(text, (s) => say(s)) ?? text;
+  // a line of facts: "Piano solo · Normal piano model · singing removed (fast)"
+  if (out === text && text.includes(' · ') && text.length < 200) out = text.split(' · ').map((p) => say(p)).join(' · ') as string;
   // "Fingering" at the start of a sentence ← "fingering"
   if (out === text && /^[A-Z][a-z]/.test(text)) {
     const small = text[0].toLowerCase() + text.slice(1);

@@ -134,7 +134,9 @@ function Privacy() {
             address. We don’t send or store song names, files, notes, or anything that identifies you, your browser or your song, and we don’t
             store your IP address with a count. Like every request, it passes through Netlify, which uses the IP address briefly to stop
             floods of requests (see Hosting above). After about two days, a day’s counts are added up and only its totals are kept. The demo song isn’t
-            counted. If your browser sends a Global Privacy Control or Do Not Track signal, it doesn’t send these counts at all.
+            counted. If an import fails, your browser sends the reason from a short list (such as “out of
+            memory” or “file not supported”), the type of import and the kind of device, never the file’s name. While an import runs we may ask what type of music it is; answering is
+            optional, and only the type (such as “pop” or “classical”) is counted, with nothing next to it. If your browser sends a Global Privacy Control or Do Not Track signal, it doesn’t send these counts at all.
           </li>
           {SITE_PROCESSING_HOST ? (
             <li>

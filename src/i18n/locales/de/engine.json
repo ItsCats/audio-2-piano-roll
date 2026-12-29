@@ -160,7 +160,6 @@
  "Follows the band: its bass line and rhythm under a broken-chord pattern (a waltz in 3/4).": "Folgt der Band: ihre Basslinie und ihr Rhythmus unter gebrochenen Akkorden (im 3/4-Takt ein Walzer).",
  "Ballad": "Ballade",
  "Soft broken chords on every eighth note, held with the pedal.": "Sanfte gebrochene Akkorde auf jeder Achtel, vom Pedal gehalten.",
- "Pop": "Pop",
  "Bass in octaves on the beat and short chords between the beats.": "Bass in Oktaven auf dem Schlag und kurze Akkorde dazwischen.",
  "Energetic": "Energisch",
  "Driving octaves on every eighth note and short chords on beats 2 and 4.": "Treibende Oktaven auf jeder Achtel und kurze Akkorde auf Schlag 2 und 4.",
@@ -428,6 +427,7 @@
  "Reading the separated parts": "Getrennte Spuren werden gelesen",
  "Separating the singing": "Gesang wird abgetrennt",
  "Removing singing and drums": "Gesang und Schlagzeug werden entfernt",
+ "Removing the singing": "Gesang wird entfernt",
  "After removing the singing and drums, nothing was left to turn into notes. Untick “Remove singing and drums” to transcribe the whole recording.": "Nach dem Entfernen von Gesang und Schlagzeug war nichts mehr übrig, das in Noten umgewandelt werden konnte. Nimm das Häkchen bei „Gesang & Schlagzeug entfernen“ weg, um die ganze Aufnahme zu transkribieren.",
  "The piano model found very few piano notes. If this song has no piano, try “Full song”.": "Das Klaviermodell hat sehr wenige Klaviernoten gefunden. Wenn in diesem Song kein Klavier vorkommt, versuch es mit „Ganzer Song“.",
  "Finding the piano notes": "Klaviernoten werden gesucht",
@@ -505,7 +505,8 @@
  "The processing server could not separate this song ({0}); it was separated in the browser instead.": "Der Verarbeitungsserver konnte diesen Song nicht trennen ({0}); er wurde stattdessen im Browser getrennt.",
  "The processing server could not separate this song ({0}); the full mix was transcribed ({1}).": "Der Verarbeitungsserver konnte diesen Song nicht trennen ({0}); der komplette Mix wurde transkribiert ({1}).",
  "The processing server could not separate this song ({0}); the full mix was transcribed.": "Der Verarbeitungsserver konnte diesen Song nicht trennen ({0}); der komplette Mix wurde transkribiert.",
- "“Remove singing and drums” is now off for Piano solo; tick it again to retry.": "„Gesang & Schlagzeug entfernen“ ist für Klaviersolo jetzt aus; setze das Häkchen wieder, um es noch einmal zu versuchen.",
+ "“Remove the singing” is now off for Piano solo; tick it again to retry.": "„Gesang entfernen“ ist jetzt für Klaviersolo aus; setze den Haken wieder, um es noch einmal zu versuchen.",
+ "“Remove singing and drums” is now off for Piano solo; tick it again to retry. The Fast splitter needs much less memory.": "„Gesang & Schlagzeug entfernen“ ist für Klaviersolo jetzt aus; setze das Häkchen wieder, um es noch einmal zu versuchen. Die schnelle Trennung braucht viel weniger Speicher.",
  "\"Separate vocals & drums\" is now off for this detection preset; tick it again to retry.": "„Gesang & Schlagzeug trennen“ ist für diesen Erkennungsmodus jetzt aus; setze das Häkchen wieder, um es noch einmal zu versuchen.",
  "Original audio not stored": "Originalaudio nicht gespeichert",
  "Browser storage is full or unavailable ({0}). The arrangement is still saved.": "Der Browserspeicher ist voll oder nicht verfügbar ({0}). Das Arrangement ist trotzdem gespeichert.",
@@ -690,5 +691,10 @@
  "loading the piano model": "Laden des Klavier-Modells",
  "separation": "Trennung",
  "pitch detection": "Tonerkennung",
- "pitch detection {0} of {1}": "Tonerkennung {0} von {1}"
+ "pitch detection {0} of {1}": "Tonerkennung {0} von {1}",
+ "singing removed (fast)": "Gesang entfernt (schnell)",
+ "singing separated (fast)": "Gesang getrennt (schnell)",
+ "basic model": "Basismodell",
+ "band model": "Band-Modell",
+ "high-accuracy piano model": "Klaviermodell „Hohe Genauigkeit“"
 }

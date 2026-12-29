@@ -160,7 +160,6 @@
  "Follows the band: its bass line and rhythm under a broken-chord pattern (a waltz in 3/4).": "バンドに合わせたスタイル。分散和音のパターンに、バンドのベースラインとリズムを生かします（3/4ではワルツ）。",
  "Ballad": "バラード",
  "Soft broken chords on every eighth note, held with the pedal.": "8分音符ごとのやわらかい分散和音を、ペダルで響かせます。",
- "Pop": "ポップ",
  "Bass in octaves on the beat and short chords between the beats.": "拍の頭にオクターブのベース、拍の間に短いコード。",
  "Energetic": "エネルギッシュ",
  "Driving octaves on every eighth note and short chords on beats 2 and 4.": "8分音符ごとの力強いオクターブと、2拍目・4拍目の短いコード。",
@@ -428,6 +427,7 @@
  "Reading the separated parts": "分離したパートを読み込み中",
  "Separating the singing": "歌を分離中",
  "Removing singing and drums": "歌とドラムを除去中",
+ "Removing the singing": "歌を取り除いています",
  "After removing the singing and drums, nothing was left to turn into notes. Untick “Remove singing and drums” to transcribe the whole recording.": "歌とドラムを取り除くと、ノートにできる音が残りませんでした。録音全体を採譜するには、「歌とドラムを除去」のチェックを外してください。",
  "The piano model found very few piano notes. If this song has no piano, try “Full song”.": "ピアノモデルが見つけたピアノの音はごくわずかでした。この曲にピアノが入っていない場合は、「曲全体」を試してください。",
  "Finding the piano notes": "ピアノの音を探しています",
@@ -505,7 +505,8 @@
  "The processing server could not separate this song ({0}); it was separated in the browser instead.": "処理サーバーでこの曲を分離できなかったため（{0}）、代わりにブラウザで分離しました。",
  "The processing server could not separate this song ({0}); the full mix was transcribed ({1}).": "処理サーバーでこの曲を分離できなかったため（{0}）、分離せずに曲全体を採譜しました（{1}）。",
  "The processing server could not separate this song ({0}); the full mix was transcribed.": "処理サーバーでこの曲を分離できなかったため（{0}）、分離せずに曲全体を採譜しました。",
- "“Remove singing and drums” is now off for Piano solo; tick it again to retry.": "「ピアノソロ」の「歌とドラムを除去」をオフにしました。もう一度試すには、チェックを入れ直してください。",
+ "“Remove the singing” is now off for Piano solo; tick it again to retry.": "「歌を取り除く」はピアノソロでオフになりました。もう一度試すにはチェックを入れてください。",
+ "“Remove singing and drums” is now off for Piano solo; tick it again to retry. The Fast splitter needs much less memory.": "「ピアノソロ」の「歌とドラムを除去」をオフにしました。もう一度試すには、チェックを入れ直してください。「高速」なら必要なメモリがずっと少なくて済みます。",
  "\"Separate vocals & drums\" is now off for this detection preset; tick it again to retry.": "この検出プリセットの「ボーカルとドラムを分離」をオフにしました。もう一度試すには、チェックを入れ直してください。",
  "Original audio not stored": "元の音声を保存できませんでした",
  "Browser storage is full or unavailable ({0}). The arrangement is still saved.": "ブラウザの保存容量がいっぱいか、使えません（{0}）。アレンジは保存されています。",
@@ -690,5 +691,10 @@
  "loading the piano model": "ピアノモデルの読み込み",
  "separation": "分離",
  "pitch detection": "音程の検出",
- "pitch detection {0} of {1}": "音程の検出 {0}/{1}"
+ "pitch detection {0} of {1}": "音程の検出 {0}/{1}",
+ "singing removed (fast)": "歌を除去（高速）",
+ "singing separated (fast)": "歌を分離（高速）",
+ "basic model": "基本モデル",
+ "band model": "バンドモデル",
+ "high-accuracy piano model": "高精度ピアノモデル"
 }

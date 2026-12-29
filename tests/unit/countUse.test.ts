@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { countExport, countImport, countingAllowed, deviceKind, importKind, importPart } from '../../src/lib/countUse';
+import { countExport, countFail, countImport, countMusic, countingAllowed, deviceKind, failReason, importKind, importPart } from '../../src/lib/countUse';
 import { totalOf } from '../../src/lib/share/admin';
 import { byLocalHour, countryName, detailSince, niceTop, rankedBy, sumBy } from '../../src/lib/share/usage';
 import { USE_KINDS } from '../../src/lib/useKinds';
@@ -48,6 +48,31 @@ describe('what the app sends', () => {
     expect(kind('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 10)).toBe('computer');
     const source = { kind: 'audio' as const };
     expect([importPart({ source }), importPart({ source, guitar: { v: 1, parts: [] } }), importPart({ source, transcription: { bandModel: { v: 1, status: 'ok', cover: true } } } as never)]).toEqual(['piano', 'guitar', 'cover']);
+  });
+
+  it('a failed import: the reason from the list, never the message', () => {
+    const f = page('piano2vision.com');
+    const why = failReason('"My Secret Song.flv" is not a supported audio, video, MIDI or sheet-music file.');
+    countFail(why, { kind: 'audio' });
+    countFail('other', { kind: 'demo' }); // not an import
+    countMusic('classical');
+    expect(f.mock.calls.map((c) => JSON.parse(c[1].body as string))).toEqual([{ e: 'fail', k: 'file', d: 'phone', t: 'audio' }, { e: 'music', k: 'classical' }]);
+  });
+
+  it('finds the reason in the messages the app shows', () => {
+    const cases: [string, string][] = [
+      ['The sheet-music reader stopped, most likely because it ran out of memory on this device.', 'memory'],
+      ['Array buffer allocation failed', 'memory'],
+      ['This recording is 34 minutes long. The limit is 20 minutes: trim it first.', 'too-long'],
+      ['Could not download the guitar model (23 MB). Check your internet connection and try again.', 'download'],
+      ['No guitar notes were found. Is there a guitar in this recording?', 'no-notes'],
+      ['The audio is silent or nearly silent, so there are no notes to find.', 'no-notes'],
+      ['This MuseScore file could not be read.', 'file'],
+      ['To read a PDF or photo of sheet music, use the “MIDI / Sheet music” tab.', 'file'],
+      ['The browser storage is full. Delete songs you no longer need.', 'storage'],
+      ['Something nobody thought of', 'other'],
+    ];
+    for (const [m, why] of cases) expect(failReason(m), m).toBe(why);
   });
 
   it('only on the live site, and not when the browser asks not to be tracked', () => {
@@ -96,6 +121,16 @@ describe('what the server keeps', () => {
     expect(keys.map((k) => k.replace(/[0-9a-f]{16}$/, '#'))).toEqual(['use/by/2026-12-29/import/country/KR/#', 'use/by/2026-12-29/import/device/phone/#', 'use/by/2026-12-29/import/hour/15/#', 'use/by/2026-12-29/import/part/guitar/#', 'use/ev/2026-12-29/import/midi/#']);
     expect(new Set(keys.map((k) => k.slice(-16))).size).toBe(5);
     expect([...new Set(kv.data.values())]).toEqual(['1']);
+  });
+
+  it('a failure with its device and type; the music answer with nothing next to it, not even the country', async () => {
+    const kv = memoryKV();
+    expect((await post(kv, { e: 'fail', k: 'memory', d: 'phone', t: 'audio' }, undefined, undefined, 'JP')).status).toBe(204);
+    expect((await post(kv, { e: 'music', k: 'anime', d: 'phone', t: 'audio', p: 'piano' }, undefined, undefined, 'JP')).status).toBe(204);
+    expect((await post(kv, { e: 'music', k: 'My Secret Song' })).status).toBe(400);
+    const [{ counts }] = await readCounts(kv, at('2026-12-29T15:04:05Z'), 1);
+    expect(counts).toEqual({ 'fail/memory': 1, 'by/fail/device/phone': 1, 'by/fail/type/audio': 1, 'music/anime': 1 });
+    expect([totalOf([{ day: '', counts }], 'import'), totalOf([{ day: '', counts }], 'fail')]).toEqual([0, 1]);
   });
 
   it('leaves out a device or part it doesn’t know, and a country that is none', async () => {
@@ -170,5 +205,5 @@ it('the Privacy page describes the counts', () => {
   const t = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(LegalPage, { page: 'privacy' })))
     .replace(/<[^>]+>/g, '')
     .replace(/\s+/g, ' ');
-  for (const s of ['Import and export counts.', 'We store only the day', 'we get only the country, not the city or the address', 'kept apart', 'Global Privacy Control or Do Not Track', 'We don’t send or store song names']) expect(t).toContain(s);
+  for (const s of ['Import and export counts.', 'We store only the day', 'we get only the country, not the city or the address', 'kept apart', 'never the file’s name', 'answering is optional', 'Global Privacy Control or Do Not Track', 'We don’t send or store song names']) expect(t).toContain(s);
 });

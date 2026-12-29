@@ -23,7 +23,7 @@ import {
 } from '../lib/storage/db';
 import { settleStudioSave, useStudio } from './studioStore';
 import { appNavigate } from '../lib/appNavigate';
-import { countImport } from '../lib/countUse';
+import { countFail, countImport, failReason } from '../lib/countUse';
 import { analysisLabel } from '../lib/transcription/analysisSummary';
 import { createScreenWakeLock } from '../lib/wakeLock';
 import { detectionParams, useSettings } from './settingsStore';
@@ -214,6 +214,8 @@ export interface ImportPrefs {
   bandModel?: boolean;
   /** the "Splitter" for "Full song" with the band model, as the user last set it (absent: splitterDefault) */
   splitter?: Splitter;
+  /** the "Splitter" for "Piano solo", apart: Best quality is far better there (absent: splitterDefault) */
+  pianoSplitter?: Splitter;
   /** the piano cover's style for songs from the band model (Song.coverStyle; absent: 'auto') */
   coverStyle?: CoverStyle;
   /**
@@ -240,8 +242,8 @@ interface ImportState {
   setPianoBlendPref: (value: boolean) => void;
   /** remember the "Use the band model" choice (Full song) */
   setBandModelPref: (value: boolean) => void;
-  /** remember the Splitter picked (Full song with the band model) */
-  setSplitterPref: (value: Splitter) => void;
+  /** remember the Splitter picked (Full song with the band model, or Piano solo) */
+  setSplitterPref: (value: Splitter, preset?: PresetId) => void;
   /** remember the piano cover style picked (Full song with the band model) */
   setCoverStylePref: (value: CoverStyle) => void;
   /** remember the Guitar choices */
@@ -353,6 +355,7 @@ export function parsePrefs(raw: string | null): ImportPrefs {
       ...(typeof p.pianoBlend === 'boolean' ? { pianoBlend: p.pianoBlend } : {}),
       ...(typeof p.bandModel === 'boolean' ? { bandModel: p.bandModel } : {}),
       ...(p.splitter === 'fast' || p.splitter === 'best' ? { splitter: p.splitter } : {}),
+      ...(p.pianoSplitter === 'fast' || p.pianoSplitter === 'best' ? { pianoSplitter: p.pianoSplitter } : {}),
       ...(p.coverStyle && p.coverStyle !== 'auto' && COVER_STYLE_IDS.includes(p.coverStyle) ? { coverStyle: p.coverStyle } : {}),
       ...(p.guitar && typeof p.guitar === 'object'
         ? {
@@ -579,18 +582,24 @@ export function pageConstrained(): boolean {
   return !!device && isMemoryConstrained(device);
 }
 
-/** The Splitter for "Full song" with the band model: the user's last choice, else splitterDefault. */
-export function splitterChoice(prefs: ImportPrefs, constrained: boolean = pageConstrained()): Splitter {
-  return prefs.splitter ?? splitterDefault(constrained);
+/**
+ * The Splitter for "Full song" with the band model, or for "Piano solo": the user's last choice, else splitterDefault.
+ * For piano the fast split is much weaker (measured 2026-12-29, piano + singing: note F1 0.78, SCNet 0.88, nothing
+ * removed 0.69), so the two choices are remembered apart.
+ */
+export function splitterChoice(prefs: ImportPrefs, constrained: boolean = pageConstrained(), preset: PresetId = 'mix'): Splitter {
+  return (preset === 'piano' ? prefs.pianoSplitter : prefs.splitter) ?? splitterDefault(constrained);
 }
 
 /**
  * Whether in-browser separation for `preset` is the fast split: "Full song" with the band model (where it can
- * run) and the Splitter on 'fast'. Everything else separates with SCNet.
+ * run) or "Piano solo", and its Splitter on 'fast'. Everything else separates with SCNet.
  */
 export function fastSplitFor(prefs: ImportPrefs, preset: PresetId, env: { constrained?: boolean; bandAvailable?: boolean } = {}): boolean {
+  const constrained = env.constrained ?? pageConstrained();
+  if (preset === 'piano') return splitterChoice(prefs, constrained, 'piano') === 'fast';
   const band = bandModelChoice(prefs, preset, env.bandAvailable ?? bandModelAvailable());
-  return band && splitterChoice(prefs, env.constrained ?? pageConstrained()) === 'fast';
+  return band && splitterChoice(prefs, constrained) === 'fast';
 }
 
 /** What separating `preset` in this browser takes and whether it is recommended here (SCNet or the fast split). */
@@ -1050,7 +1059,7 @@ interface Ctx {
   blend: boolean;
   /** "Full song" with the band model (replaces the blend) */
   band: boolean;
-  /** with `band`: the Splitter for in-browser separation (fast: Spleeter, best: SCNet) */
+  /** with `band`, or for Piano solo: the Splitter for in-browser separation (fast: Spleeter, best: SCNet) */
   splitter?: Splitter;
   /** warnings from before transcription (kept in the song's warnings) */
   early: string[];
@@ -1141,7 +1150,7 @@ export const useImport = create<ImportState>((set, get) => {
       pianoModel,
       blend,
       band,
-      ...(band ? { splitter: splitterChoice(get().prefs) } : {}),
+      ...(band || presetId === 'piano' ? { splitter: splitterChoice(get().prefs, undefined, presetId) } : {}),
       early: [],
       signal: controller.signal,
       update,
@@ -1235,6 +1244,9 @@ export const useImport = create<ImportState>((set, get) => {
     if (plain) console.warn(raw);
     const msg = plain ?? raw;
     ctx.update({ stage: 'error', error: msg, finishedAt: Date.now() });
+    // anonymous: the reason from a short list and the type of import, not the message (Privacy page)
+    const job = get().job;
+    if (job?.id === ctx.id && !job.reanalyze) countFail(isQuotaError(err) ? 'storage' : failReason(msg), { kind: job.kind });
     if (again && get().job?.id === ctx.id) set({ failed: { jobId: ctx.id, ...again } });
     return null;
   };
@@ -1361,7 +1373,7 @@ export const useImport = create<ImportState>((set, get) => {
     if (ctx.transcriber === 'piano-specialist') opts = { ...opts, engine: 'piano-specialist', pianoModel: ctx.pianoModel };
     // "Remove singing and drums": Piano solo with separation, either model
     const pianoPart = isPianoPart(ctx) && (!!opts.separate || !!opts.stems);
-    if (pianoPart) opts = { ...opts, pianoPart: true };
+    if (pianoPart) opts = { ...opts, pianoPart: true, ...(ctx.splitter ? { splitter: ctx.splitter } : {}) };
     if (!!get().job?.pianoPart !== pianoPart) update({ pianoPart });
     // the piano-model blend needs this browser's separation (its bass and other stems)
     const blendHere = ctx.blend && !!opts.separate && !!pianoBlendAvailability(pageBlendEnv(true)).available;
@@ -1432,7 +1444,9 @@ export const useImport = create<ImportState>((set, get) => {
       get().setSeparatePref(ctx.preset, false, 'browser');
       result.info.warnings.push(
         pianoPart
-          ? '“Remove singing and drums” is now off for Piano solo; tick it again to retry.'
+          ? opts.splitter === 'fast'
+            ? '“Remove the singing” is now off for Piano solo; tick it again to retry.'
+            : '“Remove singing and drums” is now off for Piano solo; tick it again to retry. The Fast splitter needs much less memory.'
           : '"Separate vocals & drums" is now off for this detection preset; tick it again to retry.',
       );
     }
@@ -1532,8 +1546,8 @@ export const useImport = create<ImportState>((set, get) => {
       savePrefs(prefs);
     },
 
-    setSplitterPref: (value) => {
-      const prefs: ImportPrefs = { ...get().prefs, splitter: value };
+    setSplitterPref: (value, preset) => {
+      const prefs: ImportPrefs = { ...get().prefs, ...(preset === 'piano' ? { pianoSplitter: value } : { splitter: value }) };
       set({ prefs });
       savePrefs(prefs);
     },
@@ -2312,6 +2326,7 @@ export function stageLabel(job: Pick<ImportJob, 'sheet' | 'pianoPart' | 'guitar'
   return (
     (job.guitar && GUITAR_STAGE_LABELS[stage]) ||
     (job.sheet && SHEET_STAGE_LABELS[stage]) ||
+    (job.pianoPart && job.fastSplit && stage === 'separating' && 'Removing the singing') ||
     (job.pianoPart && PIANO_PART_STAGE_LABELS[stage]) ||
     (job.fastSplit && FAST_SPLIT_STAGE_LABELS[stage]) ||
     STAGE_LABELS[stage]

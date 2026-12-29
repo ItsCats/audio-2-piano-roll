@@ -664,12 +664,12 @@ export function ArrangementPanel() {
             ) : (
               <Badge title="No singing was found in the separated vocals">No singing found</Badge>
             )}
-            <Badge
+            {t.separation.engine === 'spleeter-browser' ? null : <Badge
               tone="accent"
               title={t.separation.bassRemoved ? 'Drums and bass were removed before the piano part was transcribed' : 'Drums were removed before the piano part was transcribed'}
             >
               {t.separation.bassRemoved ? 'Drums and bass removed' : 'Drums removed'}
-            </Badge>
+            </Badge>}
           </div>
         ) : t.separation && (
           <div className="flex flex-wrap gap-1.5" aria-label="Source separation">

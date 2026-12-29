@@ -111,7 +111,7 @@ function adminRoute(m) {
       }
       if (view === 'blocked') return json(200, { blocked: Object.entries(m.blocked).map(([ipHash, b]) => ({ ipHash, ...b })) });
       if (view === 'counts')
-        return json(200, { days: Array.from({ length: 90 }, (_, i) => ({ day: new Date(T - i * 86400e3).toISOString().slice(0, 10), counts: i === 0 ? { 'import/audio': 3, 'import/midi': 1, 'export/pdf': 2, 'by/import/country/KR': 3, 'by/import/country/US': 1, 'by/export/country/US': 2, 'by/import/device/phone': 3, 'by/import/device/computer': 1, 'by/export/device/computer': 2, 'by/import/part/guitar': 3, 'by/import/part/piano': 1, 'by/import/hour/03': 4, 'by/export/hour/15': 2 } : i === 5 ? { 'import/audio': 10 } : i === 20 ? { 'export/video': 7 } : {} })) });
+        return json(200, { days: Array.from({ length: 90 }, (_, i) => ({ day: new Date(T - i * 86400e3).toISOString().slice(0, 10), counts: i === 0 ? { 'import/audio': 3, 'import/midi': 1, 'export/pdf': 2, 'by/import/country/KR': 3, 'by/import/country/US': 1, 'by/export/country/US': 2, 'by/import/device/phone': 3, 'by/import/device/computer': 1, 'by/export/device/computer': 2, 'by/import/part/guitar': 3, 'by/import/part/piano': 1, 'by/import/hour/03': 4, 'by/export/hour/15': 2, 'fail/memory': 2, 'fail/closed': 1, 'by/fail/device/phone': 3, 'by/fail/type/audio': 3, 'music/anime': 2, 'music/pop': 5 } : i === 5 ? { 'import/audio': 10 } : i === 20 ? { 'export/video': 7 } : {} })) });
       if (view === 'alerts') return json(200, { configured: true, missing: [], host: 'smtp.improvmx.com', port: 587, secure: false, to: 'o****@example.org', dailyLimit: 30, sentToday: 2 });
       return json(400, { error: 'Unknown view' });
     }
@@ -280,6 +280,10 @@ try {
     await page.getByTestId('usage-trend').getByRole('img').focus();
     await page.keyboard.press('ArrowLeft');
     check((await page.getByTestId('usage-trend').innerText()).startsWith('4 imports, 2 exports on '), 'Usage: a day’s numbers with the arrow keys');
+    const bars = async (id) => (await page.getByTestId(id).innerText()).replace(/\s+/g, ' ');
+    check((await bars('usage-music')) === 'Pop 5 Anime 2' && (await bars('usage-fails')) === 'Out of memory 2 Page closed or crashed 1' && (await bars('usage-fail-devices')) === 'Phone 3', 'Usage: the music people import, and failed imports with why', [await bars('usage-music'), await bars('usage-fails')]);
+    // (3 failed, 4 worked on the days since failures are counted)
+    check((await page.getByText(/3 failed next to 4 that worked: 43%/).count()) === 1, 'Usage: the share that failed');
     check((await page.getByTestId('usage-parts').locator('li').first().innerText()).replace(/\s+/g, ' ') === 'Guitar tab 3', 'Usage: what imports become');
     await page.screenshot({ path: path.join(shots, 'admin-desktop-usage.png') });
 
