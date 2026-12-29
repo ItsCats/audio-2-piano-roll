@@ -11,7 +11,8 @@ import { partRefreshedFromPiano } from '../../src/lib/guitar/partOps';
 import { renderElectric } from '../../src/lib/guitar/pluck';
 import { GUITAR_SOUND_OPTIONS } from '../../src/lib/guitar/soundNames';
 import { GUITAR_SOUNDS, type GuitarPart } from '../../src/lib/guitar/types';
-import { pickSample } from '../../src/lib/guitar/samples';
+import { existsSync, readFileSync } from 'node:fs';
+import { lightTakes, pickSample, type GuitarSampleManifest, type GuitarSampleNote } from '../../src/lib/guitar/samples';
 
 const raw = [
   { pitch: 52, start: 0.1, end: 0.6, velocity: 0.8, string: 5, fret: 7, conf: 0.9 },
@@ -107,32 +108,42 @@ describe('renderElectric', () => {
   });
 });
 
-describe('pickSample (the recording a note plays)', () => {
-  const OPEN = [64, 59, 55, 50, 45, 40];
-  const notes = OPEN.flatMap((open, i) => [0, 3, 6, 9, 12, 15, 18, 21].map((fret) => ({ string: i + 1, fret, midi: open + fret, file: `x/${i + 1}-${fret}.mp3`, seconds: 3 })));
+describe('the recordings', () => {
+  const manifest = JSON.parse(readFileSync('public/samples/guitar/manifest.json', 'utf8')) as GuitarSampleManifest;
+  const note = (midi: number, take = 1, soft = false, cents = 0): GuitarSampleNote => ({ midi, take, cents, file: `${midi}-${soft ? 's' : 'h'}${take}`, seconds: 3, ...(soft ? { soft: true as const } : {}) });
+  const semitones = (rate: number) => 12 * Math.log2(rate);
 
-  it('plays the note’s own string, nearest fret, retuned at most 1.5 semitones', () => {
-    for (let s = 1; s <= 6; s++) {
-      for (let fret = 0; fret <= 24; fret++) {
-        const midi = OPEN[s - 1] + fret;
-        const p = pickSample(notes, midi, s)!;
-        expect(p.note.string).toBe(s);
-        const shift = 12 * Math.log2(p.rate);
-        expect(Math.abs(shift - (midi - p.note.midi))).toBeLessThan(1e-9);
-        // frets past the last recording (21) are tuned up from it
-        expect(Math.abs(shift)).toBeLessThanOrEqual((fret > 21 ? fret - 21 : 1.5) + 1e-9);
-      }
-    }
-    // a tie goes to the lower recording (tuned up, as fretting higher does)
-    expect(pickSample(notes, 64 + 1, 1)!.note.fret).toBe(0);
-    expect(pickSample(notes, 64 + 2, 1)!.note.fret).toBe(3);
+  it('plays the nearest recorded pitch, retuned; a tie goes to the lower one', () => {
+    const notes = [note(40), note(44), note(50)];
+    expect(pickSample(notes, 41, 1)!.note.midi).toBe(40);
+    expect(semitones(pickSample(notes, 41, 1)!.rate)).toBeCloseTo(1, 9);
+    expect(pickSample(notes, 42, 1)!.note.midi).toBe(40);
+    expect(pickSample(notes, 90, 1)!.note.midi).toBe(50);
+    expect(pickSample([], 60, 1)).toBeNull();
   });
 
-  it('no usable string: the nearest recording on any string', () => {
-    expect(pickSample(notes, 52, 0)!.rate).toBeCloseTo(1, 9);
-    // below the string's open note
-    const low = pickSample(notes, 41, 1)!;
-    expect(low.note.string).toBe(6);
-    expect(pickSample([], 60, 1)).toBeNull();
+  it('takes out the recording’s own tuning error', () => {
+    expect(semitones(pickSample([note(40, 1, false, 18)], 40, 1)!.rate)).toBeCloseTo(-0.18, 9);
+  });
+
+  it('repeated notes take turns between the takes; soft notes play soft takes where there are some', () => {
+    const notes = [note(40, 1), note(40, 2), note(40, 3), note(40, 1, true), note(52, 1)];
+    expect([0, 1, 2, 3].map((k) => pickSample(notes, 40, 0.9, k)!.note.take)).toEqual([1, 2, 3, 1]);
+    expect(pickSample(notes, 40, 0.3, 5)!.note.soft).toBe(true);
+    expect(pickSample(notes, 52, 0.3)!.note.file).toBe('52-h1');
+  });
+
+  it('every sound has its files, in tune, close enough together for any guitar note', () => {
+    expect(Object.keys(manifest.sounds).sort()).toEqual([...GUITAR_SOUNDS].sort());
+    for (const s of GUITAR_SOUNDS) {
+      const { notes } = manifest.sounds[s];
+      for (const n of notes) {
+        expect(existsSync(`public/samples/guitar/${n.file}`)).toBe(true);
+        expect(Math.abs(n.cents)).toBeLessThan(30);
+      }
+      for (const list of [notes, lightTakes(notes)])
+        for (let midi = 40; midi <= 88; midi++) expect(Math.abs(pickSample(list, midi, 0.9)!.note.midi - midi)).toBeLessThanOrEqual(3);
+      expect(lightTakes(notes).length).toBeLessThanOrEqual(notes.length);
+    }
   });
 });

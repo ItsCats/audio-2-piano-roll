@@ -1,20 +1,18 @@
 /**
- * The guitar's playback voice, in one of four sounds (the part's `sound`). Clean, Crunch and Distorted
- * play real clean electric guitar recordings (samples.ts: EGFxSet notes): Clean through a speaker-cabinet
- * tone and a room, Crunch and Distorted through a simulated amp (drive, cabinet, room; the strings fade
- * and the tone softens as they ring, as on a real amp). Recordings through real pedals were tried and
- * dropped: on many notes they hold a flat, almost square tone that sounds like a keyboard. Acoustic plays
- * our own plucked string (pluck.ts). Until the recordings have loaded (the first second or two), the
- * electric sounds use our own electric string through the same tone. A new note on a string stops the note still ringing on that string (one string
- * plays one note), a note's end damps it; the volume comes after the tone, so the drive of the simulated
- * amp doesn't change with the volume. The output is delayed
- * by the piano engine's 12 ms so the player's visual-latency compensation fits it too. Works in an
- * OfflineAudioContext as well (exports, later).
+ * The guitar's playback voice, in one of four sounds (the part's `sound`): acoustic, clean, crunch and
+ * distorted, each its own set of recorded notes (samples.ts). The electric sets were recorded through an amp,
+ * so they only get gentle compression and a room here. Until the recordings have loaded (the first second or
+ * two), or when they can't, our own strings (pluck.ts) play: the electric ones through a simulated amp.
+ * A new note on a string stops the note still ringing on that string (one string plays one note), a note's
+ * end damps it; the volume comes after the tone, so the simulated amp's drive doesn't change with it. The
+ * output is delayed by the piano engine's 12 ms so the player's visual-latency compensation fits it too.
+ * Works in an OfflineAudioContext as well.
  */
 import { renderElectric, renderPluck } from './pluck';
 import type { PlayerVoice } from '../audio/player';
 import type { GuitarSound } from './types';
-import { isSampled, loadGuitarSamples, pickSample, type GuitarSampleNote, type LoadedGuitarSample } from './samples';
+import { loadGuitarSamples, pickSample, type GuitarSampleNote, type LoadedGuitarSample } from './samples';
+import { isPhoneOrTablet, pageDeviceInfo } from '../transcription/backendChoice';
 
 const LATENCY = 0.012;
 /** time constant of the damping when a note ends (s) */
@@ -60,24 +58,32 @@ function roomImpulse(ctx: BaseAudioContext, seconds: number, seed: number): Audi
 }
 
 interface Chain {
-  /** our own strings (acoustic; electric until the recordings load) */
+  /** our own strings (until the recordings load) */
   input: AudioNode;
-  /** the recordings (Clean; Crunch and Distorted play theirs into `input`) */
+  /** the recordings */
   sampleInput: AudioNode;
   output: AudioNode;
   nodes: AudioNode[];
 }
 
-/**
- * Gain of the recordings into the Clean tone, so they play about as loud as the other sounds (measured on a
- * test phrase in Chromium).
- */
-const SAMPLE_LEVEL_CLEAN = 0.65;
-/**
- * Gain of a clean recording into the simulated amp (Crunch and Distorted), so it drives the amp as hard as
- * our own strings do (RMS of the first 0.4 s: recordings 0.29, our strings 0.15).
- */
-const REAMP_LEVEL = 0.53;
+/** Level of each set of recordings, so the four sounds play equally loud (-19.5 LUFS on a test solo, measured in Chromium). */
+const SAMPLE_LEVEL: Record<GuitarSound, number> = { acoustic: 0.82, clean: 0.7, crunch: 0.68, distorted: 0.65 };
+
+/** The recordings' path: gentle compression (a phrase holds together) and a room. */
+function sampleChain(ctx: BaseAudioContext, sound: GuitarSound, from: AudioNode, to: AudioNode, nodes: AudioNode[], room: (wet: number, seconds: number) => { conv: ConvolverNode; g: GainNode }): void {
+  const low = biquad(ctx, 'highpass', 65, 0.7);
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -20;
+  comp.ratio.value = 2.5;
+  comp.attack.value = 0.012;
+  comp.release.value = 0.22;
+  comp.knee.value = 12;
+  const level = gainNode(ctx, SAMPLE_LEVEL[sound]);
+  nodes.push(low, comp, level);
+  series([from, low, comp, level, to]);
+  const r = room(sound === 'distorted' ? 0.1 : 0.12, sound === 'acoustic' ? 0.9 : 1.2);
+  series([level, r.conv, r.g, to]);
+}
 
 function biquad(ctx: BaseAudioContext, type: BiquadFilterType, freq: number, q = 0.707, gain = 0): BiquadFilterNode {
   const f = ctx.createBiquadFilter();
@@ -117,6 +123,7 @@ function buildChain(ctx: BaseAudioContext, sound: GuitarSound): Chain {
     nodes.push(conv, g);
     return { conv, g };
   };
+  sampleChain(ctx, sound, sampleInput, output, nodes, room);
   if (sound === 'acoustic') {
     // a little body: a soft high cut, like a guitar's own tone (the original voice), and a small room
     const tone = biquad(ctx, 'lowpass', 5200, 0.5);
@@ -146,18 +153,6 @@ function buildChain(ctx: BaseAudioContext, sound: GuitarSound): Chain {
     series([input, pickup, lowCut, warm, sparkle, comp, level, output]);
     const r = room(0.14, 1.1);
     series([level, r.conv, r.g, output]);
-    // the recordings (a Strat straight into the recorder): a little amp warmth, gentle compression
-    const sWarm = biquad(ctx, 'peaking', 200, 0.9, 2);
-    const sTop = biquad(ctx, 'lowpass', 9000, 0.7);
-    const sComp = ctx.createDynamicsCompressor();
-    sComp.threshold.value = -22;
-    sComp.ratio.value = 2.5;
-    sComp.attack.value = 0.008;
-    sComp.release.value = 0.25;
-    sComp.knee.value = 12;
-    const sLevel = gainNode(ctx, SAMPLE_LEVEL_CLEAN);
-    nodes.push(sWarm, sTop, sComp, sLevel);
-    series([sampleInput, sWarm, sTop, sComp, sLevel, level]);
     return { input, sampleInput, output, nodes };
   }
   const hot = sound === 'distorted';
@@ -217,6 +212,8 @@ export class GuitarSynth implements PlayerVoice {
   private samples: { notes: GuitarSampleNote[]; byFile: Map<string, LoadedGuitarSample> } | null = null;
   private disposed = false;
   private loadGen = 0;
+  /** the sound whose recordings are loaded or loading */
+  private loadedFor: GuitarSound | null = null;
   /** a promise that settles when the current sound's recordings have loaded or failed (tests, exports) */
   ready: Promise<void> = Promise.resolve();
   /** rendered notes by pitch and string (midi · 8 + string) */
@@ -229,6 +226,8 @@ export class GuitarSynth implements PlayerVoice {
   private byTag = new Map<number, Voice>();
   private stringOf = new Map<number, number>();
   /** bends by note id (the tab's notes): the pitch glides up and back during the note */
+  /** counts the notes played at each pitch, so repeated notes take turns between the takes */
+  private turns = new Map<number, number>();
   private bendOf = new Map<number, { amount: number; at: number; release?: number }>();
   private warmTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -249,18 +248,18 @@ export class GuitarSynth implements PlayerVoice {
     this.loadSamples();
   }
 
-  /** Loads the current sound's recordings; until then (or if they can't load) our own strings play. */
+  /**
+   * Loads the current sound's recordings; until then (or if they can't load) our own strings play. Nothing is
+   * loaded while the guitar is silent (the song's own recording plays): setVolume loads them when it's heard.
+   */
   private loadSamples(): void {
     this.samples = null;
+    this.loadedFor = null;
+    if (this.out.gain.value <= 0) return;
+    this.loadedFor = this.sound;
     // only the latest load counts (an earlier one finishing later must not bring its recordings back)
     const gen = ++this.loadGen;
-    const sound = this.sound;
-    if (!isSampled(sound)) {
-      this.ready = Promise.resolve();
-      return;
-    }
-    // every electric sound plays the clean recordings (Crunch and Distorted through the amp)
-    this.ready = loadGuitarSamples('clean').then(
+    this.ready = loadGuitarSamples(this.sound, isPhoneOrTablet(pageDeviceInfo() ?? { ua: '' })).then(
       (byFile) => {
         if (this.disposed || gen !== this.loadGen) return;
         this.samples = { notes: [...byFile.values()].map((s) => s.note), byFile };
@@ -269,11 +268,6 @@ export class GuitarSynth implements PlayerVoice {
         /* no recordings (offline, blocked): our own strings keep playing */
       },
     );
-  }
-
-  /** Crunch or Distorted: the clean recordings through the simulated amp. */
-  private reamping(): boolean {
-    return this.sound === 'crunch' || this.sound === 'distorted';
   }
 
   private connectChain(): void {
@@ -305,6 +299,7 @@ export class GuitarSynth implements PlayerVoice {
 
   setVolume(v: number): void {
     this.out.gain.value = Math.max(0, v);
+    if (v > 0 && this.loadedFor !== this.sound) this.loadSamples();
   }
 
   /**
@@ -386,17 +381,16 @@ export class GuitarSynth implements PlayerVoice {
     const gain = this.ctx.createGain();
     const vel = Math.max(0.05, Math.min(1, velocity));
     gain.gain.value = 0.25 + 0.75 * vel * vel;
-    const pick = this.samples && this.chain ? pickSample(this.samples.notes, midi, string) : null;
+    const turn = this.turns.get(midi) ?? 0;
+    this.turns.set(midi, turn + 1);
+    const pick = this.samples && this.chain ? pickSample(this.samples.notes, midi, vel, turn) : null;
     const rec = pick && this.samples!.byFile.get(pick.note.file);
     let offset = 0;
     if (rec && pick) {
       src.buffer = rec.buffer;
       src.playbackRate.value = pick.rate;
       offset = rec.offset;
-      if (this.reamping()) {
-        gain.gain.value *= REAMP_LEVEL;
-        src.connect(gain).connect(this.strings);
-      } else src.connect(gain).connect(this.chain!.sampleInput);
+      src.connect(gain).connect(this.chain!.sampleInput);
     } else {
       src.buffer = this.buffer(midi, string > 0 ? string : 0);
       src.connect(gain).connect(this.strings);

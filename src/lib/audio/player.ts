@@ -77,6 +77,8 @@ export class PlaybackController {
   private originalGain!: GainNode;
   private audioSettings: AudioSettings | null = null;
   private originalBlob: Blob | null = null;
+  /** the recording's volume set by a view (null: the audio setting) */
+  private originalMix: number | null = null;
   private originalEl: HTMLAudioElement | null = null;
   private originalSrc: MediaElementAudioSourceNode | null = null;
   /** keeping the original recording in step (originalSync.ts) */
@@ -378,8 +380,15 @@ export class PlaybackController {
 
   async applyAudioSettings(s: AudioSettings, onProgress?: (l: number, t: number) => void): Promise<void> {
     this.audioSettings = s;
-    this.originalGain.gain.setTargetAtTime(s.originalVolume, this.ctx.currentTime, 0.05);
+    this.originalGain.gain.setTargetAtTime(this.originalMix ?? s.originalVolume, this.ctx.currentTime, 0.05);
     await this.engine.applySettings(s, onProgress);
+  }
+
+  /** The recording's volume while another view decides it (the Guitar view plays the recording); null: the setting. */
+  setOriginalMix(v: number | null): void {
+    if (v === this.originalMix) return;
+    this.originalMix = v;
+    this.originalGain.gain.setTargetAtTime(v ?? this.audioSettings?.originalVolume ?? 0, this.ctx.currentTime, 0.05);
   }
 
   /** Attach the original recording for A/B comparison with the transcription. */

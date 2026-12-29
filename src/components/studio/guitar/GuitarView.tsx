@@ -1,11 +1,13 @@
 /**
- * The Studio's Guitar view: big clean tab with an upright guitar beside it (lib/render/guitar/cleanTab.ts)
- * on the audio clock, dragging sideways to move through the song, and tapping a note to fix it (another
+ * The Studio's Guitar view on the audio clock: a tilted 3D guitar neck with a slim tab on top
+ * (lib/render/guitar/neckView.ts), or, as picked in the panel or when the browser has no 3D, a big printed-style
+ * tab with an upright guitar beside it (cleanTab.ts); a switch for hearing the recording or the guitar sound, dragging sideways to move through the song, and tapping a note to fix it (another
  * string for the same pitch, or delete it). Loaded with the Guitar code only when a song has a guitar part.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { X, Trash2 } from 'lucide-react';
-import { CleanTabRenderer } from '../../../lib/render/guitar/cleanTab';
+import { Guitar, Headphones, X, Trash2 } from 'lucide-react';
+import { CleanTabRenderer, type GuitarRenderer } from '../../../lib/render/guitar/cleanTab';
+import { NeckRenderer } from '../../../lib/render/guitar/neckView';
 import { activePart } from '../../../lib/guitar/sanitize';
 import { alternatives, withHeard } from '../../../lib/guitar/convert';
 import { editActivePart } from './guitarEdit';
@@ -87,32 +89,89 @@ function FixSheet({ part, note, onClose }: { part: GuitarPart; note: GuitarNote;
   );
 }
 
+/** On the stage, for songs with their recording: hear the recording or the tab's notes ("Both" is in the Sound tab). */
+function SourceSwitch({ paper }: { paper: boolean }) {
+  const { source, set } = useGuitarUi();
+  return (
+    <div
+      role="radiogroup"
+      aria-label="What plays"
+      data-testid="guitar-source"
+      className={cn('absolute bottom-3 left-3 z-[5] flex rounded-full p-1', paper ? 'bg-[#1b1b1f]/90' : 'bg-[#0c0416]/80')}
+      onPointerDown={(e) => e.stopPropagation()}
+    >
+      {(
+        [
+          ['original', 'Original', Headphones],
+          ['guitar', 'Guitar', Guitar],
+        ] as const
+      ).map(([value, label, Icon]) => {
+        const on = source === value || source === 'both';
+        return (
+          <button
+            key={value}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => set({ source: value })}
+            className={cn('focus-ring flex h-10 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold', on ? 'bg-[#ffb22e] text-[#2a1400]' : 'text-[#e6d8f5] hover:text-white')}
+          >
+            <Icon size={15} /> {label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function GuitarView() {
   const containerRef = useRef<HTMLDivElement>(null);
+  /** the canvas on top: the whole printed tab, or the neck look's tab and numbers (it takes the taps) */
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const rendererRef = useRef<CleanTabRenderer | null>(null);
+  /** the 3D neck, under it */
+  const glRef = useRef<HTMLCanvasElement>(null);
+  const rendererRef = useRef<GuitarRenderer | null>(null);
   const dirty = useRef(true);
   const nowRef = useRef<HTMLParagraphElement>(null);
   const song = useStudio((s) => s.song);
   const part = useMemo(() => activePart(song?.guitar), [song?.guitar]);
-  const { lowOnTop, coach, zoom, selected, select } = useGuitarUi();
+  const { lowOnTop, coach, zoom, selected, select, look: wanted } = useGuitarUi();
+  /** the browser can't draw 3D (or stopped): the printed tab instead */
+  const [no3d, setNo3d] = useState(false);
+  const look = no3d ? 'tab' : wanted;
   const loop = useTransport((s) => (s.loopEnabled ? s.loop : null));
   const fullscreen = useStageFullscreen((s) => s.mode !== 'off');
   const [size, setSize] = useState({ w: 0, h: 0 });
 
+  // (a canvas keeps the kind of its first context, so each look has its own canvases: see their keys below)
   useEffect(() => {
-    rendererRef.current = new CleanTabRenderer(canvasRef.current!);
-    return () => {
-      rendererRef.current = null;
+    const gl = glRef.current;
+    let made: GuitarRenderer | null = null;
+    try {
+      made = look === 'neck' && gl ? new NeckRenderer(gl, canvasRef.current!) : new CleanTabRenderer(canvasRef.current!);
+    } catch {
+      setNo3d(true);
+      return;
+    }
+    const lost = (e: Event) => {
+      e.preventDefault();
+      if (rendererRef.current === made) setNo3d(true);
     };
-  }, []);
+    gl?.addEventListener('webglcontextlost', lost);
+    rendererRef.current = made;
+    return () => {
+      gl?.removeEventListener('webglcontextlost', lost);
+      rendererRef.current = null;
+      made?.dispose();
+    };
+  }, [look]);
 
   useEffect(() => {
     if (!song || !part) return;
     const standard = part.tuning.length === 6 && part.tuning.every((m, i) => m === STANDARD_TUNING[i]);
-    rendererRef.current?.setPart({ notes: part.notes, tempo: song.tempo, duration: song.duration, strings: part.tuning.length, ...(standard ? {} : { names: stringNames(part.tuning) }) });
+    rendererRef.current?.setPart({ notes: part.notes, tempo: song.tempo, duration: song.duration, strings: part.tuning.length, capo: part.capo, ...(standard ? {} : { names: stringNames(part.tuning) }) });
     dirty.current = true;
-  }, [part, song?.tempo, song?.duration]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [part, song?.tempo, song?.duration, look]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     dirty.current = true;
@@ -139,7 +198,7 @@ export function GuitarView() {
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [fullscreen]);
+  }, [fullscreen, look]);
 
   useEffect(() => {
     const c = canvasRef.current;
@@ -147,7 +206,7 @@ export function GuitarView() {
     const redraw = () => (dirty.current = true);
     c.addEventListener('contextrestored', redraw);
     return () => c.removeEventListener('contextrestored', redraw);
-  }, []);
+  }, [look]);
 
   // render loop on the audio clock
   useEffect(() => {
@@ -219,19 +278,29 @@ export function GuitarView() {
 
   const sel = selected !== null ? part?.notes.find((n) => n.id === selected) : undefined;
   return (
-    <div ref={containerRef} className="absolute inset-0 overflow-hidden bg-[#f7f5f0]" data-testid="guitar-view" data-size={`${size.w}x${size.h}`}>
+    <div
+      ref={containerRef}
+      className="absolute inset-0 overflow-hidden"
+      style={{ background: look === 'neck' ? 'linear-gradient(#1d0e30, #0c0416 35%, #2a1240 75%, #3a1a4c)' : '#f7f5f0' }}
+      data-testid="guitar-view"
+      data-look={look}
+      data-size={`${size.w}x${size.h}`}
+    >
+      {look === 'neck' && <canvas key="gl" ref={glRef} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true" data-testid="guitar-neck" />}
       <canvas
+        key={look}
         ref={canvasRef}
         data-testid="guitar-canvas"
-        className="block touch-none select-none"
+        className="relative block touch-none select-none"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={() => (drag.current = null)}
-        aria-label="Guitar tab with a guitar beside it. Drag sideways to move through the song, tap a note to fix it."
+        aria-label={`${look === 'neck' ? 'A guitar neck with the notes lit up, and the tab above it.' : 'Guitar tab with a guitar beside it.'} Drag sideways to move through the song, tap a note to fix it.`}
         role="img"
       />
       <p ref={nowRef} className="sr-only" aria-live="polite" data-testid="guitar-now" />
+      {song?.hasAudio && !sel && <SourceSwitch paper={look === 'tab'} />}
       {part && sel && <FixSheet key={sel.id} part={part} note={sel} onClose={() => select(null)} />}
     </div>
   );

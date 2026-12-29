@@ -21,7 +21,8 @@ export interface GuitarStudioVoice extends PlayerVoice {
 }
 
 export function createGuitarVoice(player: PlaybackController): GuitarStudioVoice {
-  const synth = new GuitarSynth(player.ctx, player.output);
+  // silent until the Studio sets its volume: only the part's own sound is ever downloaded, and only when it's heard
+  const synth = new GuitarSynth(player.ctx, player.output, 0);
   return Object.assign(synth, {
     playNotes(g: SongGuitar): Note[] {
       const part = activePart(g);

@@ -1,15 +1,14 @@
 /**
  * The Studio panel's Sound and Song tabs while the Guitar view shows (the piano roll's Look, Labels,
  * Sound and Notes tabs are about the piano and come back with the Piano roll): the guitar's sound and
- * volume with the original recording, and the song's tempo, key and how its notes were found.
+ * volume, whether the recording plays, and the song's tempo, key and how its notes were found.
  */
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
-import { Badge, Button, Section, Select, Slider } from '../../ui';
+import { Badge, Button, Section, Segmented, Select, Slider } from '../../ui';
 import { useStudio } from '../../../state/studioStore';
-import { useSettings } from '../../../state/settingsStore';
-import { useGuitarUi } from '../../../state/guitarUi';
+import { useGuitarUi, type GuitarSource } from '../../../state/guitarUi';
 import { activePart, partSound } from '../../../lib/guitar/sanitize';
 import { GUITAR_SOUND_OPTIONS, type GuitarSound } from '../../../lib/guitar/soundNames';
 import { resolveMeter } from '../../../lib/sheet/grid';
@@ -24,12 +23,27 @@ import { SongTempoSection } from '../panels/TempoControl';
 export function GuitarSoundPanel() {
   const song = useStudio((s) => s.song);
   const ui = useGuitarUi();
-  const audio = useSettings((s) => s.audio);
-  const setAudio = useSettings((s) => s.setAudio);
   const part = activePart(song?.guitar);
   if (!song || !part) return null;
   return (
     <div>
+      {song.hasAudio && (
+        <Section title="What plays">
+          <Segmented<GuitarSource>
+            ariaLabel="What plays"
+            value={ui.source}
+            onChange={(source) => ui.set({ source })}
+            options={[
+              { value: 'original', label: 'Original' },
+              { value: 'guitar', label: 'Guitar' },
+              { value: 'both', label: 'Both' },
+            ]}
+          />
+          <p className="text-[11.5px] text-ink-400">
+            {ui.source === 'original' ? 'Your recording. It keeps its pitch when you slow it down.' : ui.source === 'guitar' ? 'Only the notes of the tab, with the sound below.' : 'The tab’s notes over your recording: a good way to hear wrong notes.'}
+          </p>
+        </Section>
+      )}
       <Section title="Guitar">
         <Select<GuitarSound>
           label="Guitar sound"
@@ -39,23 +53,10 @@ export function GuitarSoundPanel() {
         />
         <p className="text-[11.5px] text-ink-400" data-testid="guitar-sound-hint">
           {(GUITAR_SOUND_OPTIONS.find((o) => o.value === partSound(part)) ?? GUITAR_SOUND_OPTIONS[1]).hint}
-          {partSound(part) === 'acoustic' ? ' A sound made by the site.' : ' Real recorded guitar notes.'}
+          {' Real recorded guitar notes.'}
         </p>
-        <Slider label="Guitar volume" value={ui.volume} min={0} max={1} step={0.05} onChange={(volume) => ui.set({ volume })} format={(v) => `${Math.round(v * 100)}%`} />
+        <Slider label="Volume" value={ui.volume} min={0} max={1} step={0.05} onChange={(volume) => ui.set({ volume })} format={(v) => `${Math.round(v * 100)}%`} />
       </Section>
-      {song.hasAudio && (
-        <Section title="Your recording">
-          <Slider
-            label="Original recording (A/B check)"
-            min={0}
-            max={1}
-            value={audio.originalVolume}
-            onChange={(originalVolume) => setAudio({ originalVolume })}
-            format={(x) => (x === 0 ? 'off' : `${Math.round(x * 100)}%`)}
-          />
-          <p className="text-[11.5px] text-ink-400">Turn it up to hear the real recording with the tab and check the notes.</p>
-        </Section>
-      )}
     </div>
   );
 }
@@ -95,7 +96,7 @@ export function GuitarSongPanel() {
             <div>
               <p className="font-medium text-warn">Estimated from audio</p>
               <p className="mt-0.5 text-ink-200">
-                Our guitar model found these notes in your recording and may make mistakes. Turn up the original recording (Sound tab) to compare,
+                Our guitar model found these notes in your recording and may make mistakes. Switch between Original and Guitar to compare,
                 then tap a note to fix its string or delete it.{' '}
                 <Link to="/accuracy" className="text-accent-400 hover:text-accent-300">
                   How accurate is it?

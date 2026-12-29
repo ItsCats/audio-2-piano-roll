@@ -8,7 +8,10 @@
  *    rendered here, never stored): the timeline says "Finding the guitar notes", the Studio opens in the
  *    Guitar view with a guitar part from the model, the Guitar panel tab says where it came from;
  *  - the sound picked on the Import page ("Crunch") is the part's; the Guitar panel changes it while it plays;
- *  - the tab roll draws (fret numbers on the lanes), plays with the guitar voice, and tapping a
+ *  - the 3D guitar neck draws and lights up the note being played; the printed tab (the other look, and the one
+ *    a browser without WebGL gets) draws too; the recording plays, and the switch on the stage changes to the
+ *    guitar sound and back;
+ *  - tapping a
  *    note opens the fix card; picking another string moves it (undo puts it back), and the fix is saved
  *    (still there after a reload);
  *  - a piano song gets a guitar part with "Show as guitar" (Notes tab), and the view switch shows Guitar;
@@ -45,7 +48,8 @@ await server.listen();
 const base = `http://localhost:${port}`;
 const clip = await server.ssrLoadModule('/tests/guitar/clip.ts');
 const wav = { name: 'Guitar riff.wav', mimeType: 'audio/wav', buffer: Buffer.from(clip.wavFloat32(clip.parityClip(), clip.CLIP_SR)) };
-const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
+// (software 3D: the guitar neck needs WebGL)
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'], ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}) });
 
 /** The Guitar view's geometry (GuitarView sets it on the canvas): playhead x, px per second, top tab line, gap between
  *  tab lines, layout kind, where the guitar beside the tab starts (-1: hidden). */
@@ -117,6 +121,8 @@ try {
 
   // ---- Import as guitar
   await page.goto(`${base}/import`);
+  await sleep(300);
+  guitarRecs.length = 0;
   await page.getByRole('radio', { name: 'Guitar', exact: true }).click();
   await page.getByRole('radio', { name: 'Guitar only' }).click();
   await page.getByRole('radio', { name: 'High accuracy' }).click();
@@ -191,9 +197,38 @@ try {
   }));
   ok(!header.exportVideo && !header.practiceTab && !header.handButton && !header.stageFullscreenButton && header.headerFullscreenButton, 'Guitar view: no Export Video, Practice tab or hand button; Full screen in the header, off the notes', header);
 
-  // ---- the tab and the guitar beside it draw
+  // ---- the guitar neck draws: gold where a note is played, on the 3D canvas (read right after it draws)
   await page.evaluate(() => window.__pv.getPlayer().seek(0.45));
-  await sleep(400);
+  await sleep(900);
+  ok((await page.getByTestId('guitar-view').getAttribute('data-look')) === 'neck', 'Guitar view: opens with the guitar neck');
+  const neckPx = async () => {
+    const png = (await page.getByTestId('guitar-view').screenshot()).toString('base64');
+    return page.evaluate(async (b64) => {
+      const im = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+      const c = new OffscreenCanvas(im.width, im.height);
+      const g = c.getContext('2d');
+      g.drawImage(im, 0, 0);
+      // (without the tab on top and the switch at the bottom left)
+      const y0 = Math.round(im.height * 0.34);
+      const d = g.getImageData(300, y0, im.width - 300, im.height - y0).data;
+      let gold = 0;
+      let wood = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i] > 235 && d[i + 1] > 150 && d[i + 1] < 205 && d[i + 2] < 90) gold++;
+        if (d[i] > 50 && d[i] < 130 && d[i] > d[i + 2] * 1.8 && d[i] > d[i + 1] * 1.5) wood++;
+      }
+      return { gold, wood };
+    }, png);
+  };
+  const lit = await neckPx();
+  ok(lit.gold > 300 && lit.wood > 20000, 'Guitar neck: the wood draws, and the note being played is lit gold', lit);
+  await shot(page, 'desktop-1440-neck');
+  const words = await page.evaluate(() => document.querySelector('aside').textContent);
+  ok(!/finger/i.test(words), 'Guitar panel: says nothing about fingers');
+
+  // ---- the other look: the printed tab, with the guitar beside it
+  await page.getByRole('radio', { name: 'Printed tab' }).click();
+  await sleep(500);
   const L = await layoutOf(page);
   const px = await lanePixels(page, L.guitarX);
   ok(px.ink > 200 && px.wood > 2000 && px.blue > 20, 'Guitar view: the tab draws, and the guitar beside it lights up the note being played', px);
@@ -201,6 +236,9 @@ try {
   const capText = await page.locator('[data-testid="guitar-now"]').textContent();
   ok(/^Now: .*(fret \d+|open|\d)/.test(capText ?? ''), 'Guitar view: says in words what is played now', capText);
   await shot(page, 'desktop-1440-guitar');
+  await page.getByRole('radio', { name: 'Guitar neck' }).click();
+  await sleep(700);
+  ok((await neckPx()).gold > 300, 'Guitar neck: comes back after the printed tab');
 
   // ---- playback with the plucked-string voice
   await page.evaluate(() => window.__pv.getPlayer().play());
@@ -209,17 +247,35 @@ try {
   ok(play.playing && play.t > 0.5 && play.guitarVoice, 'Guitar view: plays with the guitar voice', play);
   // the panel's sound choice changes the part and the voice, while it plays
   await page.locator('aside [role="tab"]', { hasText: 'Sound' }).click();
-  // (Crunch, picked on the Import page, has loaded the clean recordings by now)
-  for (let i = 0; i < 60 && guitarRecs.filter((u) => u.includes('/clean/')).length % 48 !== 0; i++) await sleep(500);
-  const recsBefore = guitarRecs.length;
+  // the recording plays by default, the guitar sound is silent; the switch on the stage changes that
+  const levels = () =>
+    page.evaluate(() => {
+      const p = window.__pv.getPlayer();
+      return { original: +p.originalGain.gain.value.toFixed(2), guitar: +p.altVoice.out.gain.value.toFixed(2), apart: Math.abs((p.originalEl?.currentTime ?? 99) - p.getTime()) };
+    });
+  const lv1 = await levels();
+  ok(lv1.original > 0.5 && lv1.guitar === 0 && lv1.apart < 0.3, 'Guitar view: the recording plays, in step with the tab', lv1);
+  ok(guitarRecs.length === 0, 'Guitar sound: nothing is downloaded while the recording plays', guitarRecs.length);
+  await page.getByTestId('guitar-source').getByRole('radio', { name: 'Guitar' }).click();
+  await sleep(500);
+  const lv2 = await levels();
+  ok(lv2.original < 0.05 && lv2.guitar > 0.5, 'Guitar view: the switch plays the guitar sound instead', lv2);
+  for (let i = 0; i < 60 && guitarRecs.filter((u) => u.includes('/crunch/')).length < 82; i++) await sleep(500);
+  // (the short riff may have ended while the sounds loaded)
+  await page.evaluate(() => {
+    const p = window.__pv.getPlayer();
+    p.seek(0);
+    if (!p.isPlaying) void p.play();
+  });
+  await sleep(300);
   await page.getByLabel('Guitar sound').selectOption('distorted');
   await sleep(500);
   const snd = await page.evaluate(() => ({ part: window.__studio.getState().song.guitar.parts[0].sound, voice: window.__pv.getPlayer().altVoice?.getSound?.(), playing: window.__pv.getPlayer().isPlaying }));
   ok(snd.part === 'distorted' && snd.voice === 'distorted' && snd.playing, 'Guitar panel: the sound choice changes the part and the playback sound', snd);
-  // the electric sounds play the clean recordings (EGFxSet; Crunch and Distorted through the amp), loaded once
-  await sleep(1500);
-  const recs = { clean: guitarRecs.filter((u) => u.includes('/clean/')).length, other: guitarRecs.filter((u) => /\/(crunch|distorted)\//.test(u)).length, afterSwitch: guitarRecs.length - recsBefore };
-  ok(recs.clean > 0 && recs.clean % 48 === 0 && recs.other === 0 && recs.afterSwitch === 0, 'Guitar sound: Crunch and Distorted play the clean recordings (48 notes; switching sounds loads nothing new)', recs);
+  // each sound plays its own recordings
+  for (let i = 0; i < 60 && guitarRecs.filter((u) => u.includes('/distorted/')).length < 82; i++) await sleep(500);
+  const recs = Object.fromEntries(['acoustic', 'clean', 'crunch', 'distorted'].map((k) => [k, guitarRecs.filter((u) => u.includes(`/${k}/`)).length]));
+  ok(recs.crunch === 82 && recs.distorted === 82 && recs.acoustic === 0 && recs.clean === 0, 'Guitar sound: loads the picked sounds’ recordings only', recs);
   await page.locator('aside [role="tab"]', { hasText: 'Guitar' }).click();
   // a hand muted earlier (piano practice) never silences the guitar
   const muted = await page.evaluate(() => {
@@ -360,7 +416,8 @@ try {
     await p2.evaluate(() => window.__pv.getPlayer().seek(3.4));
     await sleep(900);
     const lay = await layoutOf(p2);
-    ok(lay.lineGap >= (name.includes('portrait') ? 30 : 20) && lay.kind === (name.includes('portrait') ? 'portrait' : 'side') && lay.guitarX > lay.hitX, `${name}: tab lines far enough apart for readable fret numbers, the guitar on the right`, lay);
+    ok(lay.lineGap >= (name.includes('portrait') ? 15 : 12) && lay.kind === (name.includes('portrait') ? 'portrait' : 'side') && lay.guitarX === 0, `${name}: the slim tab’s lines are far enough apart to read, the neck under it`, lay);
+    ok((await p2.getByTestId('guitar-source').count()) === 0, `${name}: no Original switch without a recording`);
     const scroll = await p2.evaluate(() => [document.documentElement.scrollWidth, innerWidth]);
     ok(scroll[0] <= scroll[1], `${name}: no sideways page scroll`, scroll);
     await shot(p2, `${name}-guitar`);

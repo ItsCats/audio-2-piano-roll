@@ -32,18 +32,44 @@ Public Domain Dedication: https://creativecommons.org/publicdomain/zero/1.0/
 The files in upright/ use one of its two velocity layers, trimmed, faded and converted to MP3.
 
 
-guitar/  -  EGFxSet (electric guitar)
--------------------------------------
+guitar/clean, guitar/crunch, guitar/distorted  -  FSBS Electric Guitar
+----------------------------------------------------------------------
 
-EGFxSet by Hegel Pedroza, Gerardo Meza and Iran R. Roman.
-Source: https://zenodo.org/records/7044411 (doi:10.5281/zenodo.7044411)
+FSBS Electric Guitar Clean #1, Distorted #1 and Distorted #2 by the FreePats project.
+Source: https://freepats.zenvoid.org/ElectricGuitar/
 
-Licensed under the Creative Commons Attribution 4.0 International License (CC BY 4.0).
-To view a copy of this licence, visit https://creativecommons.org/licenses/by/4.0/
-(full legal code: https://creativecommons.org/licenses/by/4.0/legalcode).
+Dedicated to the public domain under the Creative Commons CC0 1.0 Universal
+Public Domain Dedication: https://creativecommons.org/publicdomain/zero/1.0/
 
-The files in guitar/ are a modified version (an adaptation) of the original: a selection of
-notes from its Clean, BluesDriver and RAT sets (every third fret on each string), trimmed,
-faded, loudness-matched and converted to MP3. The authors do not endorse Piano2Vision or
-these changes.
+The files are a selection of its takes, one channel, trimmed, faded, loudness-matched and
+converted to MP3 (the crunch and distorted ones also fade and darken as they ring).
 
+
+guitar/acoustic  -  MuseScore_General.sf2, preset "Steel Guitar"
+----------------------------------------------------------------
+
+FluidR3 (original version) by Frank Wen Copyright (c) 2000-02
+Mono conversion (FluidR3Mono) by Michael Cowgill Copyright (c) 2014-17
+Adaptation for MuseScore_General.sf2 by S. Christian Collins Copyright (c) 2018-19
+Temple Blocks instrument provided by Ethan Winer Copyright (c) 2002
+Drumline Cymbals provided by Michael Schorsch Copyright (c) 2016
+Source: https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/
+
+The files are single notes of it, trimmed, faded, loudness-matched and converted to MP3.
+
+MIT License
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software
+and associated documentation files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

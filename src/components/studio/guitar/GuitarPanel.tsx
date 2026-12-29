@@ -6,9 +6,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { RefreshCw, RotateCcw, Trash2, Undo2 } from 'lucide-react';
-import { Button, Section, Select, Slider, Toggle } from '../../ui';
+import { Button, Section, Segmented, Select, Slider, Toggle } from '../../ui';
 import { useStudio } from '../../../state/studioStore';
-import { useGuitarUi } from '../../../state/guitarUi';
+import { useGuitarUi, type GuitarLook } from '../../../state/guitarUi';
 import { activePart, usablePart, withoutPart } from '../../../lib/guitar/sanitize';
 import { tuningName } from '../../../lib/guitar/importTab';
 import { backToHeard, refinger } from '../../../lib/guitar/convert';
@@ -104,7 +104,16 @@ export function GuitarPanel() {
         {transcribed && <p className="text-[11.5px] text-ink-400">Set on the Import page before the recording is transcribed.</p>}
       </Section>
       <Section title="Show">
-        <Toggle label="Guitar beside the tab" hint="Shows where each note is on the neck, now and next" checked={ui.coach} onChange={(coach) => ui.set({ coach })} />
+        <Segmented<GuitarLook>
+          ariaLabel="Look"
+          value={ui.look}
+          onChange={(look) => ui.set({ look })}
+          options={[
+            { value: 'neck', label: 'Guitar neck' },
+            { value: 'tab', label: 'Printed tab' },
+          ]}
+        />
+        {ui.look === 'tab' && <Toggle label="Guitar beside the tab" hint="Shows where each note is on the neck, now and next" checked={ui.coach} onChange={(coach) => ui.set({ coach })} />}
         <Toggle label="Low E line on top" hint="Off: high e on top, like printed tab" checked={ui.lowOnTop} onChange={(lowOnTop) => ui.set({ lowOnTop })} />
         <Slider label="Note spacing" value={ui.zoom} min={0.6} max={1.8} step={0.1} onChange={(zoom) => ui.set({ zoom })} format={(v) => `${Math.round(v * 100)}%`} />
       </Section>
@@ -137,7 +146,7 @@ export function GuitarPanel() {
           <p className="text-[11.5px] text-ink-400">Tap a note to move it to another string, or delete it.</p>
         ) : (
           <>
-            <Select<FingeringStyle> label="Fingering" value={style} options={STYLE_OPTIONS} onChange={setStyle} />
+            <Select<FingeringStyle> label="Where on the neck" value={style} options={STYLE_OPTIONS} onChange={setStyle} />
             <Button size="sm" variant="subtle" icon={<RotateCcw size={14} />} onClick={redo}>
               Redo strings and frets
             </Button>
