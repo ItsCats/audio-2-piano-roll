@@ -11,6 +11,7 @@
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
+    "i18n": "node --experimental-strip-types --no-warnings scripts/i18n.ts",
     "copy:model": "node scripts/copy-model.mjs",
     "build:samples": "python3 scripts/build-samples.py",
     "test:e2e": "node tests/e2e/run.mjs",

@@ -1,3 +1,4 @@
+import { say } from '../i18n';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
@@ -716,7 +717,7 @@ export default function StudioPage() {
               value={song.title}
               onChange={(e) => useStudio.getState().updateSong({ title: e.target.value })}
               aria-label="Song title"
-              className="focus-ring min-w-0 truncate rounded-md bg-transparent px-1 text-[15px] font-semibold text-ink-50 hover:bg-ink-800"
+              className="focus-ring min-w-0 truncate rounded-md bg-transparent px-1 text-[15px] md:min-w-16 font-semibold text-ink-50 hover:bg-ink-800"
               style={{ width: `${Math.min(36, Math.max(8, song.title.length + 1))}ch` }}
             />
             {song.transcription.estimated ? (
@@ -746,8 +747,8 @@ export default function StudioPage() {
               value: d,
               label: (
                 <span className="flex items-center gap-1.5 capitalize">
-                  {d}
-                  <span className="hidden font-mono text-[10.5px] text-ink-400 sm:inline">{counts(d)}</span>
+                  {say(d)}
+                  <span className="ui-count hidden font-mono text-[10.5px] text-ink-400 sm:inline">{counts(d)}</span>
                 </span>
               ),
               title: `${counts(d)} notes`,

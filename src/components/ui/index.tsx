@@ -30,7 +30,7 @@ export const Button = forwardRef<
       ref={ref}
       type="button"
       className={cn(
-        'focus-ring inline-flex shrink-0 items-center justify-center font-medium whitespace-nowrap transition-colors duration-150 select-none disabled:pointer-events-none disabled:opacity-40',
+        'ui-button focus-ring inline-flex shrink-0 items-center justify-center font-medium whitespace-nowrap transition-colors duration-150 select-none disabled:pointer-events-none disabled:opacity-40',
         variants[variant],
         sizes[size],
         className,
@@ -215,7 +215,7 @@ export function Segmented<T extends string>({
   ariaLabel?: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className={cn('inline-flex rounded-[11px] border border-ink-700 bg-ink-900 p-0.5', className)}>
+    <div role="radiogroup" aria-label={ariaLabel} className={cn('ui-segments inline-flex rounded-[11px] border border-ink-700 bg-ink-900 p-0.5', className)}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -273,7 +273,7 @@ export function Badge({ children, tone = 'neutral', title }: { children: ReactNo
     bad: 'bg-bad/15 text-bad',
   };
   return (
-    <span title={title} className={cn('inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium', tones[tone])}>
+    <span title={title} className={cn('ui-badge inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium', tones[tone])}>
       {children}
     </span>
   );

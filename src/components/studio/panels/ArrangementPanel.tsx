@@ -1,3 +1,4 @@
+import { say } from '../../../i18n';
 import { resolveMeter } from '../../../lib/sheet/grid';
 import { readByBeta, readFromSheet, readerWhat } from '../SheetReaderNotice';
 import { Suspense, lazy, useEffect, useState } from 'react';
@@ -59,7 +60,7 @@ function LevelStats() {
         {rows.map((r) => (
           <tr key={r.d} className="text-ink-100">
             <td className="py-0.5 capitalize">
-              {r.d} {r.edited && <Badge tone="accent">edited</Badge>}
+              {say(r.d)} {r.edited && <Badge tone="accent">edited</Badge>}
             </td>
             <td className="text-right font-mono tabular-nums">{r.n}</td>
             <td className="text-right font-mono tabular-nums">{r.density.toFixed(1)}</td>
@@ -614,7 +615,7 @@ export function ArrangementPanel() {
           {song.key && (
             <>
               <dt className="text-ink-300">Key</dt>
-              <dd className="text-right text-ink-100">{song.key.name}</dd>
+              <dd className="text-right text-ink-100">{say(song.key.name)}</dd>
             </>
           )}
           {t.backend && (

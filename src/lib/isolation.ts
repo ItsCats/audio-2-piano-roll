@@ -16,6 +16,8 @@
  * "Computer sound" tab of /import: netlify.toml redirects it, App.tsx does the same in the app.)
  */
 
+import { langOfPath } from '../i18n/langs';
+
 /** Old addresses of the removed YouTube tab: /import/youtube and /import?tab=youtube. */
 export const LEGACY_YOUTUBE_IMPORT_PATH = '/import/youtube';
 /** Where the old YouTube addresses lead now. */
@@ -61,6 +63,8 @@ const ISOLATED_ROUTES = [
 
 /** whether the server sends the isolation headers for this route */
 export function routeIsIsolated(pathname: string): boolean {
+  // every address of another language gets the headers (netlify.toml /ja/* …)
+  if (langOfPath(pathname)) return true;
   const p = normalize(pathname);
   return ISOLATED_ROUTES.some((r) => r.test(p));
 }

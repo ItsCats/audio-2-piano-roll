@@ -4,6 +4,7 @@
  * and move LEGAL_LAST_UPDATED (src/lib/site.ts) forward when the text changes.
  */
 import { FILES_HOST } from '../lib/bigFiles';
+import { lang } from '../i18n';
 import { useEffect, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { TakedownForm } from '../components/share/TakedownForm';
@@ -481,6 +482,7 @@ export default function LegalPage({ page }: { page: LegalPageId }) {
           </nav>
           <h1 className="mt-5 text-[28px] font-semibold tracking-tight text-ink-50 md:text-[32px]">{TITLES[page]}</h1>
           <p className="mt-1 text-[12.5px] text-ink-400">Last updated {LEGAL_LAST_UPDATED}</p>
+          {lang() !== 'en' && <p className="mt-2 text-[13.5px] leading-relaxed text-ink-200">This is a translation to help you read this page. If it differs from the English version, the English version applies.</p>}
         </header>
         {page === 'privacy' ? <Privacy /> : page === 'terms' ? <Terms /> : <Copyright />}
       </article>

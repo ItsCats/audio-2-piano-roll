@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './index.css';
-import { App } from './App';
+import { chosenLang, pickLang, startLang, withoutLang } from './i18n';
 import { installNewVersionReload } from './lib/newVersion';
 import { installAnalytics } from './lib/analytics';
 import { applySiteLook, forgetOldSkin } from './lib/siteLook';
@@ -9,7 +9,7 @@ import { dropOldReaderCache } from './lib/omr/readers';
 import { applyReaderUrlFlags } from './lib/omr/homr/flags';
 
 // the site's look (lib/siteLook.ts), set before the first paint; never in the Studio
-applySiteLook(window.location.pathname.startsWith('/studio'));
+applySiteLook(withoutLang(window.location.pathname).startsWith('/studio'));
 forgetOldSkin();
 
 // ?gpu=off / ?gpu=on / ?gpu=auto and ?debug=reader for the sheet-music reader, kept while moving between pages
@@ -28,11 +28,26 @@ setTimeout(() => void import('./lib/export/exportFiles').then((m) => m.cleanupEx
 // the 24 MB of the old Quick sheet-music reader, removed from the app on 2026-12-29
 setTimeout(() => void dropOldReaderCache(), 6000);
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+/** The language's messages first, then the app: texts in its constants are made when its modules load. */
+async function start(): Promise<void> {
+  const { pathname, search, hash } = window.location;
+  const { lang, go } = pickLang(pathname, chosenLang(), navigator.languages ?? [navigator.language]);
+  if (go) return window.location.replace(`${go}${search}${hash}`);
+  const ready = startLang(lang).then(
+    () => (document.documentElement.lang = lang),
+    () => {
+      document.documentElement.lang = 'en'; // offline, or a new version: English is in the app itself
+    },
+  );
+  await ready;
+  const { App } = await import('./App');
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+}
+void start();
 
 if (import.meta.env.DEV) {
   // handy for debugging and used by the E2E tests

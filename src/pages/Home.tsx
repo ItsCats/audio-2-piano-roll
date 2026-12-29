@@ -8,6 +8,7 @@ import { useImport } from '../state/importStore';
 import { Button } from '../components/ui';
 import { toast } from '../state/toastStore';
 import { MovedBanner } from '../components/MovedBanner';
+import { LanguagePicker } from '../components/layout/Language';
 import { HOME, LANDING_PAGES } from '../seo/catalog';
 import { Faqs } from '../components/seo/Faqs';
 
@@ -46,6 +47,7 @@ export function HomePage() {
   return (
     <div className="h-full overflow-y-auto">
       <div className="mx-auto flex max-w-6xl flex-col gap-10 px-5 py-8 md:px-10 md:py-12">
+        <LanguagePicker className="-mb-6 self-end md:hidden" />
         <MovedBanner />
         <section className="grid items-center gap-8 lg:grid-cols-[1.1fr_1fr]">
           <div className="animate-fade-in">

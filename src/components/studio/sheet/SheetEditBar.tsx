@@ -128,10 +128,10 @@ export function SheetEditBar({ layout, fixed = false }: { layout: 'row' | 'dock'
       <Tool dock={dock} label="Octave down" title="Down an octave (Shift+↓)" disabled={!has} onClick={() => sheetEdit.pitch('octave', -1)}>
         <ChevronsDown size={iconSize} />
       </Tool>
-      <Tool dock={dock} label="Sharp" title="Up a semitone (Alt+↑)" disabled={!has} onClick={() => sheetEdit.pitch('semi', 1)}>
+      <Tool dock={dock} label="Sharp ♯" title="Up a semitone (Alt+↑)" disabled={!has} onClick={() => sheetEdit.pitch('semi', 1)}>
         <span className="text-[17px] leading-none">♯</span>
       </Tool>
-      <Tool dock={dock} label="Flat" title="Down a semitone (Alt+↓)" disabled={!has} onClick={() => sheetEdit.pitch('semi', -1)}>
+      <Tool dock={dock} label="Flat ♭" title="Down a semitone (Alt+↓)" disabled={!has} onClick={() => sheetEdit.pitch('semi', -1)}>
         <span className="text-[17px] leading-none">♭</span>
       </Tool>
       <Sep dock={dock} />
@@ -234,10 +234,10 @@ export function SheetEditBar({ layout, fixed = false }: { layout: 'row' | 'dock'
         {hint('Rest', '0')}
       </Tool>
       <Sep dock={false} />
-      <Tool dock={false} label="Sharp" title="Up a semitone (Alt+↑)" disabled={!has} onClick={() => sheetEdit.pitch('semi', 1)}>
+      <Tool dock={false} label="Sharp ♯" title="Up a semitone (Alt+↑)" disabled={!has} onClick={() => sheetEdit.pitch('semi', 1)}>
         {hint('♯', 'Alt+↑')}
       </Tool>
-      <Tool dock={false} label="Flat" title="Down a semitone (Alt+↓)" disabled={!has} onClick={() => sheetEdit.pitch('semi', -1)}>
+      <Tool dock={false} label="Flat ♭" title="Down a semitone (Alt+↓)" disabled={!has} onClick={() => sheetEdit.pitch('semi', -1)}>
         {hint('♭', 'Alt+↓')}
       </Tool>
       <Tool dock={false} label="Octave up" title="Up an octave (Shift+↑)" disabled={!has} onClick={() => sheetEdit.pitch('octave', 1)}>

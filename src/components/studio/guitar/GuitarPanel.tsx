@@ -3,6 +3,7 @@
  * part (fingering, keeping the exports in step with it, removing it). The guitar's sound is in the Sound
  * tab (GuitarSidePanels.tsx) while the Guitar view shows.
  */
+import { say } from '../../../i18n';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { RefreshCw, RotateCcw, Trash2, Undo2 } from 'lucide-react';
@@ -30,12 +31,11 @@ const FORMAT_NAMES: Record<string, string> = { musicxml: 'MusicXML', mxl: 'Music
 
 export function partSourceText(part: GuitarPart): string {
   const s = part.source;
-  if (s.kind === 'from-piano') return `Made from the piano notes (${s.level}).`;
+  if (s.kind === 'from-piano') return `Made from the piano notes (${say(s.level)}).`;
   if (s.kind === 'tab-file') return `The tab from your ${FORMAT_NAMES[s.format] ?? 'tab'} file, with its own strings and frets.`;
-  const model = s.model === 'high' ? 'high-accuracy' : 'normal';
   return s.input === 'mix-other'
-    ? `Heard by the ${model} guitar model in the song, after removing singing, drums and bass.`
-    : `Heard by the ${model} guitar model in a guitar-only recording.`;
+    ? `Heard by the ${s.model === 'high' ? 'high-accuracy' : 'normal'} guitar model in the song, after removing singing, drums and bass.`
+    : `Heard by the ${s.model === 'high' ? 'high-accuracy' : 'normal'} guitar model in a guitar-only recording.`;
 }
 
 /** "Standard tuning (E A D G B E), no capo." / "Drop D tuning (D A D G B E), capo on fret 2." */

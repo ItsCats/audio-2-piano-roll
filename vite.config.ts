@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { thirdPartyLicenses } from './scripts/third-party-licenses.ts';
 import { seoPrerender } from './scripts/seo-prerender.ts';
 import { ocrAssets } from './scripts/ocr-assets.ts';
+import { i18n } from './scripts/i18n-plugin.ts';
+import { langOfPath } from './src/i18n/langs.ts';
 
 // jsPDF's optional helpers, only used by features we never call (doc.html, addSvgAsImage)
 const jspdfStub = fileURLToPath(new URL('./src/lib/sheet/stub.ts', import.meta.url));
@@ -25,7 +27,7 @@ function crossOriginIsolation(): Plugin {
     const isDocument = dest === 'document' || dest === 'iframe' || (dest === undefined && String(req.headers.accept ?? '').includes('text/html'));
     if (isDocument) {
       const path = url.pathname.replace(/\/+$/, '') || '/';
-      const isolated = path.startsWith('/tests/') ? url.searchParams.get('coi') === '1' : ISOLATED_ROUTES.some((r) => r.test(path));
+      const isolated = path.startsWith('/tests/') ? url.searchParams.get('coi') === '1' : langOfPath(path) !== null || ISOLATED_ROUTES.some((r) => r.test(path));
       if (!isolated) return;
     }
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
@@ -56,7 +58,7 @@ const licenses = thirdPartyLicenses({
 export default defineConfig({
   // the commit being built, for the source-code link (src/lib/credits.ts): VITE_COMMIT, else Netlify's COMMIT_REF
   define: { 'import.meta.env.VITE_COMMIT': JSON.stringify(process.env.VITE_COMMIT || process.env.COMMIT_REF || '') },
-  plugins: [react(), tailwindcss(), crossOriginIsolation(), licenses.plugin(), seoPrerender(), ocrAssets()],
+  plugins: [i18n(), react(), tailwindcss(), crossOriginIsolation(), licenses.plugin(), seoPrerender(), ocrAssets()],
   worker: { format: 'es', plugins: () => [licenses.plugin()] },
   resolve: { alias: { html2canvas: jspdfStub, dompurify: jspdfStub, canvg: jspdfStub } },
   optimizeDeps: {
@@ -83,6 +85,8 @@ export default defineConfig({
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 2500,
+    // (a name the page builder can find: scripts/seo-prerender.ts)
+    rollupOptions: { output: { chunkFileNames: (c) => (c.facadeModuleId?.startsWith('\0virtual:i18n/') ? `assets/i18n-${c.facadeModuleId.slice(-2)}-[hash].js` : 'assets/[name]-[hash].js') } },
   },
   server: { port: 5173 },
   test: { include: ['tests/unit/**/*.test.ts'], environment: 'node' },

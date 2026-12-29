@@ -3,6 +3,7 @@
  * Sound and Notes tabs are about the piano and come back with the Piano roll): the guitar's sound and
  * volume, whether the recording plays, and the song's tempo, key and how its notes were found.
  */
+import { say } from '../../../i18n';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
@@ -126,7 +127,7 @@ export function GuitarSongPanel() {
           {song.key && (
             <>
               <dt className="text-ink-300">Key</dt>
-              <dd className="text-right text-ink-100">{song.key.name}</dd>
+              <dd className="text-right text-ink-100">{say(song.key.name)}</dd>
             </>
           )}
           {part && (

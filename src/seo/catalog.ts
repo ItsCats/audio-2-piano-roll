@@ -10,6 +10,7 @@
  * Plain data only (no React, no browser APIs): vite.config.ts imports it.
  */
 import { abs, appLd, breadcrumbLd, CANONICAL_ORIGIN, faqLd, landingLd, organizationLd, websiteLd } from './jsonld';
+import { LANGS, inLang, type Lang } from '../i18n/langs';
 import type { Faq, LandingPage, RouteMeta } from './types';
 
 export { CANONICAL_ORIGIN };
@@ -553,4 +554,23 @@ export function headFor(pathname: string): Head {
       jsonLd: m.noindex ? [] : [breadcrumbLd([{ name: 'Piano2Vision', path: '/' }, { name: m.h1 ?? m.title, path: key }])],
     };
   return { title: 'Page not found | Piano2Vision', description: HOME.description, canonical: abs('/'), image, noindex: true, jsonLd: [] };
+}
+
+/** A page's head in one language: its own address, and links to the same page in the others (hreflang). */
+export function headIn(h: Head, pathname: string, l: Lang): Head & { alternates: { lang: string; href: string }[] } {
+  const path = h.noindex ? null : new URL(h.canonical).pathname;
+  void pathname;
+  if (path === null) return { ...h, alternates: [] };
+  // the site's own addresses inside the structured data too (not files, and not the ids that name the site itself)
+  const own = (x: unknown): unknown => {
+    if (typeof x === 'string') return x.startsWith(`${CANONICAL_ORIGIN}/`) && !/\.\w+$|#(website|org|app)$/.test(x) ? `${CANONICAL_ORIGIN}${inLang(x.slice(CANONICAL_ORIGIN.length), l)}` : x === 'en-US' ? LANGS.find((g) => g.code === l)!.locale : x;
+    if (Array.isArray(x)) return x.map(own);
+    return x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, own(v)])) : x;
+  };
+  return {
+    ...h,
+    canonical: abs(inLang(path, l)),
+    jsonLd: own(h.jsonLd) as Head['jsonLd'],
+    alternates: [...LANGS.map((g) => ({ lang: g.code as string, href: abs(inLang(path, g.code)) })), { lang: 'x-default', href: abs(path) }],
+  };
 }
