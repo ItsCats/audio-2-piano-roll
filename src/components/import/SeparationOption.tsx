@@ -34,7 +34,7 @@ export function useSeparationChoice(presetOverride?: PresetId, seconds?: number)
   setChecked: (v: boolean) => void;
   preset: PresetId;
   checkingServer: boolean;
-  /** the Splitter is offered: "Full song" with the band model, separating in this browser */
+  /** the Splitter is offered: "Piano solo", or "Full song" with the band model, separating in this browser */
   splitterOffered: boolean;
   splitter: Splitter;
   setSplitter: (v: Splitter) => void;
@@ -68,9 +68,9 @@ export function useSeparationChoice(presetOverride?: PresetId, seconds?: number)
     setChecked: (v) => setPref(preset, v, avail.engine),
     preset,
     checkingServer: !!url && server?.url !== url,
-    splitterOffered: bandOn && avail.engine === 'browser',
-    splitter: splitterChoice(prefs),
-    setSplitter,
+    splitterOffered: (bandOn || preset === 'piano') && avail.engine === 'browser',
+    splitter: splitterChoice(prefs, undefined, preset),
+    setSplitter: (v) => setSplitter(v, preset),
     fast: fastHere && avail.engine === 'browser',
   };
 }
@@ -81,7 +81,11 @@ export function fastSplitTime(estSecondsPerMinute: number): string {
 }
 
 /** The hint under the Splitter for `splitter` (`scnetEst`: SCNet's seconds per minute of song here). */
-export function splitterHint(splitter: Splitter, scnetEst: number): string {
+export function splitterHint(splitter: Splitter, scnetEst: number, piano = false): string {
+  if (piano)
+    return splitter === 'fast'
+      ? 'Fast: takes seconds and little memory, and works well on phones. It only removes the singing: drums and bass stay in, so some wrong notes can come from them.'
+      : `Best quality: gets clearly more piano notes right, and removes drums and bass too. Takes ${lengthMultiple(scnetEst)} and about 2 GB of memory.`;
   return splitter === 'fast'
     ? 'Fast: takes seconds and little memory, and works well on phones. It only separates the singing.'
     : `Best quality: a bigger model that also separates drums and bass. Takes ${lengthMultiple(scnetEst)} and about 2 GB of memory.`;
@@ -107,6 +111,9 @@ const explainPianoBrowser = (est: number, maxSeconds: number, lowMemory: boolean
   `${PIANO_WHAT} Downloads a 13 MB model once and takes ${lengthMultiple(est)}.` +
   (lowMemory ? '' : ` Memory grows with length (${formatMemory(estimateSeparationMB(240))} for a 4-minute song), so recordings over ${Math.round(maxSeconds / 60)} minutes are transcribed without it.`);
 const EXPLAIN_PIANO_SERVER = `${PIANO_WHAT} Runs on your processing server.`;
+/** …with the fast split */
+const explainPianoFast = (est: number) =>
+  `Takes the singing out, so it isn’t turned into notes. Downloads a ${spleeterDownloadMB()} MB model once and takes ${fastSplitTime(est)} per minute of song.`;
 /** what it cannot do (always shown under Piano solo) */
 export const PIANO_PART_LIMITS = 'Guitars, synths and other instruments stay in: the separation can’t tell them apart from the piano.';
 
@@ -114,8 +121,8 @@ const explainFast = (est: number) =>
   `The right hand follows the singer’s tune, and the band model arranges the rest. Downloads a ${spleeterDownloadMB()} MB model once and takes ${fastSplitTime(est)} per minute of song`;
 
 /**
- * The checkbox's words: "Remove singing and drums" under Piano solo (`piano`), "Separate the singing"
- * with the fast split (`fast`), "Separate vocals & drums" elsewhere. `modelEst`: the picked piano solo model's seconds per minute when it runs
+ * The checkbox's words: "Remove singing and drums" under Piano solo (`piano`; "Remove the singing" with the fast split),
+ * "Separate the singing" with the fast split (`fast`), "Separate vocals & drums" elsewhere. `modelEst`: the picked piano solo model's seconds per minute when it runs
  * (it runs after the separation, so the times add up; the memory peak stays the separation's).
  */
 export function separationOptionText(o: {
@@ -136,14 +143,17 @@ export function separationOptionText(o: {
   const explain = o.piano
     ? o.engine === 'server'
       ? EXPLAIN_PIANO_SERVER
-      : explainPianoBrowser(o.est + (o.modelEst ?? 0), o.maxSeconds, !!o.lowMemory)
+      : o.fast
+        ? explainPianoFast(o.est)
+        : explainPianoBrowser(o.est + (o.modelEst ?? 0), o.maxSeconds, !!o.lowMemory)
     : o.engine === 'server'
       ? EXPLAIN_SERVER
       : o.fast
         ? explainFast(o.est)
         : explainBrowser(o.est, o.maxSeconds);
   const warning = o.lowMemory ? `May run out of memory on this device. ${o.reason ?? ''}${o.piano && o.modelEst ? ' The piano model runs after it.' : ''}`.replace(/\s+$/, '') : undefined;
-  const label = o.piano ? 'Remove singing and drums' : o.fast && o.engine === 'browser' ? 'Separate the singing' : 'Separate vocals & drums';
+  const fast = !!o.fast && o.engine === 'browser';
+  const label = o.piano ? (fast ? 'Remove the singing' : 'Remove singing and drums') : fast ? 'Separate the singing' : 'Separate vocals & drums';
   return { label, explain, ...(o.piano ? { limits: PIANO_PART_LIMITS } : {}), ...(warning ? { warning } : {}) };
 }
 
@@ -175,7 +185,7 @@ export function SeparationOption({
   const text = separationOptionText({ piano, engine: avail.engine, est: avail.browser.estSecondsPerMinute, maxSeconds: avail.browser.maxSeconds, modelEst, lowMemory, reason: avail.reason, fast });
   // SCNet's time here, for the "Best quality" hint
   const scnetEst = useMemo(() => separationSupport().estSecondsPerMinute, []);
-  const showSplitter = splitterOffered && !piano && !disabled;
+  const showSplitter = splitterOffered && !disabled;
   return (
     <div className={cn('rounded-xl border border-ink-700 bg-ink-900/60 p-3.5', className)}>
       <label className={cn('flex items-start gap-2.5', disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer')}>
@@ -229,12 +239,12 @@ export function SeparationOption({
               value={splitter}
               onChange={setSplitter}
               options={[
-                { value: 'fast', label: 'Fast', title: splitterHint('fast', scnetEst) },
-                { value: 'best', label: 'Best quality', title: splitterHint('best', scnetEst) },
+                { value: 'fast', label: 'Fast', title: splitterHint('fast', scnetEst, piano) },
+                { value: 'best', label: 'Best quality', title: splitterHint('best', scnetEst, piano) },
               ]}
             />
           </span>
-          <span className="text-[11.5px] leading-relaxed text-ink-400">{splitterHint(splitter, scnetEst)}</span>
+          <span className="text-[11.5px] leading-relaxed text-ink-400">{splitterHint(splitter, scnetEst, piano)}</span>
         </div>
       )}
     </div>

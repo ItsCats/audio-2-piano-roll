@@ -8,11 +8,13 @@ import { Loader2 } from 'lucide-react';
 import { cn } from '../ui';
 import { totalOf, type AdminApi, type DayUse } from '../../lib/share/admin';
 import { byLocalHour, countryName, detailSince, niceTop, rankedBy, sumBy, type Ranked } from '../../lib/share/usage';
-import { USE_KINDS, type UseEvent } from '../../lib/useKinds';
+import { USE_KINDS, type FailReason, type UseEvent } from '../../lib/useKinds';
+import { MUSIC_TEXT } from '../import/MusicQuestion';
 
 const KIND_TEXT: Record<string, string> = { audio: 'Audio or video file', recording: 'Recording', midi: 'MIDI', sheet: 'Sheet music', video: 'Video', pdf: 'PDF', musicxml: 'MusicXML', wav: 'WAV', tab: 'Guitar tab', project: 'Project file' };
 const PART_TEXT: Record<string, string> = { piano: 'Piano', cover: 'Piano cover of a full song', guitar: 'Guitar tab' };
 const DEVICE_TEXT: Record<string, string> = { phone: 'Phone', tablet: 'Tablet', computer: 'Computer' };
+const FAIL_TEXT: Record<FailReason, string> = { memory: 'Out of memory', file: 'File couldn’t be read or isn’t supported', 'too-long': 'Too long', download: 'A download failed or no internet', 'no-notes': 'No notes or sound in it', storage: 'Browser storage full', closed: 'Page closed or crashed', other: 'Something else' };
 const EVENT_TEXT: Record<UseEvent, string> = { import: 'Imports', export: 'Exports' };
 const EVENTS: UseEvent[] = ['import', 'export'];
 const RANGES = [
@@ -262,6 +264,23 @@ function Tables({ days }: { days: DayUse[] }) {
   );
 }
 
+const ranked = (days: DayUse[], event: 'fail' | 'music', text: Record<string, string>) =>
+  Object.keys(text)
+    .map((k) => ({ name: text[k], n: totalOf(days, event, k) }))
+    .filter((r) => r.n > 0)
+    .sort((a, b) => b.n - a.n);
+const sumFails = (days: DayUse[], by: string, text: Record<string, string>) =>
+  Object.keys(text)
+    .map((k) => ({ name: text[k], n: days.reduce((s, d) => s + (d.counts[`by/fail/${by}/${k}`] ?? 0), 0) }))
+    .filter((r) => r.n > 0)
+    .sort((a, b) => b.n - a.n);
+/** the first day (days are newest first) with such a count */
+const firstWith = (days: DayUse[], what: RegExp): string | null => [...days].reverse().find((d) => Object.keys(d.counts).some((k) => what.test(k)))?.day ?? null;
+
+function Empty({ since }: { since: string | null }) {
+  return <p className="text-[14.5px] leading-relaxed text-ink-300">{since ? 'None in this time.' : 'Nothing yet. This was added on December 29, 2026.'}</p>;
+}
+
 export function UsagePanel({ api }: { api: AdminApi }) {
   const [days, setDays] = useState<DayUse[] | null>(null);
   const [error, setError] = useState('');
@@ -275,6 +294,8 @@ export function UsagePanel({ api }: { api: AdminApi }) {
   const v = useMemo(() => {
     if (!days) return null;
     const now = days.slice(0, range);
+    // (imports from before failures were counted would make the share look too small)
+    const failStart = firstWith(days, /^(fail|music)\//);
     // (nothing to compare with for 90 days, all there is, or before the counts began)
     const before = days.slice(range, range * 2);
     const list = (by: 'part' | 'device', text: Record<string, string>) => Object.keys(text).map((k) => ({ name: text[k], ...(sumBy(now, by).find((r) => r.key === k) ?? { import: 0, export: 0 }) }));
@@ -286,6 +307,13 @@ export function UsagePanel({ api }: { api: AdminApi }) {
       devices: list('device', DEVICE_TEXT),
       hours: byLocalHour(now, new Date().getTimezoneOffset()),
       since: detailSince(days),
+      fails: totalOf(now, 'fail'),
+      failRows: ranked(now, 'fail', FAIL_TEXT),
+      music: ranked(now, 'music', MUSIC_TEXT),
+      failDevices: sumFails(now, 'device', DEVICE_TEXT),
+      failTypes: sumFails(now, 'type', KIND_TEXT),
+      failDays: now.filter((d) => failStart !== null && d.day >= failStart),
+      newSince: firstWith(days, /^(fail|music)\//),
     };
   }, [days, range]);
   const known = v ? v.countries.filter((c) => c.key !== 'XX').length : 0;
@@ -362,6 +390,31 @@ export function UsagePanel({ api }: { api: AdminApi }) {
             <>
               <Block title="Countries" note={`Counted since ${dayText(v.since)}. Choose Imports or Exports to sort by it.`}>
                 {v.countries.length ? <Countries rows={v.countries} /> : <p className="text-[14.5px] text-ink-300">None in this time.</p>}
+              </Block>
+              <Block title="Music people import" note="From the optional question on the import card, so not every import is in here.">
+                {v.music.length ? <Bars rows={v.music} event="import" testId="usage-music" /> : <Empty since={v.newSince} />}
+              </Block>
+              <Block
+                title="Imports that failed"
+                note={v.fails ? `${num(v.fails)} failed next to ${num(totalOf(v.failDays, 'import'))} that worked: ${Math.round((100 * v.fails) / (v.fails + totalOf(v.failDays, 'import')))}%. Closing the page on purpose counts too.` : undefined}
+              >
+                {v.fails ? (
+                  <>
+                    <Bars rows={v.failRows} event="export" testId="usage-fails" />
+                    <div className="mt-2 grid gap-6 sm:grid-cols-2">
+                      <div className="flex flex-col gap-2">
+                        <h4 className="text-[13.5px] font-medium text-ink-300">By device</h4>
+                        <Bars rows={v.failDevices} event="export" testId="usage-fail-devices" />
+                      </div>
+                      <div className="flex flex-col gap-2">
+                        <h4 className="text-[13.5px] font-medium text-ink-300">By type of import</h4>
+                        <Bars rows={v.failTypes} event="export" testId="usage-fail-types" />
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <Empty since={v.newSince} />
+                )}
               </Block>
               <Block title="What imports become">
                 <Bars rows={v.parts} event="import" testId="usage-parts" />

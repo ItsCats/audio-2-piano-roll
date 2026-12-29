@@ -2,7 +2,8 @@
  * Anonymous counts of finished imports and saved exports (the app's side: src/lib/countUse.ts; the Privacy
  * page: "Import and export counts"). What is stored, and nothing else: the day, whether it was an import or
  * an export, and its type; and, each counted on its own, the country, the kind of device, the hour (UTC) and what
- * an import became. They are separate counts on purpose: nothing says which country goes with which device, hour or
+ * an import became; for an import that failed, why, and what kind of import and device it was; and the type of
+ * music, if someone answered that question. They are separate counts on purpose: nothing says which country goes with which device, hour or
  * type, so no single import can be described by them. The IP address is not read, hashed or stored here (Netlify's own rate limit,
  * netlify/functions/count.ts, keeps one connection from sending hundreds).
  *
@@ -27,7 +28,7 @@ export async function handleCount(req: Request, deps: Pick<Deps, 'kv' | 'now'> &
   if (req.method !== 'POST') return json(405, { error: 'Method not allowed' }, { Allow: 'POST' });
   if (!allowedOrigin(req.headers.get('origin'), req.url)) return json(403, { error: 'Forbidden origin' });
   const body = await readBody(req, 200);
-  let r: { e?: unknown; k?: unknown; d?: unknown; p?: unknown } | null = null;
+  let r: { e?: unknown; k?: unknown; d?: unknown; p?: unknown; t?: unknown } | null = null;
   try {
     r = JSON.parse(Buffer.from(body ?? new Uint8Array()).toString('utf8'));
   } catch {
@@ -36,13 +37,18 @@ export async function handleCount(req: Request, deps: Pick<Deps, 'kv' | 'now'> &
   if (!r || !isUseEvent(r.e) || !isUseKind(r.e, r.k)) return json(400, { error: 'invalid' });
   const now = (deps.now ?? Date.now)();
   const rand = () => randomBytes(8).toString('hex');
-  const by: [UseBy, string][] = [
-    ['country', /^[A-Z]{2}$/.test(deps.country ?? '') ? deps.country! : 'XX'],
-    ['hour', String(new Date(now).getUTCHours()).padStart(2, '0')],
-  ];
+  // (the type of music is an answer someone gave: it is counted alone, with nothing next to it)
+  const by: [UseBy, string][] =
+    r.e === 'import' || r.e === 'export'
+      ? [
+          ['country', /^[A-Z]{2}$/.test(deps.country ?? '') ? deps.country! : 'XX'],
+          ['hour', String(new Date(now).getUTCHours()).padStart(2, '0')],
+        ]
+      : [];
   // (a page opened before these existed doesn't send them)
-  if ((USE_DEVICES as readonly unknown[]).includes(r.d)) by.push(['device', String(r.d)]);
+  if (r.e !== 'music' && (USE_DEVICES as readonly unknown[]).includes(r.d)) by.push(['device', String(r.d)]);
   if (r.e === 'import' && (USE_PARTS as readonly unknown[]).includes(r.p)) by.push(['part', String(r.p)]);
+  if (r.e === 'fail' && isUseKind('import', r.t)) by.push(['type', String(r.t)]);
   const event = r.e;
   await Promise.all([
     deps.kv.set(`use/ev/${day(now)}/${event}/${String(r.k)}/${rand()}`, '1'),

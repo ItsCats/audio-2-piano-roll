@@ -72,7 +72,7 @@ export function analysisLabel(info: TranscriptionInfo, custom?: ExtractionParams
   if (!isAudioInfo(info)) return '';
   const c = choiceOf(info, custom);
   const preset = c.preset ? PRESET_LABEL[c.preset] : 'Earlier settings';
-  const sep = info.separation?.pianoPart ? 'singing and drums removed' : c.fastSplit ? 'singing separated (fast)' : c.separated ? 'vocals & drums separated' : null;
+  const sep = info.separation?.pianoPart ? (c.fastSplit ? 'singing removed (fast)' : 'singing and drums removed') : c.fastSplit ? 'singing separated (fast)' : c.separated ? 'vocals & drums separated' : null;
   const model =
     c.preset === 'piano'
       ? c.transcriber === 'piano-specialist'

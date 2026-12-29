@@ -105,14 +105,19 @@ describe('"Analyze again" knows the song’s length', () => {
     const t = separationOptionText({ piano: false, ...desktop, est: 3, fast: true });
     expect(t.label).toBe('Separate the singing');
     expect(t.explain).toMatch(/^The right hand follows the singer’s tune, and the band model arranges the rest\. Downloads a \d+ MB model once and takes a few seconds per minute of song/);
-    // on the server (SCNet there) and Piano solo: the words as before
+    // on the server (SCNet there): the words as before
     expect(separationOptionText({ piano: false, ...desktop, engine: 'server', fast: true }).label).toBe('Separate vocals & drums');
-    expect(separationOptionText({ piano: true, ...desktop, fast: true }).label).toBe('Remove singing and drums');
+    expect(separationOptionText({ piano: true, ...desktop, engine: 'server', fast: true }).label).toBe('Remove singing and drums');
+    const p = separationOptionText({ piano: true, ...desktop, est: 3, fast: true });
+    expect(p.label).toBe('Remove the singing');
+    expect(p.explain).toMatch(/^Takes the singing out, so it isn’t turned into notes\. Downloads a \d+ MB model once and takes a few seconds per minute of song\.$/);
     expect(fastSplitTime(3)).toBe('a few seconds');
     expect(fastSplitTime(12)).toBe('about 10 seconds');
   });
 
   it('the Splitter hint', () => {
+    expect(splitterHint('fast', 54, true)).toContain('drums and bass stay in');
+    expect(splitterHint('best', 54, true)).toContain('clearly more piano notes right');
     expect(splitterHint('fast', 54)).toBe('Fast: takes seconds and little memory, and works well on phones. It only separates the singing.');
     expect(splitterHint('best', 54)).toBe('Best quality: a bigger model that also separates drums and bass. Takes about 1× the song’s length and about 2 GB of memory.');
   });

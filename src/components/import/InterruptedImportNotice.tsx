@@ -3,9 +3,22 @@ import { useNavigate } from 'react-router-dom';
 import { crashChecksDone, importBusy, resumeBlend, resumePianoModel, resumeTranscriber, useImport, type PendingWithTranscriber } from '../../state/importStore';
 import { discardInterrupted, findInterruptedImport, interruptedNotice, stillInterrupted } from '../../state/interruptedImport';
 import { toast, useToasts, type ToastAction } from '../../state/toastStore';
+import { countFail } from '../../lib/countUse';
 import { saveBlobAs } from '../../lib/saveBlob';
 import { watchDatabaseBlocked } from '../../lib/storage/db';
 import { setAppNavigate } from '../../lib/appNavigate';
+
+const CLOSED = 'piano2vision-closed-import';
+/** The page closed or crashed in the middle of this import: counted once, not on every visit until it is answered. */
+function countClosed(rec: { id: string; kind: PendingWithTranscriber['kind'] }): void {
+  try {
+    if (localStorage.getItem(CLOSED) === rec.id) return;
+    localStorage.setItem(CLOSED, rec.id);
+  } catch {
+    return; // storage blocked: it could be counted again and again
+  }
+  countFail('closed', { kind: rec.kind });
+}
 
 /**
  * Once per page load: if the previous page died mid-import (see state/interruptedImport.ts), say so
@@ -44,6 +57,7 @@ export function InterruptedImportNotice() {
     let alive = true;
     void Promise.all([findInterruptedImport(), crashChecksDone()]).then(([rec]) => {
       if (!alive || !rec) return;
+      countClosed(rec);
       // (after the crash checks: a record whose High accuracy run took the tab down is resumed with the Normal piano model)
       const r = rec as PendingWithTranscriber;
       const n = interruptedNotice(rec, resumeTranscriber(r), undefined, resumeBlend(r), resumePianoModel(r));

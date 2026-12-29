@@ -1,4 +1,5 @@
 import { lower, say } from '../../i18n';
+import { MusicQuestion } from './MusicQuestion';
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, CheckCircle2, XCircle, Circle, ArrowRight, Info, RotateCcw, Download, Smartphone, Gamepad2, Save } from 'lucide-react';
 import { Button, ProgressBar, cn } from '../ui';
@@ -181,6 +182,7 @@ export function JobProgress({
           )}
         </div>
       )}
+      {!err && <MusicQuestion key={job.id} job={job} />}
       <ol className="mt-4 grid gap-1.5 sm:grid-cols-2">
         {order.map((st, i) => {
           const state = done ? 'done' : st === current ? (err ? 'failed' : 'active') : i < activeIdx || job.history.includes(st) ? 'done' : 'todo';

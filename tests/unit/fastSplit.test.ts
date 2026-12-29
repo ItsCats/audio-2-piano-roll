@@ -116,16 +116,19 @@ afterEach(() => {
 });
 
 describe('usesFastSplit', () => {
-  it('only for Full song with the band model, separated in the browser, and the Splitter on Fast', () => {
+  it('for Full song with the band model and for Piano solo, separated in the browser, and the Splitter on Fast', () => {
     const base = { splitter: 'fast' as const, bandModel: true };
     expect(P.usesFastSplit(base)).toBe(true);
     expect(P.usesFastSplit({ ...base, splitter: 'best' })).toBe(false);
     expect(P.usesFastSplit({ bandModel: true })).toBe(false);
     expect(P.usesFastSplit({ ...base, bandModel: false })).toBe(false);
-    expect(P.usesFastSplit({ ...base, pianoPart: true })).toBe(false);
+    expect(P.usesFastSplit({ splitter: 'fast', pianoPart: true })).toBe(true);
+    expect(P.usesFastSplit({ splitter: 'fast', pianoPart: true, engine: 'piano-specialist' })).toBe(true);
+    expect(P.usesFastSplit({ splitter: 'best', pianoPart: true })).toBe(false);
     expect(P.usesFastSplit({ ...base, engine: 'piano-specialist' })).toBe(false);
     const stems = { vocals: blob(), accomp: blob() } as NonNullable<Parameters<typeof P.usesFastSplit>[0]['stems']>;
     expect(P.usesFastSplit({ ...base, stems })).toBe(false);
+    expect(P.usesFastSplit({ splitter: 'fast', pianoPart: true, stems })).toBe(false);
   });
 });
 
@@ -187,12 +190,19 @@ describe('the Splitter in the pipeline', () => {
     expect(separation.separateFast).not.toHaveBeenCalled();
   });
 
-  it('Fast is only for the band model: Basic Pitch Full song and Piano solo separate with SCNet', async () => {
+  it('Basic Pitch Full song separates with SCNet also on Fast; Piano solo with the fast split, which only takes the singing out', async () => {
     vi.mocked(separation.separateStems).mockResolvedValue(sepResult('scnet-browser', true));
     await P.transcribeAudio(blob(), mix, () => {}, undefined, { separate: true, splitter: 'fast' });
-    await P.transcribeAudio(blob(), P.EXTRACTION_PRESETS.piano, () => {}, undefined, { separate: true, splitter: 'fast', bandModel: true, pianoPart: true });
-    expect(separation.separateStems).toHaveBeenCalledTimes(2);
     expect(separation.separateFast).not.toHaveBeenCalled();
+    vi.mocked(separation.separateFast).mockResolvedValue(sepResult('spleeter-browser', true));
+    const said: string[] = [];
+    const r = await P.transcribeAudio(blob(), P.EXTRACTION_PRESETS.piano, (e) => e.detail && said.push(e.detail), undefined, { separate: true, splitter: 'fast', pianoPart: true });
+    expect(separation.separateStems).toHaveBeenCalledTimes(1);
+    expect(separation.separateFast).toHaveBeenCalledTimes(1);
+    expect(r.info.separation).toMatchObject({ engine: 'spleeter-browser', pianoPart: true, bassRemoved: false });
+    // (that warning is for an old processing server)
+    expect(r.info.warnings).not.toContain(separation.PIANO_PART_OLD_SERVER);
+    expect(said).toContain('Removing the singing');
   });
 
   it('a failed fast split: the whole recording goes to the band model with the usual notice', async () => {

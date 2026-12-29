@@ -961,7 +961,7 @@ describe('"Remove singing and drums" (Piano solo with separation)', () => {
     // Basic Pitch (a browser that can't run the piano models)
     specialist.available = false;
     await useImport.getState().importFile(file(), { separate: true });
-    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).toEqual({ separate: true, pianoPart: true });
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).toEqual({ separate: true, pianoPart: true, splitter: 'best' });
     expect(useImport.getState().job).toMatchObject({ pianoPart: true, separation: 'browser' });
     expect(vi.mocked(db.savePending).mock.calls[0][0]).toMatchObject({ presetId: 'piano', separate: true });
     expect(vi.mocked(db.savePending).mock.calls[0][0]).not.toHaveProperty('pianoPart');
@@ -1000,7 +1000,7 @@ describe('"Remove singing and drums" (Piano solo with separation)', () => {
       separate: true,
       transcriber: 'basic-pitch',
     });
-    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).toEqual({ separate: true, pianoPart: true });
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).toEqual({ separate: true, pianoPart: true, splitter: 'best' });
     // the existing Record-tab model choice without separation: as before
     await useImport.getState().importAudioBlob(new Blob([new Uint8Array(4000)], { type: 'audio/mp4' }), {
       title: 'Recording',
@@ -1091,7 +1091,7 @@ describe('"Remove singing and drums" (Piano solo with separation)', () => {
     useImport.setState({ prefs: parsePrefs('{"separate":{"piano":true},"engine":{"piano":"browser"}}') });
     vi.mocked(pipeline.transcribeAudio).mockResolvedValue(result());
     await useImport.getState().resumePending(rec({ presetId: 'piano', separate: true }));
-    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).toEqual({ separate: true, pianoPart: true });
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).toEqual({ separate: true, pianoPart: true, splitter: 'best' });
     // with the piano model, as it was started
     await useImport.getState().resumePending(rec({ id: 'r2', presetId: 'piano', separate: true, transcriber: 'piano-specialist' }));
     expect(vi.mocked(pipeline.transcribeAudio).mock.calls[1][4]).toMatchObject({ separate: true, pianoPart: true, engine: 'piano-specialist' });
@@ -1263,11 +1263,19 @@ describe('"Full song" with the band model', () => {
     expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).toMatchObject({ separate: true, bandModel: true, splitter: 'best' });
     expect(fastSplit).toBeFalsy();
 
-    // Piano solo: no band model, no Splitter
+    // Piano solo: a Splitter of its own, because Best quality is far better there
     useSettings.setState({ detectionPreset: 'piano' });
     vi.mocked(pipeline.transcribeAudio).mockClear();
     await useImport.getState().importFile(file(), { separate: true });
-    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).not.toHaveProperty('splitter');
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).toMatchObject({ separate: true, pianoPart: true, splitter: 'best' });
     expect(fastSplit).toBeFalsy();
+    useImport.getState().setSplitterPref('fast', 'piano');
+    expect(useImport.getState().prefs).toMatchObject({ splitter: 'best', pianoSplitter: 'fast' });
+    vi.mocked(pipeline.transcribeAudio).mockClear();
+    await useImport.getState().importFile(file(), { separate: true });
+    expect(vi.mocked(pipeline.transcribeAudio).mock.calls[0][4]).toMatchObject({ separate: true, pianoPart: true, splitter: 'fast' });
+    expect(fastSplit).toBe(true);
+    expect(stageLabel({ fastSplit: true, pianoPart: true }, 'separating')).toBe('Removing the singing');
+    expect(stageLabel({ fastSplit: true, pianoPart: true }, 'analyzing')).toBe('Finding the piano notes');
   });
 });

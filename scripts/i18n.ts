@@ -51,7 +51,7 @@ export async function collect(): Promise<Record<'app' | 'engine' | 'pages', Reco
     await server.close();
   }
   // key names, and a line of the shortcut list that has no common word in it
-  for (const m of ['{0} major', '{0} minor', 'B major', 'B minor', 'Bb major', 'Bb minor', 'B♭ major', 'B♭ minor', '← / → (edit)', '16th / 8th / quarter / half / whole', 'half step', 'full step', 'quarter step', '{0} steps', 'fingering', 'markings', 'pedal changes', 'bar {0}', 'reading', 'download', 'upload', 'guitar model', 'piano model', 'loading the piano model', 'separation', 'pitch detection', 'pitch detection {0} of {1}']) out.engine[m] ??= 'src/lib/music/theory.ts';
+  for (const m of ['{0} major', '{0} minor', 'B major', 'B minor', 'Bb major', 'Bb minor', 'B♭ major', 'B♭ minor', '← / → (edit)', '16th / 8th / quarter / half / whole', 'half step', 'full step', 'quarter step', '{0} steps', 'fingering', 'markings', 'pedal changes', 'bar {0}', 'reading', 'download', 'upload', 'guitar model', 'piano model', 'loading the piano model', 'separation', 'pitch detection', 'pitch detection {0} of {1}', 'singing removed (fast)', 'singing separated (fast)', 'basic model', 'band model', 'high-accuracy piano model']) out.engine[m] ??= 'src/lib/music/theory.ts';
   for (const part of Object.values(out)) for (const m of Object.keys(part)) if (ignored.has(m)) delete part[m];
   // shown in the app too, so not one of the long texts
   for (const m of ['Source code (AGPL-3.0)', 'Piano2Vision: falling notes on a piano keyboard', 'Import music', 'Credits & licenses', 'Related', 'easy', 'medium', 'hard', 'notes', 'marks', 'measures']) out.app[m] ??= 'scripts/seo-prerender.ts';

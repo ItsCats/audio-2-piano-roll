@@ -228,9 +228,13 @@ export interface TranscriptionResult {
 /** The separator for "Full song" with the band model: 'fast' = Spleeter 2-stem, 'best' = SCNet (TranscribeOptions.splitter). */
 export type Splitter = 'fast' | 'best';
 
-/** Whether an import's separation uses the fast split (Spleeter): asked for, in the browser, Full song with the band model. */
+/**
+ * Whether an import's separation uses the fast split (Spleeter): asked for, in the browser, for the piano part
+ * ("Piano solo") or for Full song with the band model.
+ */
 export function usesFastSplit(opts: Pick<TranscribeOptions, 'splitter' | 'bandModel' | 'pianoPart' | 'stems' | 'engine'>): boolean {
-  return opts.splitter === 'fast' && !!opts.bandModel && !opts.pianoPart && !opts.stems && opts.engine !== 'piano-specialist';
+  if (opts.splitter !== 'fast' || opts.stems) return false;
+  return !!opts.pianoPart || (!!opts.bandModel && opts.engine !== 'piano-specialist');
 }
 
 export interface TranscribeOptions {
@@ -1320,7 +1324,7 @@ async function separateFor(
   // "Full song" with the band model and the fast split: Spleeter (vocals and everything else); SCNet otherwise
   const fast = usesFastSplit({ ...opts, pianoPart });
   const support = !sep && !opts.stems && opts.separate ? (fast ? spleeterSupport(duration) : separationSupport(duration)) : null;
-  const what = pianoPart ? PIANO_PART_SEPARATING : fast ? FAST_SPLIT_SEPARATING : 'Separating vocals and drums';
+  const what = pianoPart && !fast ? PIANO_PART_SEPARATING : fast && pianoPart ? PIANO_PART_FAST_SEPARATING : fast ? FAST_SPLIT_SEPARATING : 'Separating vocals and drums';
   if (support && support.ok && duration > support.maxSeconds) {
     warnings.push(
       pianoPart
@@ -1362,9 +1366,11 @@ export const FAST_SPLIT_SEPARATING = 'Separating the singing';
 
 /** Progress text while separating for the piano part. */
 export const PIANO_PART_SEPARATING = 'Removing singing and drums';
+/** …with the fast split, which only takes the singing out */
+export const PIANO_PART_FAST_SEPARATING = 'Removing the singing';
 /** "Separating vocals & drums: part 3 of 12" → "Removing singing and drums: part 3 of 12" */
 export function pianoPartDetail(detail: string): string {
-  return detail.replace(/^Separating vocals (&|and) drums/, PIANO_PART_SEPARATING);
+  return detail.replace(/^Separating vocals (&|and) drums/, PIANO_PART_SEPARATING).replace(/^Separating the singing/, PIANO_PART_FAST_SEPARATING);
 }
 /** The error when nothing is left once the singing and drums are removed (an a cappella song). */
 export const PIANO_PART_EMPTY =
@@ -1418,7 +1424,7 @@ async function transcribePianoPart(
 ): Promise<TranscriptionResult> {
   const { audio, bassRemoved } = pianoPartStem(sep);
   if (pianoPartEmpty(audio, mix)) throw new Error(PIANO_PART_EMPTY);
-  if (!bassRemoved) warnings.push(PIANO_PART_OLD_SERVER);
+  if (!bassRemoved && sep.engine === 'scnet-server') warnings.push(PIANO_PART_OLD_SERVER);
   const separation = pianoPartInfo(sep, bassRemoved);
   const drums = sep.drumOnsets;
   normalise(audio);
@@ -1801,7 +1807,7 @@ async function transcribeWithSpecialist(
       if (sep.sampleRate !== BP_SAMPLE_RATE) throw new Error(`Separated stems have an unexpected sample rate (${sep.sampleRate} Hz).`);
       const part = pianoPartStem(sep);
       if (pianoPartEmpty(part.audio, mix)) throw new Error(PIANO_PART_EMPTY);
-      if (!part.bassRemoved) warnings.push(PIANO_PART_OLD_SERVER);
+      if (!part.bassRemoved && sep.engine === 'scnet-server') warnings.push(PIANO_PART_OLD_SERVER);
       separation = pianoPartInfo(sep, part.bassRemoved);
       // from here only the piano part is kept (the separation worker has already ended and freed its memory)
       mix = null;
