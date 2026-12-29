@@ -5,7 +5,8 @@
  */
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { headFor } from './catalog';
+import { LANGS, lang, localized } from '../i18n';
+import { headFor, headIn } from './catalog';
 
 function meta(attr: 'name' | 'property', key: string, value: string | null): void {
   let el = document.head.querySelector<HTMLMetaElement>(`meta[${attr}="${key}"]`);
@@ -19,7 +20,8 @@ function meta(attr: 'name' | 'property', key: string, value: string | null): voi
 }
 
 export function applyHead(pathname: string): void {
-  const h = headFor(pathname);
+  // (pathname: without the language, the router takes it off)
+  const h = headIn(localized(headFor(pathname)), pathname, lang());
   document.title = h.title;
   meta('name', 'description', h.description);
   meta('name', 'robots', h.noindex ? 'noindex' : null);
@@ -36,6 +38,9 @@ export function applyHead(pathname: string): void {
     }
     link.href = h.canonical;
   }
+  for (const l of document.head.querySelectorAll('link[rel="alternate"][hreflang]')) l.remove();
+  for (const a of h.alternates) document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'alternate', hreflang: a.lang, href: a.href }));
+  meta('property', 'og:locale', LANGS.find((l) => l.code === lang())!.locale.replace('-', '_'));
   for (const s of document.head.querySelectorAll('script[type="application/ld+json"]')) s.remove();
   for (const o of h.jsonLd) {
     const s = document.createElement('script');

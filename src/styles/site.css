@@ -141,3 +141,13 @@
     border-color: var(--color-ink-700);
   }
 }
+
+/* Japanese and Korean on the light and dark site (see index.css): the display font too */
+:root[data-site]:lang(ja) {
+  --font-sans: 'Libre Franklin', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', 'Yu Gothic Medium', 'Yu Gothic', Meiryo, system-ui, sans-serif;
+  --font-display: 'Hiragino Mincho ProN', 'Noto Serif JP', 'Yu Mincho', 'Hiragino Sans', serif;
+}
+:root[data-site]:lang(ko) {
+  --font-sans: 'Libre Franklin', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', system-ui, sans-serif;
+  --font-display: 'Apple SD Gothic Neo', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+}

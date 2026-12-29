@@ -150,7 +150,7 @@ export function MediaPicker({
       return;
     }
     if (f.size > MAX_MEDIA) {
-      toast.error('File too large', `${what[0].toUpperCase()}${what.slice(1)}s are limited to 200 MB.`);
+      toast.error('File too large', 'Pictures and videos are limited to 200 MB.');
       return;
     }
     try {

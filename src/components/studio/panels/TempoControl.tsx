@@ -4,6 +4,7 @@
  * level, the sheet, practice and exports) by one factor (lib/sheet/retime.ts scaleSongTempo), as one
  * undo step. Songs from audio keep the beat-grid setting in ArrangementPanel.
  */
+import { lower } from '../../../i18n';
 import { useEffect, useMemo, useState } from 'react';
 import type { Song, TempoFrom, TempoUnit } from '../../../lib/music/types';
 import { followsWrittenTempo, scaleSongTempo, songStart, songStartQpm, songTempoUnit } from '../../../lib/sheet/retime';
@@ -119,7 +120,7 @@ export function SongTempoSection() {
     const s = useStudio.getState().song;
     if (!s || !followsWrittenTempo(s)) return;
     if (!ok) {
-      toast.error('Invalid tempo', `Enter a number between 20 and 400 ${UNIT_NAME[unit].toLowerCase()} notes per minute.`);
+      toast.error('Invalid tempo', `Enter a number between 20 and 400 ${lower(UNIT_NAME[unit])} notes per minute.`);
       return;
     }
     const v = Math.round(num * 10) / 10;
@@ -182,7 +183,7 @@ export function SongTempoSection() {
           </select>
         </label>
         <label className="flex min-w-0 flex-1 flex-col gap-1 text-[12.5px] text-ink-200" htmlFor={TEMPO_INPUT_ID}>
-          Tempo ({UNIT_NAME[unit].toLowerCase()} note = {ok ? tempoNumber(num) : '…'})
+          Tempo ({lower(UNIT_NAME[unit])} note = {ok ? tempoNumber(num) : '…'})
           <span className="flex items-center gap-1">
             <button type="button" className={stepBtn} aria-label="Slower" onClick={() => nudge((x) => Math.round(x) - 1)}>
               −
@@ -210,7 +211,7 @@ export function SongTempoSection() {
       </div>
       <p id="song-tempo-help" className={cn('text-[11.5px] leading-snug', ok ? 'text-ink-400' : 'text-warn')} data-testid="song-tempo-help" aria-live="polite">
         {!ok
-          ? `Enter a number between 20 and 400 ${UNIT_NAME[unit].toLowerCase()} notes per minute.`
+          ? `Enter a number between 20 and 400 ${lower(UNIT_NAME[unit])} notes per minute.`
           : pending
             ? 'Tap Set tempo to play at this speed.'
             : (
@@ -221,7 +222,7 @@ export function SongTempoSection() {
       </p>
       <div className="flex flex-wrap items-center gap-1.5">
         <Button size="sm" variant="ghost" onClick={() => nudge((x) => x / 2)} data-testid="song-tempo-half" title="Half the number in the box (then tap Set tempo)">
-          Half
+          Halve
         </Button>
         <Button
           size="sm"

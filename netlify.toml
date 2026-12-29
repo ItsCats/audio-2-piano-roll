@@ -68,6 +68,71 @@
   from = "/settings"
   to = "/app.html"
   status = 200
+# the same in the other languages (src/i18n/langs.ts)
+[[redirects]]
+  from = "/ja/studio"
+  to = "/app.html"
+  status = 200
+[[redirects]]
+  from = "/ja/studio/*"
+  to = "/app.html"
+  status = 200
+[[redirects]]
+  from = "/ja/library"
+  to = "/app.html"
+  status = 200
+[[redirects]]
+  from = "/ja/settings"
+  to = "/app.html"
+  status = 200
+[[redirects]]
+  from = "/es/studio"
+  to = "/app.html"
+  status = 200
+[[redirects]]
+  from = "/es/studio/*"
+  to = "/app.html"
+  status = 200
+[[redirects]]
+  from = "/es/library"
+  to = "/app.html"
+  status = 200
+[[redirects]]
+  from = "/es/settings"
+  to = "/app.html"
+  status = 200
+[[redirects]]
+  from = "/de/studio"
+  to = "/app.html"
+  status = 200
+[[redirects]]
+  from = "/de/studio/*"
+  to = "/app.html"
+  status = 200
+[[redirects]]
+  from = "/de/library"
+  to = "/app.html"
+  status = 200
+[[redirects]]
+  from = "/de/settings"
+  to = "/app.html"
+  status = 200
+[[redirects]]
+  from = "/ko/studio"
+  to = "/app.html"
+  status = 200
+[[redirects]]
+  from = "/ko/studio/*"
+  to = "/app.html"
+  status = 200
+[[redirects]]
+  from = "/ko/library"
+  to = "/app.html"
+  status = 200
+[[redirects]]
+  from = "/ko/settings"
+  to = "/app.html"
+  status = 200
 # the owner's share-link admin (src/pages/Admin.tsx; noindex, see its [[headers]] rule below)
 [[redirects]]
   from = "/admin"
@@ -283,6 +348,28 @@
     Cross-Origin-Embedder-Policy = "credentialless"
 [[headers]]
   for = "/compare"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Embedder-Policy = "credentialless"
+
+# every page in the other languages (src/i18n/langs.ts); one rule each, so the headers are never sent twice
+[[headers]]
+  for = "/ja/*"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Embedder-Policy = "credentialless"
+[[headers]]
+  for = "/es/*"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Embedder-Policy = "credentialless"
+[[headers]]
+  for = "/de/*"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Embedder-Policy = "credentialless"
+[[headers]]
+  for = "/ko/*"
   [headers.values]
     Cross-Origin-Opener-Policy = "same-origin"
     Cross-Origin-Embedder-Policy = "credentialless"

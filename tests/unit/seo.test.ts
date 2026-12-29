@@ -83,7 +83,7 @@ describe('search pages: the HTML written at build time', () => {
   });
 
   it('text and structured data are escaped', () => {
-    const tags = headTags({ title: 'A & B <x>', description: 'say "hi"', canonical: 'https://piano2vision.com/', image: 'i', jsonLd: [{ a: '</script><b>' }] });
+    const tags = headTags({ title: 'A & B <x>', description: 'say "hi"', canonical: 'https://piano2vision.com/', image: 'i', alternates: [], jsonLd: [{ a: '</script><b>' }] });
     expect(tags).toContain('<title>A &amp; B &lt;x&gt;</title>');
     expect(tags).toContain('content="say &quot;hi&quot;"');
     expect(tags).not.toContain('</script><b>');
@@ -93,7 +93,7 @@ describe('search pages: the HTML written at build time', () => {
     expect(fileFor('/')).toBe('index.html');
     expect(fileFor('/mp3-to-midi')).toBe('mp3-to-midi.html');
     const xml = sitemap('2026-12-05');
-    expect(xml.match(/<url>/g)).toHaveLength(PUBLIC_ROUTES.length);
+    expect(xml.match(/<url>/g)).toHaveLength(PUBLIC_ROUTES.length * 5); // in five languages (src/i18n)
     expect(xml).toContain('<loc>https://piano2vision.com/compare</loc><lastmod>2026-12-05</lastmod>');
   });
 });

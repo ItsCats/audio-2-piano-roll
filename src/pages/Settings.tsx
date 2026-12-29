@@ -1,9 +1,11 @@
+import { say } from '../i18n';
 import { SHEET_SHORTCUTS, WRITE_SHORTCUTS } from '../state/sheetKeys';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Server, HardDrive, Keyboard as KeyboardIcon, Music2, Info, CheckCircle2, XCircle, Loader2 } from 'lucide-react';
 import { useSettings } from '../state/settingsStore';
 import { Button, Section, Segmented, Slider, Toggle } from '../components/ui';
+import { LanguagePicker } from '../components/layout/Language';
 import { MidiDevices } from '../components/studio/panels/PracticePanel';
 import { configuredBackendUrl, health, type BackendHealth } from '../lib/backend/client';
 import { storageEstimate } from '../lib/storage/db';
@@ -111,6 +113,9 @@ export default function SettingsPage() {
           <div className="flex items-center gap-2 border-b border-ink-700 px-4 py-3 text-[14px] font-semibold text-ink-50">
             <Music2 size={16} className="text-accent-400" /> Playback & arrangement
           </div>
+          <Section title="Language">
+            <LanguagePicker />
+          </Section>
           <Section title="Defaults">
             <span className="text-[12.5px] text-ink-200">Default difficulty</span>
             <Segmented<Difficulty>
@@ -141,7 +146,7 @@ export default function SettingsPage() {
               size="sm"
               value={s.audio.presetId}
               onChange={(presetId) => s.setAudio({ presetId })}
-              options={PIANO_PRESETS.map((p) => ({ value: p.id, label: p.name.replace(' Piano', '') }))}
+              options={PIANO_PRESETS.map((p) => ({ value: p.id, label: p.id === 'upright' ? 'Upright' : p.id === 'soft' ? 'Soft' : p.name }))}
             />
             <Slider label="Master volume" min={0} max={1} value={s.audio.volume} onChange={(volume) => s.setAudio({ volume })} format={(x) => `${Math.round(x * 100)}%`} />
             <Slider label="Metronome volume" min={0} max={1} value={s.practice.metronomeVolume} onChange={(metronomeVolume) => s.setPractice({ metronomeVolume })} format={(x) => `${Math.round(x * 100)}%`} />
@@ -174,7 +179,7 @@ export default function SettingsPage() {
               {SHORTCUTS.map(([k, v]) => (
                 <div key={k} className="contents">
                   <dt>
-                    <kbd className="rounded-md border border-ink-600 bg-ink-800 px-1.5 py-0.5 font-mono text-[11px] text-ink-100">{k}</kbd>
+                    <kbd className="rounded-md border border-ink-600 bg-ink-800 px-1.5 py-0.5 font-mono text-[11px] text-ink-100">{say(k)}</kbd>
                   </dt>
                   <dd className="text-ink-300">{v}</dd>
                 </div>

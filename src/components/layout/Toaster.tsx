@@ -1,6 +1,7 @@
 import { CheckCircle2, AlertTriangle, XCircle, Info, X } from 'lucide-react';
 import { useToasts } from '../../state/toastStore';
 import { Button, cn } from '../ui';
+import { say } from '../../i18n';
 
 const icons = { success: CheckCircle2, warn: AlertTriangle, error: XCircle, info: Info };
 const tones = { success: 'text-ok', warn: 'text-warn', error: 'text-bad', info: 'text-accent-400' };
@@ -16,12 +17,12 @@ export function Toaster({ className = 'right-4 bottom-20 md:bottom-4' }: { class
           <div
             key={t.id}
             role={t.actions?.length ? 'alertdialog' : undefined}
-            aria-label={t.actions?.length ? t.title : undefined}
+            aria-label={t.actions?.length ? say(t.title) : undefined}
             className="panel animate-fade-in pointer-events-auto flex gap-3 px-4 py-3"
           >
             <Icon size={18} className={cn('mt-0.5 shrink-0', tones[t.kind])} />
             <div className="min-w-0 flex-1">
-              <p className="text-[13.5px] font-medium text-ink-50">{t.title}</p>
+              <p className="text-[13.5px] font-medium text-ink-50">{say(t.title)}</p>
               {t.body && <p className="mt-0.5 text-[12.5px] break-words text-ink-300">{t.body}</p>}
               {t.actions && t.actions.length > 0 && (
                 <div className="mt-2.5 flex flex-wrap gap-2">

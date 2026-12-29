@@ -1,3 +1,4 @@
+import { lower, say } from '../../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, CheckCircle2, XCircle, Circle, ArrowRight, Info, RotateCcw, Download, Smartphone, Gamepad2, Save } from 'lucide-react';
 import { Button, ProgressBar, cn } from '../ui';
@@ -35,13 +36,13 @@ const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
  */
 export function etaStep(job: Pick<ImportJob, 'stage' | 'detail' | 'transcriber' | 'sheet' | 'guitar'>): string {
   const part = job.detail?.match(/\((\d+) of (\d+)\)/);
-  if (job.sheet) return job.stage === 'analyzing' ? 'reading' : job.stage === 'loading-model' ? 'download' : stageLabel(job, job.stage).toLowerCase();
-  if (job.guitar) return job.stage === 'analyzing' ? 'guitar model' : job.stage === 'loading-model' ? 'download' : job.stage === 'separating' ? 'separation' : stageLabel(job, job.stage).toLowerCase();
+  if (job.sheet) return job.stage === 'analyzing' ? 'reading' : job.stage === 'loading-model' ? 'download' : lower(stageLabel(job, job.stage));
+  if (job.guitar) return job.stage === 'analyzing' ? 'guitar model' : job.stage === 'loading-model' ? 'download' : job.stage === 'separating' ? 'separation' : lower(stageLabel(job, job.stage));
   switch (job.stage) {
     case 'separating':
       return 'separation';
     case 'loading-model':
-      return job.transcriber === 'piano-specialist' ? 'loading the piano model' : STAGE_LABELS[job.stage].toLowerCase();
+      return job.transcriber === 'piano-specialist' ? 'loading the piano model' : lower(STAGE_LABELS[job.stage]);
     case 'piano-model':
       return 'piano model';
     case 'analyzing':
@@ -52,7 +53,7 @@ export function etaStep(job: Pick<ImportJob, 'stage' | 'detail' | 'transcriber' 
     case 'uploading':
       return 'upload';
     default:
-      return STAGE_LABELS[job.stage].toLowerCase();
+      return lower(STAGE_LABELS[job.stage]);
   }
 }
 
@@ -61,7 +62,7 @@ export function etaText(job: ImportJob): string | null {
   const r = job.rate;
   if (!r || r.etaSec === undefined || r.at === undefined) return null;
   const left = r.etaSec - (Date.now() - r.at) / 1000;
-  return `${etaStep(job)}: ${left > 0 ? formatEta(left) : 'finishing…'}`;
+  return `${say(etaStep(job))}: ${left > 0 ? formatEta(left) : 'finishing…'}`;
 }
 
 /**
@@ -167,8 +168,8 @@ export function JobProgress({
                 {job.sheet
                   ? sentence(eta ?? (job.stage === 'analyzing' && job.progress < 0.99 ? 'Working out the time left…' : ''))
                   : re
-                    ? sentence(eta ?? ((job.stage === 'separating' || job.stage === 'analyzing' || job.stage === 'piano-model') && job.progress < 0.99 ? `${etaStep(job)}: working out the time left…` : ''))
-                    : sentence(eta ?? ((job.stage === 'separating' || job.stage === 'analyzing' || job.stage === 'piano-model') && job.progress < 0.99 ? `${etaStep(job)}: measuring speed…` : ''))}
+                    ? sentence(eta ?? ((job.stage === 'separating' || job.stage === 'analyzing' || job.stage === 'piano-model') && job.progress < 0.99 ? `${say(etaStep(job))}: working out the time left…` : ''))
+                    : sentence(eta ?? ((job.stage === 'separating' || job.stage === 'analyzing' || job.stage === 'piano-model') && job.progress < 0.99 ? `${say(etaStep(job))}: measuring speed…` : ''))}
               </span>
               <span>{Math.round(job.progress * 100)}%</span>
             </p>

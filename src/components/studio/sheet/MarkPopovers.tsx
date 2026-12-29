@@ -4,6 +4,7 @@
  * popovers under the edit bar; in the phone dock they are its Marks and Bar tabs, with the pickers
  * shown above the tools in large controls.
  */
+import { say } from '../../../i18n';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Type, Waves } from 'lucide-react';
 import type { DynamicValue, SheetMark, TempoUnit } from '../../../lib/music/types';
@@ -48,7 +49,7 @@ export function describeMark(ctx: SheetCtx, sel: string | null): string | null {
   const r = resolveMark(ctx, sel);
   if (!r) return null;
   const t = ctx.score.time;
-  const bar = (pos: number) => `bar ${barNo(ctx, t.measureOf(pos))}`;
+  const bar = (pos: number) => say(`bar ${barNo(ctx, t.measureOf(pos))}`);
   const where = (s: 0 | 1 | 2) => (s === 0 ? 'both hands' : s === 1 ? 'right hand' : 'left hand');
   if (r.type === 'pedal') return `Pedal · ${bar(Math.max(0, t.toPos(r.range.start)))}`;
   if (r.type === 'key') {

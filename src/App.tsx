@@ -8,6 +8,7 @@ import { useLibrary } from './state/libraryStore';
 import { requestPersistence } from './lib/storage/db';
 import { useImport } from './state/importStore';
 import { LANDING_PAGES } from './seo/catalog';
+import { here, lang, langOfPath } from './i18n';
 import { COMPUTER_SOUND_IMPORT, isLegacyYouTubeImport, needsDocumentSwitch, switchDocument } from './lib/isolation';
 
 const ImportPage = lazy(() => import('./pages/Import'));
@@ -48,7 +49,7 @@ function IsolationGate() {
     return !busy && needsDocumentSwitch(target ? '/import' : location.pathname);
   }, [location.key]); // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
-    if (switching) switchDocument(target ?? `${location.pathname}${location.search}${location.hash}`);
+    if (switching) switchDocument(here(target ?? `${location.pathname}${location.search}${location.hash}`));
   }, [switching, target, location.pathname, location.search, location.hash]);
   if (switching) return <PageFallback />;
   if (target) return <Navigate to={target} replace />;
@@ -61,7 +62,7 @@ export function App() {
     void requestPersistence();
   }, []);
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={lang() !== 'en' && langOfPath(window.location.pathname) ? `/${lang()}` : '/'}>
       <ErrorBoundary>
         <Routes>
           <Route element={<AppShell />}>

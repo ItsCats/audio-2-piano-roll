@@ -15,6 +15,10 @@ import { useGuitarUi } from '../../state/guitarUi';
 import { useImport } from '../../state/importStore';
 import { hasGuitarPart } from '../../lib/guitar/sanitize';
 import { RouteHead } from '../../seo/RouteHead';
+import { say } from '../../i18n';
+import { LanguageOffer, LanguagePicker } from './Language';
+import { MangaNote } from './MangaNote';
+import { ReviewNote } from './ReviewNote';
 
 export function Logo({ compact }: { compact?: boolean }) {
   return (
@@ -49,11 +53,11 @@ export function AppShell() {
   const guitarMode = inStudio ? guitarViewOn && songHasGuitar : guitarPicked;
   const studioLabel = guitarMode ? 'Guitar Studio' : 'Piano Studio';
   const nav = [
-    { to: '/', label: 'Home', icon: Home, end: true },
-    { to: '/import', label: 'Import Music', icon: Upload },
-    { to: songId ? `/studio/${songId}` : '/studio', label: studioLabel, icon: guitarMode ? Guitar : Piano, studio: true },
-    { to: '/library', label: 'My Library', icon: Library },
-    { to: '/settings', label: 'Settings', icon: SettingsIcon },
+    { to: '/', label: 'Home', short: 'Home', icon: Home, end: true },
+    { to: '/import', label: 'Import Music', short: 'Import', icon: Upload },
+    { to: songId ? `/studio/${songId}` : '/studio', label: studioLabel, short: 'Studio', icon: guitarMode ? Guitar : Piano, studio: true },
+    { to: '/library', label: 'My Library', short: 'Library', icon: Library },
+    { to: '/settings', label: 'Settings', short: 'Settings', icon: SettingsIcon },
   ];
   return (
     <div className="flex h-dvh w-full flex-col md:flex-row">
@@ -122,9 +126,10 @@ export function AppShell() {
               rel="noopener noreferrer"
               className="focus-ring mt-0.5 flex items-center gap-2 rounded-lg px-2 py-1.5 text-[12px] text-ink-300 hover:text-ink-100"
             >
-              <Code size={14} /> {SOURCE_CODE_LABEL}
+              <Code size={14} /> {say(SOURCE_CODE_LABEL)}
             </a>
-            <p className="mt-1 flex flex-wrap gap-x-1.5 px-2 text-[11.5px] text-ink-400">
+            <LanguagePicker className="mt-2 px-2" />
+            <p className="mt-2 flex flex-wrap gap-x-1.5 px-2 text-[11.5px] text-ink-400">
               <NavLink to="/privacy" className="focus-ring rounded hover:text-ink-100">Privacy</NavLink>
               <span aria-hidden="true">·</span>
               <NavLink to="/terms" className="focus-ring rounded hover:text-ink-100">Terms</NavLink>
@@ -137,12 +142,15 @@ export function AppShell() {
           </div>
         )}
       </aside>
-      <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
-        <Outlet />
+      <main className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <LanguageOffer />
+        <div className="relative min-h-0 flex-1 overflow-hidden">
+          <Outlet />
+        </div>
       </main>
       {/* mobile bottom navigation */}
       <nav className={cn('h-14 shrink-0 items-stretch border-t border-ink-800 bg-ink-900 md:hidden', chromeHidden || sheetEditing ? 'hidden' : 'flex')} aria-label="Main">
-        {nav.map(({ to, label, icon: Icon, end }) => (
+        {nav.map(({ to, label, short, icon: Icon, end }) => (
           <NavLink
             key={label}
             to={to}
@@ -152,12 +160,14 @@ export function AppShell() {
             }
           >
             <Icon size={19} strokeWidth={1.8} />
-            <span>{label.replace('Import Music', 'Import').replace(studioLabel, 'Studio').replace('My Library', 'Library')}</span>
+            <span>{short}</span>
           </NavLink>
         ))}
       </nav>
       <Toaster />
       <InterruptedImportNotice />
+      <ReviewNote />
+      <MangaNote />
       <RouteHead />
     </div>
   );
