@@ -10,6 +10,7 @@ import * as ort from 'onnxruntime-web/wasm';
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { runGuitarPipeline } from './pipeline';
 import { CQT_BINS } from './cqt';
+import { measureExpression } from './expression';
 import { guitarDownloadFailed, type GuitarProgressMessage, type GuitarRunRequest, type GuitarWorkerResponse } from './protocol';
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -147,6 +148,14 @@ async function run(req: GuitarRunRequest): Promise<void> {
     req.params,
     { progress: (p) => progress(p), window: req.window, rescue: req.rescue ?? null, shift: req.shift ?? 0 },
   );
+  // once more with the notes known: how each one was played (in the recording's own pitch: the model may have
+  // heard it moved by `shift` semitones, and tuned)
+  const how = measureExpression(
+    req.audio,
+    r.notes.map((n) => ({ pitch: n.pitch - r.shift, onset: n.onset, offset: n.offset, string: n.string })),
+    r.tuning?.cents ?? 0,
+  );
+  const notes = r.notes.map((n, i) => ({ ...n, how: how[i] }));
   const threads = sessionThreads;
   if (req.release) {
     await session?.release().catch(() => undefined);
@@ -156,7 +165,7 @@ async function run(req: GuitarRunRequest): Promise<void> {
   post({
     type: 'result',
     jobId,
-    notes: r.notes,
+    notes,
     frames: r.probs.frames,
     ms: performance.now() - t0,
     stats: { fromCache, reusedSession: reused, loadMs, createMs, featureMs: r.featureMs, inferMs: r.inferMs, decodeMs: r.decodeMs, windows: r.windows, threads, classes, tuningCents: r.tuning ? Math.round(r.tuning.cents * 10) / 10 : null, tuningFix: Math.round(r.tuningCorrection * 10) / 10, lowNotes: { share: Math.round(r.lowNotes.share * 1000) / 1000, midi: r.lowNotes.midi }, band: { low: Number.isFinite(r.band.low) ? Math.round(r.band.low * 10) / 10 : -99, likely: r.band.likely } },
