@@ -87,6 +87,44 @@ export function HomePage() {
           <Dropzone onFile={onFile} />
         </section>
 
+        {recent.length > 0 && (
+          <section>
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-[13px] font-semibold tracking-wide text-ink-200">Recent songs</h2>
+              <Link to="/library" className="flex items-center gap-1 text-[12.5px] text-accent-400 hover:text-accent-300">
+                Library <ArrowRight size={14} />
+              </Link>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              {recent.map((s) => (
+                <SongCard key={s.id} song={s} />
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section>
+          <h2 className="text-[19px] font-semibold tracking-tight text-ink-50">{HOME.stepsTitle}</h2>
+          <ol className="mt-4 grid gap-3 md:grid-cols-3">
+            {HOME.steps.map((st, i) => (
+              <li key={st.name} id={`step-${i + 1}`} className="flex gap-3 rounded-xl border border-ink-800 bg-ink-900/50 p-4">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ink-800 text-[13px] font-semibold text-accent-300">{i + 1}</span>
+                <span className="text-[14px] leading-relaxed text-ink-300">
+                  <strong className="font-semibold text-ink-100">{st.name}.</strong> {st.text}
+                </span>
+              </li>
+            ))}
+          </ol>
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            {HOME.pictures.map((p) => (
+              <figure key={p.src}>
+                <img src={p.src} alt={p.alt} width={1120} height={580} loading="lazy" decoding="async" className="h-auto w-full rounded-xl border border-ink-700" />
+                <figcaption className="mt-2 text-[13px] text-ink-300">{p.caption}</figcaption>
+              </figure>
+            ))}
+          </div>
+        </section>
+
         <section>
           <h2 className="mb-3 text-[13px] font-semibold tracking-wide text-ink-200">Ways to start</h2>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
@@ -102,28 +140,6 @@ export function HomePage() {
               </button>
             ))}
           </div>
-        </section>
-
-        <section>
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-[13px] font-semibold tracking-wide text-ink-200">Recent songs</h2>
-            {songs.length > 0 && (
-              <Link to="/library" className="flex items-center gap-1 text-[12.5px] text-accent-400 hover:text-accent-300">
-                Library <ArrowRight size={14} />
-              </Link>
-            )}
-          </div>
-          {recent.length ? (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-              {recent.map((s) => (
-                <SongCard key={s.id} song={s} />
-              ))}
-            </div>
-          ) : (
-            <div className="rounded-xl border border-ink-800 bg-ink-900/50 px-5 py-8 text-center text-[13px] text-ink-300">
-              Nothing here yet. Songs you import show up here.
-            </div>
-          )}
         </section>
 
         <section>

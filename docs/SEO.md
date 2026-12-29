@@ -38,6 +38,11 @@ what to keep in step when the app changes. Research: December 2026.
 | /learn-piano-by-ear | play piano by ear (390), learn a song on piano without sheet music |
 | /compare | best free audio to midi converter, synthesia / anthemscore / piano2notes alternative |
 
+**Where Google puts us** (Search Console, 28 days to 2026-12-29: 184 clicks, 1,175 impressions): Home is close for "music / song to piano notes"
+(average position 7–10) and "song to piano" (14), so Home answers those: its title, the steps with pictures of the result
+(`public/home`, from the Bach demo) and a "Turn any song into piano notes" link from every landing page. `/mp3-to-midi` is around
+position 80: that needs links from other sites, not new words. "piano2vision" alone brought 80 clicks.
+
 "synthesia" alone mostly means the AI-video company: always pair it with piano, MP3 or MIDI.
 
 What sets us apart (say it the same way everywhere): **free, whole songs (no 30-second limit), no
