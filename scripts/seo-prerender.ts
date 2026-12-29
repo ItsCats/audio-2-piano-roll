@@ -86,6 +86,12 @@ function faqHtml(faqs: { q: string; a: string }[]): string {
     .join('')}</section>`;
 }
 
+function stepsHtml(steps: { name: string; text: string }[]): string {
+  return `<ol class="mt-3 list-decimal pl-5 text-[14px] leading-relaxed text-ink-300">${steps
+    .map((s, i) => `<li id="step-${i + 1}" class="mt-2"><strong class="text-ink-100">${esc(s.name)}.</strong> ${esc(s.text)}</li>`)
+    .join('')}</ol>`;
+}
+
 function tableHtml(t: { caption: string; rows: string[][] }): string {
   const [head, ...rows] = t.rows;
   return `<div class="mt-3 overflow-x-auto"><table class="w-full text-left text-[13px] text-ink-300"><caption class="pb-2 text-left text-[12.5px] text-ink-400">${esc(t.caption)}</caption><thead><tr>${head
@@ -101,9 +107,7 @@ export function landingHtml(p: LandingPage): string {
     header(),
     `<main class="mx-auto flex max-w-3xl flex-col gap-8 px-5 py-10 md:px-10">`,
     `<div><p class="text-[12px] font-semibold tracking-[0.14em] text-accent-400 uppercase">${esc(p.eyebrow)}</p><h1 class="mt-3 text-[32px] leading-tight font-semibold text-ink-50">${esc(p.h1)}</h1><p class="mt-4 text-[16px] leading-relaxed text-ink-200">${esc(p.answer)}</p><p class="mt-5"><a class="${A} font-semibold" href="${url(p.cta.to)}">${esc(p.cta.label)} →</a></p></div>`,
-    `<section><h2 class="text-[20px] font-semibold text-ink-50">${esc(p.stepsTitle)}</h2><ol class="mt-3 list-decimal pl-5 text-[14px] leading-relaxed text-ink-300">${p.steps
-      .map((s, i) => `<li id="step-${i + 1}" class="mt-2"><strong class="text-ink-100">${esc(s.name)}.</strong> ${esc(s.text)}</li>`)
-      .join('')}</ol></section>`,
+    `<section><h2 class="text-[20px] font-semibold text-ink-50">${esc(p.stepsTitle)}</h2>${stepsHtml(p.steps)}</section>`,
     ...p.sections.map(
       (s) =>
         `<section><h2 class="text-[20px] font-semibold text-ink-50">${esc(s.h2)}</h2>${s.body.map((b) => `<p class="mt-2 text-[14px] leading-relaxed text-ink-300">${esc(b)}</p>`).join('')}${
@@ -111,7 +115,7 @@ export function landingHtml(p: LandingPage): string {
         }${s.table ? tableHtml(s.table) : ''}${s.note ? `<p class="mt-2 text-[12.5px] leading-relaxed text-ink-400">${esc(s.note)}</p>` : ''}</section>`,
     ),
     faqHtml(p.faqs),
-    related.length ? `<section><h2 class="text-[20px] font-semibold text-ink-50">${esc(now.t('Related'))}</h2><ul class="mt-2 text-[14px]">${related.map((r) => `<li class="mt-1"><a class="${A}" href="${url(r.path)}">${esc(r.h1)}</a></li>`).join('')}</ul></section>` : '',
+    `<section><h2 class="text-[20px] font-semibold text-ink-50">${esc(now.t('Related'))}</h2><ul class="mt-2 text-[14px]"><li class="mt-1"><a class="${A}" href="${url('/')}">${esc(now.HOME.link)}</a></li>${related.map((r) => `<li class="mt-1"><a class="${A}" href="${url(r.path)}">${esc(r.h1)}</a></li>`).join('')}</ul></section>`,
     `</main>`,
     footer(p.path),
   ].join('');
@@ -123,6 +127,7 @@ export function homeHtml(): string {
     header(),
     `<main class="mx-auto flex max-w-5xl flex-col gap-8 px-5 py-10 md:px-10">`,
     `<div><p class="text-[12px] font-semibold tracking-[0.14em] text-accent-400 uppercase">${esc(now.t('Free · No sign-up'))}</p><h1 class="mt-3 text-[34px] leading-tight font-semibold text-ink-50">${esc(HOME.h1)}</h1><p class="mt-4 max-w-2xl text-[15px] leading-relaxed text-ink-300">${esc(HOME.intro)}</p><p class="mt-5"><a class="${A} font-semibold" href="${url('/import')}">${esc(now.t('Import music'))} →</a></p></div>`,
+    `<section><h2 class="text-[20px] font-semibold text-ink-50">${esc(HOME.stepsTitle)}</h2>${stepsHtml(HOME.steps)}<div class="mt-4 grid gap-4 md:grid-cols-2">${HOME.pictures.map((p) => `<figure><img class="h-auto w-full rounded-xl" src="${p.src}" alt="${esc(p.alt)}" width="1120" height="580" loading="lazy" /><figcaption class="mt-2 text-[13px] text-ink-300">${esc(p.caption)}</figcaption></figure>`).join('')}</div></section>`,
     `<section><h2 class="text-[20px] font-semibold text-ink-50">${esc(HOME.guidesTitle)}</h2><ul class="mt-2 text-[14px] leading-relaxed text-ink-300">${now.LANDING_PAGES.map(
       (p) => `<li class="mt-2"><a class="${A} font-medium" href="${url(p.path)}">${esc(p.h1)}</a>: ${esc(p.description)}</li>`,
     ).join('')}</ul></section>`,

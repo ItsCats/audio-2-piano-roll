@@ -9,7 +9,7 @@
  *
  * Plain data only (no React, no browser APIs): vite.config.ts imports it.
  */
-import { abs, appLd, breadcrumbLd, CANONICAL_ORIGIN, faqLd, landingLd, organizationLd, websiteLd } from './jsonld';
+import { abs, appLd, breadcrumbLd, CANONICAL_ORIGIN, faqLd, howToLd, landingLd, organizationLd, websiteLd } from './jsonld';
 import { LANGS, inLang, type Lang } from '../i18n/langs';
 import type { Faq, LandingPage, RouteMeta } from './types';
 
@@ -20,13 +20,26 @@ const FREE = 'Free, no sign-up, whole songs (no 30-second limit), no watermark, 
 // ------------------------------------------------------------------ Home
 
 export const HOME = {
-  title: 'Song to Piano Notes: Free Audio to Piano Roll | Piano2Vision',
+  title: 'Song to Piano Notes Converter: Free Online | Piano2Vision',
   description:
-    'Turn any song into falling piano notes (Synthesia-style), MIDI, sheet music and an MP4 tutorial video. Free, no sign-up, runs in your browser.',
+    'Convert any song to piano notes for free. Drop in an MP3 or video and get falling notes, sheet music, MIDI and a tutorial video. Whole songs, no sign-up.',
   h1: 'Turn any song into piano notes you can play',
   intro:
     'Piano2Vision is a free website that listens to a song (MP3, WAV, a video or a recording) and writes out the piano notes. It shows them falling onto a keyboard like a Synthesia tutorial, plays them with a real grand piano sound, and lets you edit them, practice them and export MIDI, sheet music (PDF or MusicXML) or an MP4 piano tutorial video. ' +
     FREE,
+  /** the link to Home on the landing pages, in the words people search for */
+  link: 'Turn any song into piano notes',
+  stepsTitle: 'How to turn a song into piano notes',
+  steps: [
+    { name: 'Add your song', text: 'Drop in an MP3, WAV, M4A, FLAC or a video, or record what’s playing on your computer.' },
+    { name: 'Say what it is', text: '“Full song” turns singing and a band into a piano version, with the tune in the right hand. “Piano solo” writes down a piano recording note for note.' },
+    { name: 'Play it or save it', text: 'Watch the notes fall onto the keys, slow it down, and pick Easy, Medium or Hard. Save it as sheet music, MIDI or a video.' },
+  ],
+  /** the demo (Bach, public domain) in the Studio: public/home, 1120 × 580 */
+  pictures: [
+    { src: '/home/falling-notes.webp', alt: 'Piano notes falling onto a keyboard, the right hand in blue and the left hand in orange', caption: 'Falling notes you can play along with' },
+    { src: '/home/sheet-music.webp', alt: 'Bach’s Prelude in C as piano sheet music', caption: 'The same song as sheet music' },
+  ],
   guidesTitle: 'What you can do with it',
   featuresTitle: 'Features',
   features: [
@@ -46,8 +59,8 @@ export const HOME = {
       a: 'Yes. Piano2Vision is free, needs no account, works on whole songs (there is no 30-second limit) and puts no watermark on your videos. It is a personal, non-commercial project.',
     },
     {
-      q: 'How do I turn a song into piano notes?',
-      a: 'Open piano2vision.com, choose Import music and drop in the song (MP3, WAV, M4A, FLAC, or a video). Pick "Full song" for a song with singing or a band, or "Piano solo" for a piano recording. A few seconds to a minute later the notes fall onto a keyboard, and you can play along, slow it down or export it.',
+      q: 'Can I turn a song into piano sheet music?',
+      a: 'Yes. When the notes are ready, open the sheet music view, or use Export to save a PDF or a MusicXML file. Pick the Easy, Medium or Hard version first, and fix any wrong notes before you save it.',
     },
     {
       q: 'Can I convert audio or an MP3 to Synthesia?',
@@ -537,7 +550,7 @@ export function headFor(pathname: string): Head {
       canonical: abs('/'),
       image,
       h1: HOME.h1,
-      jsonLd: [websiteLd(), organizationLd(), appLd(HOME.description, APP_FEATURES), faqLd(HOME.faqs)],
+      jsonLd: [websiteLd(), organizationLd(), appLd(HOME.description, APP_FEATURES), howToLd(HOME.stepsTitle, HOME.steps, '/'), faqLd(HOME.faqs)],
     };
   const landing = LANDING_PAGES.find((p) => p.path === path);
   if (landing) return { title: landing.title, description: landing.description, canonical: abs(landing.path), image, h1: landing.h1, jsonLd: landingLd(landing) };

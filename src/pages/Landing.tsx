@@ -6,7 +6,7 @@
  */
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowRight, MonitorPlay } from 'lucide-react';
-import { LANDING_PAGES } from '../seo/catalog';
+import { HOME, LANDING_PAGES } from '../seo/catalog';
 import { YOUTUBE_DEMO_URL } from '../lib/social';
 import { HomePage } from './Home';
 import { QuickTool } from '../components/seo/QuickTool';
@@ -67,20 +67,23 @@ export function LandingPage() {
 
         <Faqs faqs={p.faqs} />
 
-        {related.length > 0 && (
-          <section>
-            <h2 className="text-[19px] font-semibold tracking-tight text-ink-50">Related</h2>
-            <ul className="mt-2 flex flex-col gap-1.5">
-              {related.map((r) => (
-                <li key={r.path}>
-                  <Link to={r.path} className="focus-ring inline-flex items-center gap-1.5 rounded text-[14px] text-accent-400 hover:text-accent-300">
-                    {r.h1} <ArrowRight size={14} />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <section>
+          <h2 className="text-[19px] font-semibold tracking-tight text-ink-50">Related</h2>
+          <ul className="mt-2 flex flex-col gap-1.5">
+            <li>
+              <Link to="/" className="focus-ring inline-flex items-center gap-1.5 rounded text-[14px] text-accent-400 hover:text-accent-300">
+                {HOME.link} <ArrowRight size={14} />
+              </Link>
+            </li>
+            {related.map((r) => (
+              <li key={r.path}>
+                <Link to={r.path} className="focus-ring inline-flex items-center gap-1.5 rounded text-[14px] text-accent-400 hover:text-accent-300">
+                  {r.h1} <ArrowRight size={14} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       </article>
     </div>
   );

@@ -50,9 +50,9 @@ describe('search pages: facts', () => {
 
   it('structured data matches the visible questions', () => {
     const home = headFor('/').jsonLd as { '@type': string; mainEntity?: { name: string }[]; offers?: { price: string } }[];
-    expect(home.map((o) => o['@type'])).toEqual(['WebSite', 'Organization', 'WebApplication', 'FAQPage']);
+    expect(home.map((o) => o['@type'])).toEqual(['WebSite', 'Organization', 'WebApplication', 'HowTo', 'FAQPage']);
     expect(home[2].offers?.price).toBe('0');
-    expect(home[3].mainEntity?.map((q) => q.name)).toEqual(HOME.faqs.map((f) => f.q));
+    expect(home[4].mainEntity?.map((q) => q.name)).toEqual(HOME.faqs.map((f) => f.q));
     const p = LANDING_PAGES[0];
     const ld = headFor(p.path).jsonLd as { '@type': string; mainEntity?: { name: string }[] }[];
     expect(ld.map((o) => o['@type'])).toEqual(['WebPage', 'BreadcrumbList', 'HowTo', 'FAQPage']);
@@ -73,6 +73,17 @@ describe('search pages: the HTML written at build time', () => {
     for (const f of p.faqs) expect(html).toContain(f.q);
     expect(html).toContain('src="/assets/index-abc.js"');
     expect(html.match(/application\/ld\+json/g)).toHaveLength(4);
+  });
+
+  it('Home has its steps and pictures, and every landing page links to it in words people search for', () => {
+    const home = pageFor(SHELL, '/');
+    expect(home).toContain('<h2 class="text-[20px] font-semibold text-ink-50">How to turn a song into piano notes</h2>');
+    for (const s of HOME.steps) expect(home).toContain(s.name);
+    for (const p of HOME.pictures) {
+      expect(home).toContain(`src="${p.src}"`);
+      expect(fs.existsSync(`public${p.src}`)).toBe(true);
+    }
+    for (const p of LANDING_PAGES) expect(pageFor(SHELL, p.path)).toContain(`href="/">${HOME.link}</a>`);
   });
 
   it('the bare app page is empty and kept out of search', () => {
