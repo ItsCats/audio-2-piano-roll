@@ -34,6 +34,13 @@
 :root[data-site] :is(h1, h2) {
   font-family: var(--font-display);
 }
+/* the admin Usage charts on the light page */
+@media (prefers-color-scheme: light) {
+  :root[data-site] .usage {
+    --use-import: #1a7a4c;
+    --use-export: #8a4fc7;
+  }
+}
 /* no frosted glass behind dialogs */
 :root[data-site] .backdrop-blur-sm {
   backdrop-filter: none;

@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
-import { countExport, countImport, countingAllowed, importKind } from '../../src/lib/countUse';
+import { countExport, countImport, countingAllowed, deviceKind, importKind, importPart } from '../../src/lib/countUse';
 import { totalOf } from '../../src/lib/share/admin';
+import { byLocalHour, countryName, detailSince, niceTop, rankedBy, sumBy } from '../../src/lib/share/usage';
 import { USE_KINDS } from '../../src/lib/useKinds';
 import { handleCount, readCounts, rollUpCounts } from '../../netlify/share/counts';
 import { handleAdmin } from '../../netlify/share/core';
@@ -20,7 +21,7 @@ afterEach(() => {
 });
 
 describe('what the app sends', () => {
-  const page = (hostname: string, nav: Record<string, unknown> = {}) => {
+  const page = (hostname: string, nav: Record<string, unknown> = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Mobile/15E148 Safari/604.1' }) => {
     const fetchMock = vi.fn((_url: string, _init: RequestInit) => Promise.resolve(new Response(null, { status: 204 })));
     vi.stubGlobal('location', { hostname });
     vi.stubGlobal('navigator', nav);
@@ -28,13 +29,25 @@ describe('what the app sends', () => {
     return fetchMock;
   };
 
-  it('sends the event and its type, and nothing else', () => {
+  it('sends the event, its type, the kind of device and piano or guitar, and nothing else', () => {
     const f = page('piano2vision.com');
-    countImport({ kind: 'audio', fileName: 'Secret Song.mp3', fileSize: 123 } as never);
+    countImport({ title: 'Secret Song', source: { kind: 'audio', fileName: 'Secret Song.mp3', fileSize: 123 }, guitar: { v: 1, parts: [] } } as never);
     countExport('pdf');
     expect(f.mock.calls.map((c) => c[0])).toEqual(['/api/count', '/api/count']);
-    expect(f.mock.calls.map((c) => JSON.parse(c[1].body as string))).toEqual([{ e: 'import', k: 'audio' }, { e: 'export', k: 'pdf' }]);
+    expect(f.mock.calls.map((c) => JSON.parse(c[1].body as string))).toEqual([{ e: 'import', k: 'audio', d: 'phone', p: 'guitar' }, { e: 'export', k: 'pdf', d: 'phone' }]);
     expect(f.mock.calls[0][1]).toMatchObject({ credentials: 'omit', referrerPolicy: 'origin' });
+  });
+
+  it('tells phones, tablets and computers apart, and what an import became', () => {
+    const kind = (ua: string, maxTouchPoints = 0, mobile?: boolean) => deviceKind({ ua, maxTouchPoints, mobile });
+    expect(kind('Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Mobile/15E148')).toBe('phone');
+    expect(kind('Mozilla/5.0 (Linux; Android 16; Pixel 10) Mobile Safari/537.36', 5, true)).toBe('phone');
+    expect(kind('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 5)).toBe('tablet');
+    expect(kind('Mozilla/5.0 (Linux; Android 15; SM-X910) Safari/537.36', 5, false)).toBe('tablet');
+    expect(kind('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')).toBe('computer');
+    expect(kind('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 10)).toBe('computer');
+    const source = { kind: 'audio' as const };
+    expect([importPart({ source }), importPart({ source, guitar: { v: 1, parts: [] } }), importPart({ source, transcription: { bandModel: { v: 1, status: 'ok', cover: true } } } as never)]).toEqual(['piano', 'guitar', 'cover']);
   });
 
   it('only on the live site, and not when the browser asks not to be tracked', () => {
@@ -69,19 +82,27 @@ describe('what the server keeps', () => {
   beforeEach(() => {
     vi.stubEnv('ADMIN_TOKEN', 'admin-secret-0123456789');
   });
-  const post = (kv: ReturnType<typeof memoryKV>, body: unknown, now = at('2026-12-29T15:04:05Z'), origin = SITE) =>
+  const post = (kv: ReturnType<typeof memoryKV>, body: unknown, now = at('2026-12-29T15:04:05Z'), origin = SITE, country?: string) =>
     handleCount(
       new Request(`${SITE}/api/count`, { method: 'POST', headers: { origin, 'x-nf-client-connection-ip': '203.0.113.7', 'user-agent': 'TestBrowser' }, body: typeof body === 'string' ? body : JSON.stringify(body) }),
-      { kv, now: () => now },
+      { kv, now: () => now, country },
     );
 
-  it('the day, the event and the type: no address, browser, time or extra fields', async () => {
+  it('the day, the event and the type, and separate counts of the rest: no address, browser, time or extra fields', async () => {
     const kv = memoryKV();
-    expect((await post(kv, { e: 'import', k: 'midi', title: 'Secret Song' })).status).toBe(204);
-    const [[key, value]] = [...kv.data.entries()];
-    expect(key).toMatch(/^use\/ev\/2026-12-29\/import\/midi\/[0-9a-f]{16}$/);
-    expect(value).toBe('1');
-    expect(kv.data.size).toBe(1);
+    expect((await post(kv, { e: 'import', k: 'midi', d: 'phone', p: 'guitar', title: 'Secret Song' }, undefined, undefined, 'KR')).status).toBe(204);
+    const keys = [...kv.data.keys()].sort();
+    // one key each, with a random end of its own: nothing ties them together
+    expect(keys.map((k) => k.replace(/[0-9a-f]{16}$/, '#'))).toEqual(['use/by/2026-12-29/import/country/KR/#', 'use/by/2026-12-29/import/device/phone/#', 'use/by/2026-12-29/import/hour/15/#', 'use/by/2026-12-29/import/part/guitar/#', 'use/ev/2026-12-29/import/midi/#']);
+    expect(new Set(keys.map((k) => k.slice(-16))).size).toBe(5);
+    expect([...new Set(kv.data.values())]).toEqual(['1']);
+  });
+
+  it('leaves out a device or part it doesn’t know, and a country that is none', async () => {
+    const kv = memoryKV();
+    for (const country of [undefined, '', 'Korea', '../x']) expect((await post(kv, { e: 'export', k: 'pdf', d: 'TestBrowser/1.0', p: 'guitar' }, undefined, undefined, country)).status).toBe(204);
+    const [{ counts }] = await readCounts(kv, at('2026-12-29T15:04:05Z'), 1);
+    expect(counts).toEqual({ 'export/pdf': 4, 'by/export/country/XX': 4, 'by/export/hour/15': 4 });
   });
 
   it('refuses anything else', async () => {
@@ -97,14 +118,15 @@ describe('what the server keeps', () => {
     await Promise.all([post(kv, { e: 'import', k: 'audio' }, at('2026-12-27T01:00:00Z')), post(kv, { e: 'import', k: 'audio' }, at('2026-12-27T23:59:59Z')), post(kv, { e: 'export', k: 'pdf' }, at('2026-12-27T12:00:00Z'))]);
     await post(kv, { e: 'export', k: 'video' }, at('2026-12-28T12:00:00Z'));
     const now = at('2026-12-29T00:00:10Z');
+    const by = (e: string, n: number, hours: Record<string, number>) => ({ [`by/${e}/country/XX`]: n, ...Object.fromEntries(Object.entries(hours).map(([h, c]) => [`by/${e}/hour/${h}`, c])) });
     const before = await readCounts(kv, now, 3);
     expect(before).toEqual([
       { day: '2026-12-29', counts: {} },
-      { day: '2026-12-28', counts: { 'export/video': 1 } },
-      { day: '2026-12-27', counts: { 'import/audio': 2, 'export/pdf': 1 } },
+      { day: '2026-12-28', counts: { 'export/video': 1, ...by('export', 1, { '12': 1 }) } },
+      { day: '2026-12-27', counts: { 'import/audio': 2, 'export/pdf': 1, ...by('import', 2, { '01': 1, '23': 1 }), ...by('export', 1, { '12': 1 }) } },
     ]);
     expect(await rollUpCounts(kv, now)).toBe(1);
-    expect([...kv.data.keys()].filter((k) => k.startsWith('use/ev/2026-12-27'))).toEqual([]);
+    expect([...kv.data.keys()].filter((k) => /^use\/(ev|by)\/2026-12-27/.test(k))).toEqual([]);
     expect([...kv.data.keys()].filter((k) => k.startsWith('use/ev/2026-12-28'))).toHaveLength(1);
     expect(await readCounts(kv, now, 3)).toEqual(before);
     // a run that stopped while deleting left one behind: not counted twice
@@ -126,9 +148,27 @@ describe('what the server keeps', () => {
   });
 });
 
+it('the Usage tab’s sums: countries ranked, unknown last, hours in the reader’s time', () => {
+  const days = [
+    { day: '2026-12-29', counts: { 'import/audio': 3, 'by/import/country/KR': 2, 'by/import/country/XX': 9, 'by/export/country/US': 4, 'by/import/hour/02': 3 } },
+    { day: '2026-12-28', counts: { 'by/import/country/US': 1, 'by/import/country/KR': 1, 'by/import/hour/23': 1 } },
+    { day: '2026-12-27', counts: { 'import/audio': 5 } },
+  ];
+  // the country counts are not more imports
+  expect(totalOf(days, 'import')).toBe(8);
+  expect(rankedBy(sumBy(days, 'country'), 'import').map((r) => [r.key, r.import, r.export])).toEqual([['KR', 3, 0], ['US', 1, 4], ['XX', 9, 0]]);
+  expect(rankedBy(sumBy(days, 'country'), 'export')[0].key).toBe('US');
+  const eastern = byLocalHour(days, 300);
+  expect([eastern[21].import, eastern[18].import]).toEqual([3, 1]);
+  expect(detailSince(days)).toBe('2026-12-28');
+  expect(detailSince(days.slice(2))).toBeNull();
+  expect([countryName('KR'), countryName('XX')]).toEqual(['South Korea', 'Not known']);
+  expect([0, 1, 3, 7, 11, 45, 130].map(niceTop)).toEqual([2, 2, 4, 8, 20, 60, 200]);
+});
+
 it('the Privacy page describes the counts', () => {
   const t = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(LegalPage, { page: 'privacy' })))
     .replace(/<[^>]+>/g, '')
     .replace(/\s+/g, ' ');
-  for (const s of ['Import and export counts.', 'We store only the day', 'Global Privacy Control or Do Not Track', 'We don’t send or store song names']) expect(t).toContain(s);
+  for (const s of ['Import and export counts.', 'We store only the day', 'we get only the country, not the city or the address', 'kept apart', 'Global Privacy Control or Do Not Track', 'We don’t send or store song names']) expect(t).toContain(s);
 });

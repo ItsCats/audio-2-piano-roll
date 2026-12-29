@@ -125,9 +125,12 @@ function Privacy() {
           </li>
           <li id="use-counts">
             <b>Import and export counts.</b> On {ANALYTICS_HOST}, when an import finishes or you export a file, your browser tells our server that
-            it happened and which type it was, so we can see whether people really use the site. The types are: an import from an audio or video file, a
+            it happened, which type it was, whether you use a phone, a tablet or a computer, and whether an import became piano, a piano cover or guitar tab, so we can see how
+            people really use the site. The types are: an import from an audio or video file, a
             recording, MIDI or sheet music, and an export as video, PDF, MIDI, MusicXML, WAV, guitar tab or a project file. We store only the day, “import” or “export”, and the
-            type, on Netlify. We don’t send or store song names, files, notes, or anything that identifies you, your browser or your song, and we don’t
+            type, on Netlify, and separate counts of the country, the kind of device, the hour, and piano, piano cover or guitar tab. They are kept apart, so nothing says which
+            country goes with which device, hour or type. Netlify works out the country from your IP address; we get only the country, not the city or the
+            address. We don’t send or store song names, files, notes, or anything that identifies you, your browser or your song, and we don’t
             store your IP address with a count. Like every request, it passes through Netlify, which uses the IP address briefly to stop
             floods of requests (see Hosting above). After about two days, a day’s counts are added up and only its totals are kept. The demo song isn’t
             counted. If your browser sends a Global Privacy Control or Do Not Track signal, it doesn’t send these counts at all.

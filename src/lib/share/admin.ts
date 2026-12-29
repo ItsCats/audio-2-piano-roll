@@ -60,7 +60,7 @@ export interface AlertStatus {
   sentToday: number;
 }
 
-/** One day (UTC) of the anonymous counts: { "import/midi": 3, … } (netlify/share/counts.ts). */
+/** One day (UTC) of the anonymous counts: { "import/midi": 3, "by/import/country/KR": 2, … } (netlify/share/counts.ts). */
 export interface DayUse {
   day: string;
   counts: Record<string, number>;

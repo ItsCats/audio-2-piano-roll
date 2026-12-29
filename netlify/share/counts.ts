@@ -1,36 +1,53 @@
 /**
  * Anonymous counts of finished imports and saved exports (the app's side: src/lib/countUse.ts; the Privacy
  * page: "Import and export counts"). What is stored, and nothing else: the day, whether it was an import or
- * an export, and its type. The IP address is not read, hashed or stored here (Netlify's own rate limit,
+ * an export, and its type; and, each counted on its own, the country, the kind of device, the hour (UTC) and what
+ * an import became. They are separate counts on purpose: nothing says which country goes with which device, hour or
+ * type, so no single import can be described by them. The IP address is not read, hashed or stored here (Netlify's own rate limit,
  * netlify/functions/count.ts, keeps one connection from sending hundreds).
  *
  * Keys, in the same store as the share links (store.ts), so deploy previews have their own:
  *   use/ev/<day>/<event>/<kind>/<rand>   one import or export that day (UTC). One key each: Blobs has no
  *                                        counter, and two at once must not overwrite each other
- *   use/day/<day>                        the day's totals, { "import/midi": 3, … }, made by the daily cleanup
+ *   use/by/<day>/<event>/<by>/<value>/<rand>   the same for the country ("KR"; "XX": not known), device, part, hour
+ *   use/day/<day>                        the day's totals, { "import/midi": 3, "by/import/country/KR": 2, … }, made
+ *                                        by the daily cleanup
  */
 import { randomBytes } from 'node:crypto';
 import { allowedOrigin, json, readBody, type Deps } from './core';
 import { getJSON, setJSON, type KV } from './store';
-import { isUseEvent, isUseKind } from '../../src/lib/useKinds';
+import { USE_DEVICES, USE_PARTS, isUseEvent, isUseKind, type UseBy } from '../../src/lib/useKinds';
 
 export type DayCounts = Record<string, number>;
 
 const DAY_MS = 24 * 3600 * 1000;
 const day = (t: number): string => new Date(t).toISOString().slice(0, 10);
 
-export async function handleCount(req: Request, deps: Pick<Deps, 'kv' | 'now'>): Promise<Response> {
+export async function handleCount(req: Request, deps: Pick<Deps, 'kv' | 'now'> & { country?: string }): Promise<Response> {
   if (req.method !== 'POST') return json(405, { error: 'Method not allowed' }, { Allow: 'POST' });
   if (!allowedOrigin(req.headers.get('origin'), req.url)) return json(403, { error: 'Forbidden origin' });
   const body = await readBody(req, 200);
-  let r: { e?: unknown; k?: unknown } | null = null;
+  let r: { e?: unknown; k?: unknown; d?: unknown; p?: unknown } | null = null;
   try {
     r = JSON.parse(Buffer.from(body ?? new Uint8Array()).toString('utf8'));
   } catch {
     /* answered below */
   }
   if (!r || !isUseEvent(r.e) || !isUseKind(r.e, r.k)) return json(400, { error: 'invalid' });
-  await deps.kv.set(`use/ev/${day((deps.now ?? Date.now)())}/${r.e}/${String(r.k)}/${randomBytes(8).toString('hex')}`, '1');
+  const now = (deps.now ?? Date.now)();
+  const rand = () => randomBytes(8).toString('hex');
+  const by: [UseBy, string][] = [
+    ['country', /^[A-Z]{2}$/.test(deps.country ?? '') ? deps.country! : 'XX'],
+    ['hour', String(new Date(now).getUTCHours()).padStart(2, '0')],
+  ];
+  // (a page opened before these existed doesn't send them)
+  if ((USE_DEVICES as readonly unknown[]).includes(r.d)) by.push(['device', String(r.d)]);
+  if (r.e === 'import' && (USE_PARTS as readonly unknown[]).includes(r.p)) by.push(['part', String(r.p)]);
+  const event = r.e;
+  await Promise.all([
+    deps.kv.set(`use/ev/${day(now)}/${event}/${String(r.k)}/${rand()}`, '1'),
+    ...by.map(([what, value]) => deps.kv.set(`use/by/${day(now)}/${event}/${what}/${value}/${rand()}`, '1')),
+  ]);
   return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
 }
 
@@ -38,10 +55,12 @@ export async function handleCount(req: Request, deps: Pick<Deps, 'kv' | 'now'>):
 async function liveCounts(kv: KV): Promise<{ days: Map<string, DayCounts>; keys: Map<string, string[]> }> {
   const days = new Map<string, DayCounts>();
   const keys = new Map<string, string[]>();
-  for (const key of await kv.list('use/ev/', 1_000_000)) {
-    const [, , d, event, kind] = key.split('/');
+  const [events, by] = await Promise.all([kv.list('use/ev/', 1_000_000), kv.list('use/by/', 1_000_000)]);
+  for (const key of [...events, ...by]) {
+    const [, group, d, ...rest] = key.split('/');
+    const name = [...(group === 'by' ? ['by'] : []), ...rest.slice(0, -1)].join('/');
     const c = days.get(d) ?? {};
-    c[`${event}/${kind}`] = (c[`${event}/${kind}`] ?? 0) + 1;
+    c[name] = (c[name] ?? 0) + 1;
     days.set(d, c);
     const list = keys.get(d);
     if (list) list.push(key);
