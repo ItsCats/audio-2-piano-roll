@@ -21,6 +21,7 @@ import { HandsSetup } from '../handcam/HandsSetup';
 import { VISUAL_THEMES, applyTheme } from '../../lib/render/settings';
 import { downloadBlob, safeFileName } from '../../lib/export/downloads';
 import { showExportNoticeOnce } from '../../lib/exportNotice';
+import { countExport } from '../../lib/countUse';
 import { formatTime } from '../../lib/music/theory';
 import { getMedia } from '../../lib/storage/db';
 import { useStoredOriginal } from '../../hooks/useStoredOriginal';
@@ -353,7 +354,7 @@ export function ExportVideoDialog({ open, onClose }: { open: boolean; onClose: (
                 <p className="text-[12px] text-warn">This browser couldn’t encode H.264, so the MP4 uses {result.videoCodec.toUpperCase()}. It plays in modern browsers, VLC and YouTube, but some older players may not support it.</p>
               )}
               <div className="flex gap-2">
-                <Button variant="primary" icon={<Download size={16} />} onClick={() => { downloadBlob(result.blob, fileName); showExportNoticeOnce(); }}>
+                <Button variant="primary" icon={<Download size={16} />} onClick={() => { downloadBlob(result.blob, fileName); countExport('video'); showExportNoticeOnce(); }}>
                   Download {result.extension.toUpperCase()}
                 </Button>
                 <Button variant="ghost" onClick={() => setShowResult(false)}>

@@ -426,7 +426,7 @@ export default function ImportPage() {
         <header>
           <h1 className="text-[26px] font-semibold tracking-tight text-ink-50">Import music</h1>
           <p className="mt-1 text-[14px] text-ink-300">
-            Your song is worked out right here on your device. Nothing gets uploaded (unless you set up your own server in Settings).
+            Your song is worked out right here on your device. It isn’t uploaded (unless you set up your own server in Settings).
             The notes are a best guess, so check them against the song.{' '}
             <Link to="/accuracy" className="text-accent-400 hover:text-accent-300">
               How close does it get?

@@ -31,17 +31,32 @@ function node(kind: string): unknown {
   );
   return self;
 }
+/** how the next contexts behave: 'frozen' says running but its clock stands still, 'dead' never answers resume() */
+let kinds: ('ok' | 'frozen' | 'dead' | 'wakes')[] = [];
+const made: FakeCtx[] = [];
 class FakeCtx {
+  kind = kinds.shift() ?? 'ok';
+  closed = false;
   currentTime = 0;
   state = 'running';
   sampleRate = 48000;
   destination = node('dest');
   outputLatency = 0;
   baseLatency = 0;
-  resume = async () => undefined;
-  close = async () => undefined;
+  resume = (): Promise<void> => {
+    if (this.kind === 'dead') return new Promise(() => undefined);
+    this.state = 'running';
+    return Promise.resolve();
+  };
+  suspend = async () => {
+    this.state = 'suspended';
+    if (this.kind === 'wakes') this.kind = 'ok';
+  };
+  close = async () => void (this.closed = true);
   createBuffer = (_c: number, n: number) => ({ length: n, getChannelData: () => new Float32Array(n), copyToChannel: () => undefined });
   constructor() {
+    if (this.kind === 'dead') this.state = 'suspended';
+    made.push(this);
     return new Proxy(this, {
       get: (t, k) => (k in t ? (t as unknown as Record<string | symbol, unknown>)[k] : String(k).startsWith('create') ? () => node(String(k).slice(6)) : undefined),
     });
@@ -177,5 +192,111 @@ describe('piano engine: cutting notes scheduled ahead', () => {
     expect(cut.length).toBe(1);
     expect(cut[0].at).toBeLessThan(10); // stopped before it starts: silent
     expect(e.activeVoices).toBe(0);
+  });
+});
+
+describe('the phone\u2019s audio is stuck (iPhone: the song never starts after an import)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.resetModules();
+    kinds = [];
+    made.length = 0;
+  });
+  afterEach(() => {
+    kinds = [];
+    vi.useRealTimers();
+  });
+  /** real time passes: the clocks of the contexts that work move with it */
+  const pass = async (ms: number) => {
+    for (let t = 0; t < ms; t += 20) {
+      for (const c of made) if (c.kind === 'ok' && c.state === 'running' && !c.closed) c.currentTime += 0.02;
+      await vi.advanceTimersByTimeAsync(20);
+    }
+  };
+  const start = async (...k: typeof kinds) => {
+    kinds = k;
+    const r = await setup();
+    const stuck = vi.fn();
+    const rebuilt = vi.fn();
+    r.p.onSoundStuck = stuck;
+    r.p.onAudioRebuilt(rebuilt);
+    return { ...r, stuck, rebuilt };
+  };
+
+  it('a clock that moves is left alone', async () => {
+    const { p, stuck, rebuilt } = await start('ok');
+    await p.play();
+    await pass(5000);
+    expect(p.getTime()).toBeGreaterThan(4.5);
+    expect([made.length, stuck.mock.calls.length, rebuilt.mock.calls.length]).toEqual([1, 0, 0]);
+    p.dispose();
+  });
+
+  it('suspends and resumes a frozen context first', async () => {
+    const { p, rebuilt } = await start('wakes');
+    await p.play();
+    await pass(2000);
+    expect(p.getTime()).toBeGreaterThan(1);
+    expect(rebuilt).not.toHaveBeenCalled();
+    p.dispose();
+  });
+
+  it('then goes on from the same place on a new context', async () => {
+    const { p, stuck, rebuilt } = await start('frozen', 'ok');
+    p.seek(30);
+    await p.play();
+    await pass(3000);
+    expect(p.isPlaying).toBe(true);
+    expect(p.getTime()).toBeGreaterThan(31);
+    expect(p.getTime()).toBeLessThan(33);
+    expect([made.length, made[0].closed, rebuilt.mock.calls.length, stuck.mock.calls.length]).toEqual([2, true, 1, 0]);
+    p.dispose();
+  });
+
+  it('a new context is made inside the next tap when a stuck song was paused', async () => {
+    const { p } = await start('frozen', 'ok');
+    await p.play();
+    await pass(400);
+    p.pause();
+    expect(made).toHaveLength(1);
+    void p.play();
+    expect(made).toHaveLength(2); // before anything is awaited: still inside the tap
+    await pass(1000);
+    expect(p.getTime()).toBeGreaterThan(0.7);
+    p.dispose();
+  });
+
+  it('a resume() that never answers does not leave Play dead', async () => {
+    const { p } = await start('dead', 'ok');
+    void p.play();
+    await pass(3000);
+    expect(p.isPlaying).toBe(true);
+    expect(p.getTime()).toBeGreaterThan(1);
+    p.dispose();
+  });
+
+  it('says so when nothing helps, and Play can be pressed again', async () => {
+    for (const k of ['frozen', 'dead'] as const) {
+      made.length = 0;
+      const { p, stuck } = await start(k, k, 'ok');
+      void p.play();
+      await pass(6000);
+      expect(p.isPlaying).toBe(false);
+      expect(stuck).toHaveBeenCalledTimes(1);
+      void p.play();
+      await pass(1000);
+      expect(p.getTime()).toBeGreaterThan(0.7);
+      p.dispose();
+    }
+  });
+
+  it('pause while the new context starts means pause', async () => {
+    const { p, stuck } = await start('frozen', 'dead', 'ok');
+    await p.play();
+    await pass(1400);
+    p.toggle();
+    await pass(3000);
+    expect([p.isPlaying, stuck.mock.calls.length]).toEqual([false, 0]);
+    p.dispose();
   });
 });

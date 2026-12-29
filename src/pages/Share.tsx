@@ -23,6 +23,7 @@ import { PianoRollRenderer } from '../lib/render/renderer';
 import { downloadBlob, downloadMidi, downloadMusicXml, safeFileName } from '../lib/export/downloads';
 import { defaultPaper } from '../lib/sheet/paper';
 import { showExportNoticeOnce } from '../lib/exportNotice';
+import { countExport } from '../lib/countUse';
 import { toast } from '../state/toastStore';
 import { levelName, makeThumbnail } from '../lib/songs';
 import { newId, saveSong } from '../lib/storage/db';
@@ -351,6 +352,7 @@ export default function SharePage() {
       const { makeSheetPdf } = await import('../lib/sheet/pdf');
       const { blob } = await makeSheetPdf(buildSheet(song, level), { title: song.title, artist: song.artist }, defaultPaper());
       downloadBlob(blob, `${safeFileName(song.title)} (${level}).pdf`);
+      countExport('pdf');
       showExportNoticeOnce();
     } catch (e) {
       toast.error('Couldn’t make the PDF', (e as Error).message);

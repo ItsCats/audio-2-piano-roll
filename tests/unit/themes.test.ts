@@ -21,6 +21,11 @@ describe('themes', () => {
     expect(apply(DEFAULT_VISUAL, 'blossom', 'studio').fallingGlow).toBe(DEFAULT_VISUAL.fallingGlow);
     expect(apply(DEFAULT_VISUAL, 'mono', 'aurora').noteBrightness).toBe(DEFAULT_VISUAL.noteBrightness);
   });
+  it('Studio Blue, the default look, has no falling glow; the other glowing themes keep theirs', () => {
+    expect(DEFAULT_VISUAL.fallingGlow).toBe(0);
+    for (const prev of VISUAL_THEMES) expect(apply(DEFAULT_VISUAL, prev.id, 'studio').fallingGlow).toBe(0);
+    for (const id of ['aurora', 'sunset', 'rainbow', 'neon']) expect(apply(DEFAULT_VISUAL, 'studio', id).fallingGlow).toBe(0.35);
+  });
   it('keep the user’s own label style when switching between classic themes', () => {
     const v = { ...DEFAULT_VISUAL, labels: { ...DEFAULT_VISUAL.labels, style: 'solfege' as const, showOnKeys: false } };
     const after = apply(v, 'aurora', 'sunset');

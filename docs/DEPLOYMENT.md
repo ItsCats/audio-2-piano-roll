@@ -94,6 +94,12 @@ cd server && ALLOW_ANONYMOUS=1 ALLOWED_ORIGINS=http://localhost:5173 .venv/bin/u
 
 `ALLOW_ANONYMOUS=1` is for local use only (there is no Netlify function in `vite dev`).
 
+## Import and export counts
+
+The live site counts finished imports and saved exports, anonymously, to show real use next to Cloudflare's visit counts (which can include bots). `src/lib/countUse.ts` sends "import" or "export" and a type (`src/lib/useKinds.ts`) to `POST /api/count` (`netlify/functions/count.ts`, `netlify/share/counts.ts`): only on piano2vision.com, never for the demo, and not when the browser sends Global Privacy Control or Do Not Track. No song names, IDs or IP addresses are stored; Netlify's own rate limit (30 a minute per connection) stops floods.
+
+Read them at **`/admin` → Usage** (needs `ADMIN_TOKEN`, below), or with `GET /api/share-admin?view=counts&days=30` (up to 90). There is nothing to set up: the counts are in the same Blobs store as the share links, under `use/`. The Privacy page ("Import and export counts") describes exactly this, so change both together.
+
 ## Share links
 
 "Share sheet music link" (Studio → Export) uploads a song's notes and sheet (no audio) and gives a short link, `/s/<id>`, that opens the sheet music for anyone. It is the only feature that stores user content on the server; the Privacy, Terms and Copyright pages describe it, so keep them in step with `netlify/share/core.ts`.
@@ -104,7 +110,7 @@ cd server && ALLOW_ANONYMOUS=1 ALLOWED_ORIGINS=http://localhost:5173 .venv/bin/u
 | `netlify/functions/share-page.ts` | `/s/<id>`: the app page with the song's title in `<title>` and the link-preview tags (`netlify.toml`'s `/s/*` rule is the fallback) |
 | `netlify/functions/share-report.ts` | `POST /api/share-report`: reports and copyright notices, stored for review (10 a day per hashed IP), and emailed to you when [email alerts](#email-alerts-improvmx) are set up. Nothing is removed automatically |
 | `netlify/functions/share-admin.ts` | `/api/share-admin`: the owner's tools, below; the admin page `/admin` (`src/pages/Admin.tsx`) uses them |
-| `netlify/functions/share-cleanup.ts` | daily: deletes earlier days' counts (also the alert-email count) and records older than 3 years |
+| `netlify/functions/share-cleanup.ts` | daily: deletes earlier days' counts (also the alert-email count) and records older than 3 years, and adds up the [import and export counts](#import-and-export-counts) |
 
 Data lives in **Netlify Blobs** (store `shares`). Blobs is on by default for sites on Netlify, with nothing to set up; the store appears under *Site configuration → Blobs* (*Project configuration → Blobs*) after the first link. Locally (`vite dev`) there are no functions, so Share says it isn't available; the handlers are unit-tested with an in-memory store (`tests/unit/shareServer.test.ts`) and the page with mocked answers (`npm run test:e2e:share`).
 

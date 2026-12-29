@@ -1,7 +1,7 @@
 /**
  * /admin: the owner's page for share links (not linked anywhere, kept out of search). Sign in with
  * ADMIN_TOKEN, then review reports and copyright notices, look up a link and its sharer, remove,
- * restore or delete links, block repeat infringers, and check the email alerts. Every call goes to
+ * restore or delete links, block repeat infringers, see the anonymous import and export counts, and check the email alerts. Every call goes to
  * /api/share-admin with the token (src/lib/share/admin.ts); nothing is stored on the server here
  * that the curl commands in docs/DEPLOYMENT.md couldn't do too. Phone first: one column, big buttons.
  */
@@ -15,13 +15,16 @@ import {
   savedToken,
   saveToken,
   shareIdFrom,
+  totalOf,
   type AdminApi,
   type AdminReport,
   type AdminShare,
   type AlertStatus,
+  type DayUse,
   type LinkState,
   type ReportStatus,
 } from '../lib/share/admin';
+import { USE_KINDS, type UseEvent } from '../lib/useKinds';
 import { toast } from '../state/toastStore';
 
 const field = 'focus-ring w-full rounded-xl border border-ink-600 bg-ink-850 px-3.5 text-[16px] text-ink-50 placeholder:text-ink-400';
@@ -721,6 +724,102 @@ function Blocked({ api, run, ask }: { api: AdminApi; run: Runner; ask: Ask }) {
   );
 }
 
+/* ---------------- anonymous import and export counts ---------------- */
+
+const KIND_TEXT: Record<string, string> = { audio: 'Audio or video file', recording: 'Recording', midi: 'MIDI', sheet: 'Sheet music', video: 'Video', pdf: 'PDF', musicxml: 'MusicXML', wav: 'WAV', tab: 'Guitar tab', project: 'Project file' };
+const EVENT_TEXT: Record<UseEvent, string> = { import: 'Imports', export: 'Exports' };
+const EVENTS: UseEvent[] = ['import', 'export'];
+
+function Usage({ api }: { api: AdminApi }) {
+  const [days, setDays] = useState<DayUse[] | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    void api.counts(30).then(
+      (r) => setDays(r.days),
+      (e) => setError(e instanceof Error ? e.message : 'Couldn’t load the counts.'),
+    );
+  }, [api]);
+  const cell = 'py-2 text-right tabular-nums';
+  return (
+    <section aria-labelledby="usage-h" className="panel flex flex-col gap-5 p-4 sm:p-5">
+      <div className="flex flex-col gap-2">
+        <h2 id="usage-h" className="text-[18px] font-semibold text-ink-50">
+          Usage
+        </h2>
+        <p className="text-[14.5px] leading-relaxed text-ink-300">
+          Finished imports and saved exports on the live site. They are anonymous, so one person can count many times, your own use counts too, and browsers that ask not to be tracked are left out. Days are in UTC.
+        </p>
+      </div>
+      {error && (
+        <p className="text-[14.5px] text-bad" role="alert">
+          {error}
+        </p>
+      )}
+      {!days && !error && <Busy />}
+      {days && (
+        <>
+          <table className="w-full text-[14.5px] text-ink-100" data-testid="usage-totals">
+            <thead className="text-[13px] text-ink-300">
+              <tr>
+                <th className="py-2 text-left font-medium">Type</th>
+                <th className={cn(cell, 'font-medium')}>Today</th>
+                <th className={cn(cell, 'font-medium')}>7 days</th>
+                <th className={cn(cell, 'font-medium')}>30 days</th>
+              </tr>
+            </thead>
+            {EVENTS.map((e) => (
+              <tbody key={e}>
+                <tr className="border-t border-ink-700 font-semibold text-ink-50">
+                  <th className="py-2 text-left">{EVENT_TEXT[e]}</th>
+                  {[1, 7, 30].map((n) => (
+                    <td key={n} className={cell}>
+                      {totalOf(days.slice(0, n), e)}
+                    </td>
+                  ))}
+                </tr>
+                {USE_KINDS[e].map((k) => (
+                  <tr key={k} className="text-ink-200">
+                    <th className="py-1.5 pl-3 text-left font-normal">{KIND_TEXT[k]}</th>
+                    {[1, 7, 30].map((n) => (
+                      <td key={n} className={cn(cell, 'py-1.5')}>
+                        {totalOf(days.slice(0, n), e, k)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            ))}
+          </table>
+          <table className="w-full text-[14.5px] text-ink-100" data-testid="usage-days">
+            <thead className="text-[13px] text-ink-300">
+              <tr>
+                <th className="py-2 text-left font-medium">Day</th>
+                {EVENTS.map((e) => (
+                  <th key={e} className={cn(cell, 'font-medium')}>
+                    {EVENT_TEXT[e]}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {days.map((d) => (
+                <tr key={d.day} className="border-t border-ink-700">
+                  <th className="py-1.5 text-left font-normal">{new Date(`${d.day}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })}</th>
+                  {EVENTS.map((e) => (
+                    <td key={e} className={cn(cell, 'py-1.5')}>
+                      {totalOf([d], e)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </section>
+  );
+}
+
 /* ---------------- email alerts ---------------- */
 
 function Alerts({ api, run, initial }: { api: AdminApi; run: Runner; initial: AlertStatus | null }) {
@@ -773,7 +872,7 @@ function Alerts({ api, run, initial }: { api: AdminApi; run: Runner; initial: Al
 
 /* ---------------- the page ---------------- */
 
-type Tab = 'reports' | 'lookup' | 'blocked' | 'alerts';
+type Tab = 'reports' | 'lookup' | 'blocked' | 'usage' | 'alerts';
 
 export default function AdminPage() {
   const [token, setToken] = useState<string>(() => savedToken());
@@ -799,6 +898,7 @@ export default function AdminPage() {
     { value: 'reports', label: 'Reports' },
     { value: 'lookup', label: 'Look up a link' },
     { value: 'blocked', label: 'Blocked' },
+    { value: 'usage', label: 'Usage' },
     { value: 'alerts', label: 'Email alerts' },
   ];
   return (
@@ -824,7 +924,7 @@ export default function AdminPage() {
           />
         ) : (
           <>
-            <nav aria-label="Admin sections" className="grid grid-cols-2 gap-1 rounded-xl border border-ink-700 bg-ink-900 p-1 sm:grid-cols-4" role="tablist">
+            <nav aria-label="Admin sections" className="grid grid-cols-2 gap-1 rounded-xl border border-ink-700 bg-ink-900 p-1 sm:grid-cols-5" role="tablist">
               {tabs.map((t) => (
                 <button
                   key={t.value}
@@ -852,6 +952,7 @@ export default function AdminPage() {
             )}
             {tab === 'lookup' && <Lookup api={api} run={run} ask={setConfirm} initial={lookupId} />}
             {tab === 'blocked' && <Blocked api={api} run={run} ask={setConfirm} />}
+            {tab === 'usage' && <Usage api={api} />}
             {tab === 'alerts' && <Alerts api={api} run={run} initial={alerts} />}
           </>
         )}

@@ -8,6 +8,7 @@ import { PlaybackController } from '../lib/audio/player';
 import { useSettings } from './settingsStore';
 import { getPreset } from '../lib/audio/presets';
 import { SampleLibrary, lightPiano } from '../lib/audio/sampleLibrary';
+import { toast } from './toastStore';
 
 interface AudioStatus {
   loading: boolean;
@@ -26,6 +27,7 @@ let releaseGen = 0;
 export function getPlayer(): PlaybackController {
   if (!player) {
     player = new PlaybackController();
+    player.onSoundStuck = () => toast.error('The sound didn’t start', 'Tap Play again. If it still doesn’t start, close other apps that are playing sound and reload this page.');
     void applyAudioSettings();
     useSettings.subscribe((s, prev) => {
       if (s.audio !== prev.audio) void applyAudioSettings();

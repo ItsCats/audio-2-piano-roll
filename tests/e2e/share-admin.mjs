@@ -110,6 +110,8 @@ function adminRoute(m) {
         return json(200, { ipHash: h, shares: Object.values(m.shares).filter((s) => s.ipHash === h), strikes: m.strikes[h] ?? [], blocked: !!m.blocked[h] });
       }
       if (view === 'blocked') return json(200, { blocked: Object.entries(m.blocked).map(([ipHash, b]) => ({ ipHash, ...b })) });
+      if (view === 'counts')
+        return json(200, { days: Array.from({ length: 30 }, (_, i) => ({ day: new Date(T - i * 86400e3).toISOString().slice(0, 10), counts: i === 0 ? { 'import/audio': 3, 'import/midi': 1, 'export/pdf': 2 } : i === 5 ? { 'import/audio': 10 } : i === 20 ? { 'export/video': 7 } : {} })) });
       if (view === 'alerts') return json(200, { configured: true, missing: [], host: 'smtp.improvmx.com', port: 587, secure: false, to: 'o****@example.org', dailyLimit: 30, sentToday: 2 });
       return json(400, { error: 'Unknown view' });
     }
@@ -257,6 +259,16 @@ try {
     check(true, 'Blocked list and Unblock');
 
     // email alerts
+    await page.getByRole('tab', { name: 'Usage' }).click();
+    const totals = page.getByTestId('usage-totals');
+    await totals.waitFor();
+    const rowText = async (name) => (await totals.getByRole('row', { name }).first().innerText()).replace(/\s+/g, ' ');
+    const importsRow = await rowText(/^Imports/);
+    const exportsRow = await rowText(/^Exports/);
+    check(importsRow === 'Imports 4 14 14' && exportsRow === 'Exports 2 2 9', 'Usage: imports and exports today, 7 and 30 days', { importsRow, exportsRow });
+    check((await page.getByTestId('usage-days').locator('tbody tr').count()) === 30, 'Usage: one row per day');
+    await page.screenshot({ path: path.join(shots, 'admin-desktop-usage.png') });
+
     await page.getByRole('tab', { name: 'Email alerts' }).click();
     await page.getByTestId('alert-status').getByText('o****@example.org').waitFor({ timeout: 10000 });
     await page.getByRole('button', { name: 'Send test email' }).click();

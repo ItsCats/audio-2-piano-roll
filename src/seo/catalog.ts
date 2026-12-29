@@ -481,7 +481,7 @@ export const ROUTE_META: Record<string, RouteMeta & { h1?: string }> = {
     description: 'Measured accuracy of Piano2Vision’s audio-to-notes models: 94–98% of notes right on recorded concert piano, plus full songs, sheet music reading and speed.',
   },
   '/credits': { title: 'Credits and Licenses | Piano2Vision', h1: 'Credits and licenses', description: 'The AI models, piano samples and open-source libraries Piano2Vision is built on, with their licenses.' },
-  '/privacy': { title: 'Privacy | Piano2Vision', h1: 'Privacy', description: 'What Piano2Vision stores and sends: your songs stay on your device unless you share a link; visit counts only.' },
+  '/privacy': { title: 'Privacy | Piano2Vision', h1: 'Privacy', description: 'What Piano2Vision stores and sends: your songs stay on your device unless you share a link; anonymous counts only.' },
   '/terms': { title: 'Terms | Piano2Vision', h1: 'Terms', description: 'The terms for using Piano2Vision, a free, non-commercial website.' },
   '/copyright': { title: 'Copyright | Piano2Vision', h1: 'Copyright', description: 'How to send a copyright notice to have a share link removed, counter-notices, and the licenses of Piano2Vision’s code and models.' },
   '/studio': { title: 'Piano Studio | Piano2Vision', description: HOME.description, noindex: true },

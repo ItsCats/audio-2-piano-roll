@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_VISUAL, applyTheme } from '../../src/lib/render/settings';
 import { migrateSettings } from '../../src/state/settingsStore';
 
 describe('settings migration (default level → Hard)', () => {
@@ -34,5 +35,19 @@ describe('settings migration (default sound → Soft Piano)', () => {
     expect(migrateSettings({ defaultDifficulty: 'hard', exportSettings: ex }, 3)).toEqual({ defaultDifficulty: 'hard', exportSettings: { ...ex, fps: 30 } });
     // 60 picked again after the change stays
     expect(migrateSettings({ defaultDifficulty: 'hard', exportSettings: ex }, 4)).toEqual({ defaultDifficulty: 'hard', exportSettings: ex });
+  });
+});
+
+describe('settings migration (Studio Blue without falling glow)', () => {
+  const blue = { ...DEFAULT_VISUAL, fallingGlow: 0.35 };
+  const move = (visual: unknown, version = 4) => (migrateSettings({ defaultDifficulty: 'hard', visual }, version) as { visual: unknown }).visual;
+  it('turns the old default glow off once', () => {
+    expect(move(blue)).toEqual({ ...blue, fallingGlow: 0 });
+    expect(move(blue, 5)).toEqual(blue); // set to 35% again after the change: kept
+  });
+  it('keeps other themes and a glow set by hand', () => {
+    const aurora = applyTheme(DEFAULT_VISUAL, 'aurora');
+    expect(move(aurora)).toEqual(aurora);
+    expect(move({ ...blue, fallingGlow: 0.6 })).toEqual({ ...blue, fallingGlow: 0.6 });
   });
 });

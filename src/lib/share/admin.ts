@@ -60,6 +60,16 @@ export interface AlertStatus {
   sentToday: number;
 }
 
+/** One day (UTC) of the anonymous counts: { "import/midi": 3, … } (netlify/share/counts.ts). */
+export interface DayUse {
+  day: string;
+  counts: Record<string, number>;
+}
+
+/** All imports (or exports), or one type of them, over some days. */
+export const totalOf = (days: DayUse[], event: 'import' | 'export', kind?: string): number =>
+  days.reduce((sum, d) => sum + Object.entries(d.counts).reduce((s, [k, n]) => (kind ? k === `${event}/${kind}` : k.startsWith(`${event}/`)) ? s + n : s, 0), 0);
+
 export class AdminError extends Error {
   constructor(
     message: string,
@@ -120,6 +130,7 @@ export const adminApi = (token: string) => ({
   share: (id: string) => call<{ share: AdminShare; strikes: number; blocked: boolean }>(token, { query: `?view=share&id=${encodeURIComponent(id)}` }),
   sharer: (ipHash: string) => call<{ ipHash: string; shares: AdminShare[]; strikes: string[]; blocked: boolean }>(token, { query: `?view=sharer&ipHash=${encodeURIComponent(ipHash)}` }),
   blocked: () => call<{ blocked: { ipHash: string; at: number; note?: string }[] }>(token, { query: '?view=blocked' }),
+  counts: (days: number) => call<{ days: DayUse[] }>(token, { query: `?view=counts&days=${days}` }),
   alerts: () => call<AlertStatus>(token, { query: '?view=alerts' }),
   remove: (id: string, reason: 'copyright' | 'other', note?: string) => call<{ ok: true; strikes: number; blocked: boolean }>(token, { body: { action: 'remove', id, reason, note } }),
   restore: (id: string) => call<{ ok: true }>(token, { body: { action: 'restore', id } }),

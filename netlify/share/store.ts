@@ -11,6 +11,7 @@
  *   rate/alert/site/<day>     how many alert emails the whole site sent that day (netlify/share/notify.ts)
  *   block/<ipHash>            a blocked sharer (repeat infringer): { at, note }
  *   strike/<ipHash>/<id>      a link of that sharer removed after a copyright notice
+ *   use/…                     anonymous import and export counts (netlify/share/counts.ts)
  *   report/<time>-<rand>      a report or copyright notice, kept for the owner to review
  */
 export interface KV {
