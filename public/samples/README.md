@@ -1,6 +1,6 @@
 # Samples
 
-The piano sounds of Piano2Vision, and the electric guitar sounds of its Guitar view (`guitar/`, below). They are built by `scripts/build-samples.py` (see `docs/AUDIO_ENGINE.md`),
+The piano sounds of Piano2Vision, and the guitar sounds of its Guitar view (`guitar/`, below). They are built by `scripts/build-samples.py` (see `docs/AUDIO_ENGINE.md`),
 and `manifest.json` tells the audio engine which file plays which key and velocity. These recordings are not
 covered by Piano2Vision's AGPL-3.0 license; each keeps its own license, listed below and in `LICENSE`.
 
@@ -24,13 +24,25 @@ covered by Piano2Vision's AGPL-3.0 license; each keeps its own license, listed b
 | Source | https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html (section "Upright Piano KW") |
 | Changes | Only the louder of its 2 velocity layers kept; leading silence trimmed, tails shortened with a fade-out, converted to stereo VBR MP3. (CC0 requires no attribution; it is given anyway.) |
 
-## `guitar/`: EGFxSet (electric guitar)
+## `guitar/clean`, `guitar/crunch`, `guitar/distorted`: FSBS Electric Guitar
 
 | | |
 |---|---|
-| Work | EGFxSet: Electric guitar tones processed through real effects of distortion, modulation, delays and reverbs (a Fender Stratocaster, single notes on every string and fret) |
-| Authors | Hegel Pedroza, Gerardo Meza, Iran R. Roman |
-| License | Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/ |
-| Source | https://zenodo.org/records/7044411 (doi:10.5281/zenodo.7044411) |
-| Changes | This is a modified version (an adaptation) of the original. One of its sets used, every third fret (0, 3 … 21) on each string: `clean/` from Clean (middle and neck pickups). The Crunch and Distorted sounds play these notes through the site's simulated amp. Each note starts 3 ms before the pick, is cut where it has faded 48 dB (at most 4.5 s) with a 250 ms fade-out, its loudness is matched to the others of its set, and it is converted to 44.1 kHz mono VBR MP3. `guitar/manifest.json` lists the notes. The authors have not endorsed these changes or Piano2Vision. Built by `scripts/build-guitar-samples.py`. |
+| Work | FSBS Electric Guitar: Clean #1 (2026-08-07), Distorted #1 and Distorted #2 (2022-09-11), a Fender electric guitar through an amplifier and effects |
+| Author | FreePats project (freepats.zenvoid.org) |
+| License | Creative Commons CC0 1.0 Universal public domain dedication, https://creativecommons.org/publicdomain/zero/1.0/ |
+| Source | https://freepats.zenvoid.org/ElectricGuitar/ |
+| Changes | Up to three hard and two soft takes of each recorded pitch kept, one channel, trimmed, faded, loudness matched within a set, converted to 44.1 kHz mono VBR MP3. The crunch and distorted notes also fade and darken as they ring. (CC0 requires no attribution; it is given anyway.) |
 
+## `guitar/acoustic`: MuseScore_General, "Steel Guitar"
+
+| | |
+|---|---|
+| Work | MuseScore_General.sf2 0.2, preset "Steel Guitar" |
+| Author | S. Christian Collins (2018-19), from FluidR3Mono by Michael Cowgill (2014-17) and FluidR3 by Frank Wen (2000-02) |
+| License | MIT (full text and notices in `LICENSE`) |
+| Source | https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/ |
+| Changes | Every second pitch played alone at two strengths, trimmed, faded, loudness-matched, converted to 44.1 kHz mono VBR MP3. |
+
+`guitar/manifest.json` lists every note with its pitch, take and measured tuning error (the player corrects it). Built by
+`scripts/build-guitar-samples.py`.

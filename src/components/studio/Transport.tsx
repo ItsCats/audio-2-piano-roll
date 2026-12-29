@@ -311,7 +311,7 @@ export function Transport({ compact = false, guitar = false }: { compact?: boole
             </span>
           )}
           {audioStatus.error && <span className="max-w-48 truncate text-[11.5px] text-bad" title={audioStatus.error}>Audio error</span>}
-          {song?.hasAudio && player.hasOriginalAudio && (
+          {song?.hasAudio && player.hasOriginalAudio && !guitar && (
             <label className="hidden items-center gap-2 text-[12px] text-ink-300 lg:flex" title="Blend in the original recording to check the transcription">
               <Headphones size={15} />
               <span>Original</span>

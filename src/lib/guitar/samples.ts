@@ -1,28 +1,29 @@
 /**
- * Real electric guitar recordings for the Clean, Crunch and Distorted sounds: single notes from EGFxSet
- * (a Fender Stratocaster, clean; CC BY 4.0), trimmed and stored as small MP3s in
- * public/samples/guitar/ (see its README). Every third fret is recorded on each string; a note plays the
- * recording on its own string with the nearest fret, retuned by at most a semitone and a half, so it keeps
- * that string's sound. The site plays only the clean set now (Crunch and Distorted through its simulated amp);
-the loader still takes a set name, and only one set is kept in memory.
+ * The guitar's recordings: four sets of single notes (acoustic, clean, crunch, distorted) in
+ * public/samples/guitar/ (its README says where they come from; built by scripts/build-guitar-samples.py).
+ * The electric ones were recorded through an amp, with up to three hard and two soft takes per pitch, so a
+ * note played again doesn't sound like the same note pasted twice. A note plays the nearest recorded pitch,
+ * retuned, with the recording's own small tuning error taken out. Only one set is kept in memory; phones
+ * keep fewer takes.
  */
 import { fetchBig, stopMirror } from '../bigFiles';
 import type { GuitarSound } from './types';
 
-export type SampledSound = Exclude<GuitarSound, 'acoustic'>;
-
 export interface GuitarSampleNote {
-  /** 1 = high e … 6 = low E */
-  string: number;
-  fret: number;
   midi: number;
+  /** played softly */
+  soft?: true;
+  /** 1, 2, 3: recordings of the same note */
+  take: number;
+  /** how far the recording is from its pitch (cents) */
+  cents: number;
   file: string;
   seconds: number;
 }
 
 export interface GuitarSampleManifest {
-  version: 1;
-  sounds: Partial<Record<SampledSound, { notes: GuitarSampleNote[] }>>;
+  version: 2;
+  sounds: Record<GuitarSound, { source: string; notes: GuitarSampleNote[] }>;
 }
 
 export interface LoadedGuitarSample {
@@ -32,39 +33,45 @@ export interface LoadedGuitarSample {
   offset: number;
 }
 
-export const isSampled = (s: GuitarSound): s is SampledSound => s !== 'acoustic';
+/** below this velocity a note plays a soft take, where there is one */
+export const SOFT_BELOW = 0.55;
 
 /**
- * The recording a note plays and its playback rate: on the note's string, the nearest recorded fret
- * (a tie goes to the lower one, so the note is tuned up, as fretting higher does); for a note with no
- * usable string (unknown, or below that string's open note), the nearest recording on any string.
+ * The recording a note plays and its playback rate: the nearest recorded pitch (a tie goes to the lower one,
+ * so the note is tuned up), a soft or a hard take by velocity, and the takes in turn (`turn` counts up).
  */
-export function pickSample(notes: readonly GuitarSampleNote[], midi: number, string: number): { note: GuitarSampleNote; rate: number } | null {
+export function pickSample(notes: readonly GuitarSampleNote[], midi: number, velocity: number, turn = 0): { note: GuitarSampleNote; rate: number } | null {
   if (!notes.length) return null;
-  const near = (list: readonly GuitarSampleNote[]) =>
-    list.reduce((best, n) => {
-      const d = Math.abs(n.midi - midi);
-      const bd = Math.abs(best.midi - midi);
-      return d < bd || (d === bd && n.midi < best.midi) ? n : best;
-    });
-  const own = notes.filter((n) => n.string === string);
-  const openOwn = own.length ? Math.min(...own.map((n) => n.midi - n.fret)) : Infinity;
-  const note = own.length && midi >= openOwn ? near(own) : near(notes);
-  return { note, rate: Math.pow(2, (midi - note.midi) / 12) };
+  let root = notes[0].midi;
+  for (const n of notes) {
+    const d = Math.abs(n.midi - midi) - Math.abs(root - midi);
+    if (d < 0 || (d === 0 && n.midi < root)) root = n.midi;
+  }
+  const at = notes.filter((n) => n.midi === root);
+  const wantSoft = velocity < SOFT_BELOW;
+  const layer = at.filter((n) => !!n.soft === wantSoft);
+  const takes = layer.length ? layer : at;
+  const note = takes[((turn % takes.length) + takes.length) % takes.length];
+  return { note, rate: Math.pow(2, (midi - root - note.cents / 100) / 12) };
 }
+
+/** Phones and tablets keep two hard takes and one soft one (about 60 % of the memory). */
+export const lightTakes = (notes: readonly GuitarSampleNote[]): GuitarSampleNote[] => notes.filter((n) => n.take <= (n.soft ? 1 : 2));
 
 const BASE = `${import.meta.env.BASE_URL}samples/guitar/`;
 let manifest: Promise<GuitarSampleManifest> | null = null;
 let decodeCtx: OfflineAudioContext | null = null;
 /** the one sound kept in memory */
-let cached: { sound: SampledSound; set: Promise<Map<string, LoadedGuitarSample>> } | null = null;
+let cached: { sound: GuitarSound; light: boolean; set: Promise<Map<string, LoadedGuitarSample>> } | null = null;
 
 function loadManifest(): Promise<GuitarSampleManifest> {
   if (!manifest) {
-    // (the list itself always from this site: it must match the app)
-    manifest = fetch(`${BASE}manifest.json`).then((r) => {
+    // (the list itself always from this site, and never an old copy: it must match the app)
+    manifest = fetch(`${BASE}manifest.json`, { cache: 'no-cache' }).then(async (r) => {
       if (!r.ok) throw new Error(`Could not load the guitar sounds (HTTP ${r.status})`);
-      return r.json() as Promise<GuitarSampleManifest>;
+      const m = (await r.json()) as GuitarSampleManifest;
+      if (m.version !== 2) throw new Error('The guitar sounds are from another version of the site');
+      return m;
     });
     manifest.catch(() => (manifest = null));
   }
@@ -96,11 +103,12 @@ async function fetchDecode(note: GuitarSampleNote): Promise<LoadedGuitarSample> 
 }
 
 /** All recordings of one sound (by file), six at a time. Loading another sound lets this one go. */
-export function loadGuitarSamples(sound: SampledSound): Promise<Map<string, LoadedGuitarSample>> {
-  if (cached?.sound === sound) return cached.set;
+export function loadGuitarSamples(sound: GuitarSound, light = false): Promise<Map<string, LoadedGuitarSample>> {
+  if (cached?.sound === sound && cached.light === light) return cached.set;
   const set = loadManifest().then(async (m) => {
-    const notes = m.sounds[sound]?.notes ?? [];
-    if (!notes.length) throw new Error(`No recordings for the ${sound} guitar sound`);
+    const all = m.sounds[sound]?.notes ?? [];
+    if (!all.length) throw new Error(`No recordings for the ${sound} guitar sound`);
+    const notes = light ? lightTakes(all) : all;
     const out = new Map<string, LoadedGuitarSample>();
     let next = 0;
     await Promise.all(
@@ -113,7 +121,7 @@ export function loadGuitarSamples(sound: SampledSound): Promise<Map<string, Load
     );
     return out;
   });
-  cached = { sound, set };
+  cached = { sound, light, set };
   set.catch(() => {
     if (cached?.set === set) cached = null;
   });

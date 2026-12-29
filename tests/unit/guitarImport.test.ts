@@ -105,6 +105,10 @@ describe('Guitar view prefs', () => {
     expect(parseGuitarPrefs(null)).toEqual(DEFAULT_GUITAR_PREFS);
     expect(parseGuitarPrefs('{"zoom": 9, "volume": -1, "lowOnTop": true}')).toEqual({ ...DEFAULT_GUITAR_PREFS, zoom: 1.8, volume: 0, lowOnTop: true });
     expect(parseGuitarPrefs('not json')).toEqual(DEFAULT_GUITAR_PREFS);
+    // the look and what plays: older records have neither; anything unknown is the default
+    expect(DEFAULT_GUITAR_PREFS).toMatchObject({ look: 'neck', source: 'original' });
+    expect(parseGuitarPrefs('{"look": "tab", "source": "both"}')).toMatchObject({ look: 'tab', source: 'both' });
+    expect(parseGuitarPrefs('{"look": "3d", "source": 7}')).toMatchObject({ look: 'neck', source: 'original' });
   });
 });
 

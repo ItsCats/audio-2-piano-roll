@@ -394,6 +394,9 @@ function usePlayerSync() {
   // the Guitar view plays the guitar part with its own voice, in the part's sound (loaded with the Guitar code)
   const guitarView = useGuitarUi((s) => s.view);
   const guitarVolume = useGuitarUi((s) => s.volume);
+  const guitarSource = useGuitarUi((s) => s.source);
+  // the song's recording is attached to the player (it takes a moment to read)
+  const [recording, setRecording] = useState<string | null>(null);
   const guitar = guitarShown(song, guitarView) ? song!.guitar : undefined;
   const [voice, setVoice] = useState<GuitarStudioVoice | null>(null);
   const wantVoice = !!guitar;
@@ -447,7 +450,13 @@ function usePlayerSync() {
     player.setNowPlaying(s.title);
     player.seek(0);
     player.setOriginalAudio(null);
-    if (hasAudio) void getAudio(s.id).then((blob) => blob && useStudio.getState().song?.id === s.id && player.setOriginalAudio(blob));
+    setRecording(null);
+    if (hasAudio)
+      void getAudio(s.id).then((blob) => {
+        if (!blob || useStudio.getState().song?.id !== s.id) return;
+        player.setOriginalAudio(blob);
+        setRecording(s.id);
+      });
     useTransport.setState({ loop: null, loopEnabled: false });
   }, [songId, hasAudio]);
 
@@ -463,7 +472,14 @@ function usePlayerSync() {
       player.setVoice(null);
     }
   }, [arr, guitar, voice]);
-  useEffect(() => voice?.setVolume(guitarVolume), [voice, guitarVolume]);
+  // the Guitar view plays the recording, the guitar sound or both; without a recording always the guitar sound
+  const hasRecording = !!songId && recording === songId;
+  useEffect(() => {
+    const plays = guitar && hasRecording ? guitarSource : 'guitar';
+    voice?.setVolume(plays === 'original' ? 0 : guitarVolume);
+    getPlayer().setOriginalMix(guitar ? (plays === 'guitar' ? 0 : guitarVolume) : null);
+  }, [voice, guitarVolume, guitarSource, hasRecording, guitar, audioBuild]);
+  useEffect(() => () => getPlayer().setOriginalMix(null), []);
 
   // time-signature changes on the sheet: the metronome accents the sheet's bar lines
   const sheetMeters = song?.sheet?.meters;

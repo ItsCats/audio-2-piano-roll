@@ -18,6 +18,8 @@ export interface CleanTabPart {
   strings: number;
   /** each string's name, string 1 (the highest) first (absent: standard guitar names) */
   names?: readonly string[];
+  /** the capo's fret (the notes' frets count from it) */
+  capo?: number;
 }
 
 export interface CleanTabState {
@@ -53,7 +55,19 @@ export interface CleanTabLayout {
   guitar: Rect | null;
 }
 
-interface Cluster {
+/** What the Guitar view needs from a look (this tab, or the neck in neckView.ts). */
+export interface GuitarRenderer {
+  readonly layout: CleanTabLayout;
+  /** the words for what is played now, for screen readers and tests */
+  readonly caption: string;
+  resize(cssW: number, cssH: number, dpr: number): void;
+  setPart(part: CleanTabPart): void;
+  render(st: CleanTabState): void;
+  hitTest(x: number, y: number, st: CleanTabState): number | null;
+  dispose(): void;
+}
+
+export interface Cluster {
   start: number;
   end: number;
   notes: GuitarNote[];
@@ -77,6 +91,39 @@ const C = {
   inlay: 'rgba(239,230,210,0.5)',
   body: ['#c7782f', '#8f4b17'],
 };
+
+/** Notes that start together (within 35 ms), in order. */
+export function clusterNotes(notes: readonly GuitarNote[]): Cluster[] {
+  const sorted = [...notes].sort((a, b) => a.start - b.start || a.string - b.string);
+  const clusters: Cluster[] = [];
+  for (const n of sorted) {
+    const last = clusters[clusters.length - 1];
+    if (last && n.start - last.start <= 0.035) {
+      last.notes.push(n);
+      last.end = Math.max(last.end, n.start + n.dur);
+    } else clusters.push({ start: n.start, end: n.start + n.dur, notes: [n] });
+  }
+  return clusters;
+}
+
+/** The cluster sounding at `t` (null: none) and the one after it. */
+export function nowAndNext(cl: readonly Cluster[], t: number): { now: Cluster | null; next: Cluster | null } {
+  let lo = 0;
+  let hi = cl.length;
+  while (lo < hi) {
+    const m = (lo + hi) >> 1;
+    if (cl[m].start <= t + 0.02) lo = m + 1;
+    else hi = m;
+  }
+  const i = lo - 1;
+  // "now" lasts while one of its notes rings, at least a short moment after the pick
+  const now = i >= 0 && t < Math.max(cl[i].end, cl[i].start + 0.25) ? cl[i] : null;
+  return { now, next: cl[i + 1] ?? null };
+}
+
+/** The words for this moment ("Now: G string, fret 5", or what comes next). */
+export const captionOf = (now: Cluster | null, next: Cluster | null, names?: readonly string[]): string =>
+  now ? `Now: ${describeNow(now.notes, names)}` : next ? `Next: ${describeNow(next.notes, names)}` : '';
 
 /** What the tab writes for a note: its fret, or a bend as in printed tab ("7b9", "7b9r7"). */
 export const fretLabel = (n: Pick<GuitarNote, 'fret' | 'bend'>): string => (n.bend ? bendLabel(n.fret, n.bend) : String(n.fret));
@@ -109,7 +156,7 @@ export function neckWindow(frets: readonly number[], span: number, prev?: { lo: 
   return { lo, hi: Math.max(lo + span, max) };
 }
 
-export class CleanTabRenderer {
+export class CleanTabRenderer implements GuitarRenderer {
   private ctx: CanvasRenderingContext2D;
   private w = 1;
   private h = 1;
@@ -127,6 +174,8 @@ export class CleanTabRenderer {
     this.ctx = ctx;
   }
 
+  dispose(): void {}
+
   resize(cssW: number, cssH: number, dpr: number): void {
     this.w = Math.max(1, cssW);
     this.h = Math.max(1, cssH);
@@ -137,16 +186,7 @@ export class CleanTabRenderer {
 
   setPart(part: CleanTabPart): void {
     this.part = part;
-    const sorted = [...part.notes].sort((a, b) => a.start - b.start || a.string - b.string);
-    const clusters: Cluster[] = [];
-    for (const n of sorted) {
-      const last = clusters[clusters.length - 1];
-      if (last && n.start - last.start <= 0.035) {
-        last.notes.push(n);
-        last.end = Math.max(last.end, n.start + n.dur);
-      } else clusters.push({ start: n.start, end: n.start + n.dur, notes: [n] });
-    }
-    this.clusters = clusters;
+    this.clusters = clusterNotes(part.notes);
     this.win = undefined;
   }
 
@@ -187,27 +227,11 @@ export class CleanTabRenderer {
     return Math.round(Math.max(14, Math.min(34, L.lineGap * 0.74)));
   }
 
-  /** The cluster sounding at `t` (null: none) and the one after it. */
-  private nowNext(t: number): { now: Cluster | null; next: Cluster | null } {
-    const cl = this.clusters;
-    let lo = 0;
-    let hi = cl.length;
-    while (lo < hi) {
-      const m = (lo + hi) >> 1;
-      if (cl[m].start <= t + 0.02) lo = m + 1;
-      else hi = m;
-    }
-    const i = lo - 1;
-    // "now" lasts while one of its notes rings, at least a short moment after the pick
-    const now = i >= 0 && t < Math.max(cl[i].end, cl[i].start + 0.25) ? cl[i] : null;
-    return { now, next: cl[i + 1] ?? null };
-  }
-
   /** The note under a point (CSS px), or null: a fret number in the tab, or a lit dot on the guitar. */
   hitTest(x: number, y: number, st: CleanTabState): number | null {
     const L = this.computeLayout(st.guitar, st.zoom);
     if (L.guitar && x >= L.guitar.x) {
-      const { now } = this.nowNext(st.time);
+      const { now } = nowAndNext(this.clusters, st.time);
       let best: { id: number; d: number } | null = null;
       for (const n of now?.notes ?? []) {
         const p = this.neckGeometry(L.guitar, this.win ?? { lo: 0, hi: 12 }).dot(n);
@@ -237,7 +261,7 @@ export class CleanTabRenderer {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.fillStyle = C.paper;
     ctx.fillRect(0, 0, this.w, this.h);
-    const { now, next } = this.nowNext(st.time);
+    const { now, next } = nowAndNext(this.clusters, st.time);
     this.drawTab(st, L, now);
     if (L.guitar) this.drawGuitar(st, L.guitar, now, next);
     this.drawCaption(L, now, next);
@@ -248,7 +272,7 @@ export class CleanTabRenderer {
     const x = L.tab.x + 12;
     const maxW = L.tab.w - 24;
     const names = this.part.names;
-    const text = now ? `Now: ${describeNow(now.notes, names)}` : next ? `Next: ${describeNow(next.notes, names)}` : '';
+    const text = captionOf(now, next, names);
     this.caption = text;
     if (!text) return;
     const more = now && next && L.kind === 'wide' ? `Next: ${describeNow(next.notes, names)}` : '';
