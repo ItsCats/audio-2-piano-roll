@@ -284,15 +284,19 @@ function Note({ children }: { children: React.ReactNode }) {
 }
 
 /** `even`: two measurements side by side (both columns alike), not before → after. */
-function BeforeAfterTable({ rows, cols = ['What we measured', 'Before', 'Now'], even }: { rows: { what: string; before: string; after: string; note?: string }[]; cols?: [string, string, string] | string[]; even?: boolean }) {
+function BeforeAfterTable({ rows, cols = ['What we measured', 'Before', 'Now'], even }: { rows: { what: string; before: string; after: string; note?: string }[]; /** two names: only the `after` column */
+  cols?: string[]; even?: boolean }) {
   return (
     <div className="panel overflow-x-auto">
       <table className="w-full text-left text-[13px]">
         <thead>
           <tr className="border-b border-ink-700 text-[11.5px] text-ink-400">
             <th className="px-3 py-2.5 font-medium sm:px-4">{cols[0]}</th>
-            <th className="px-3 py-2.5 text-right font-medium">{cols[1]}</th>
-            <th className="px-4 py-2.5 text-right font-medium">{cols[2]}</th>
+            {cols.slice(1).map((c, i) => (
+              <th key={c} className={cn('py-2.5 text-right font-medium', i === cols.length - 2 ? 'px-4' : 'px-3')}>
+                {c}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
@@ -302,7 +306,7 @@ function BeforeAfterTable({ rows, cols = ['What we measured', 'Before', 'Now'], 
                 <p className="text-ink-100">{r.what}</p>
                 {r.note && <p className="text-[12px] text-ink-400">{r.note}</p>}
               </td>
-              <td className={cn('px-2 py-2.5 text-right font-mono sm:px-3 sm:whitespace-nowrap', even ? 'font-semibold text-ink-50' : 'text-ink-400')}>{r.before}</td>
+              {cols.length > 2 && <td className={cn('px-2 py-2.5 text-right font-mono sm:px-3 sm:whitespace-nowrap', even ? 'font-semibold text-ink-50' : 'text-ink-400')}>{r.before}</td>}
               <td className="px-3 py-2.5 text-right font-mono font-semibold text-ink-50 sm:px-4 sm:whitespace-nowrap">{r.after}</td>
             </tr>
           ))}
@@ -312,22 +316,20 @@ function BeforeAfterTable({ rows, cols = ['What we measured', 'Before', 'Now'], 
   );
 }
 
-/** Sheet music from PDFs and photos: both readers' measured numbers and limits. */
+/** Sheet music from PDFs and photos: the reader's measured numbers and limits. */
 function SheetReaderSection() {
-  const rows = SHEET_READER.rows.map((r) => ({ what: r.what, note: r.note, before: readerScoreText(r.accurate), after: readerScoreText(r.quick) }));
+  const rows = SHEET_READER.rows.map((r) => ({ what: r.what, note: r.note, before: '', after: readerScoreText(r.score) }));
   return (
     <section id="sheet-reader" className="scroll-mt-6">
       <h2 className="mb-1 flex flex-wrap items-center gap-2 text-[15px] font-semibold text-ink-50">
         <ScanLine size={16} className="text-accent-400" /> Sheet music from PDFs and photos
       </h2>
       <p className="mb-3 max-w-3xl text-[12.5px] leading-relaxed text-ink-300">{SHEET_READER.intro}</p>
-      <p className="mb-1.5 text-[11.5px] text-ink-400">Notes right / rhythm right</p>
-      <BeforeAfterTable rows={rows} cols={['What was read', 'Accurate reader', 'Quick reader (Beta)']} even />
+      <BeforeAfterTable rows={rows} cols={['What was read', 'Notes / rhythm right']} />
       <Note>{SHEET_READER.metric}</Note>
       <Note>{SHEET_READER.speed}</Note>
       <Note>
-        Songs read by the Quick reader are labeled <b className="text-warn">Sheet music · Beta</b> in the Studio, those read by the Accurate reader{' '}
-        <b className="text-warn">Read from PDF</b> or <b className="text-warn">Read from photo</b>. Compare them with your page and fix mistakes in Edit mode. Have the music as a MusicXML or
+        Songs it read are labeled <b className="text-warn">Read from PDF</b> or <b className="text-warn">Read from photo</b>. Compare them with your page and fix mistakes in Edit mode. Have the music as a MusicXML or
         MuseScore file? Import that instead. It’s exact.
       </Note>
       <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

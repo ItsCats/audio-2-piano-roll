@@ -1,29 +1,21 @@
 /**
- * The two sheet-music readers as a user meets them, in Playwright Chromium on a PRODUCTION build served
- * with the exact netlify.toml headers (tests/e2e/isolation.server.py: CSP without 'unsafe-eval',
- * COOP/COEP, the long cache header on /models/homr/*.bin).
+ * The sheet-music reader as a user meets it, in Playwright Chromium on a PRODUCTION build served with the exact
+ * netlify.toml headers (tests/e2e/isolation.server.py: CSP without 'unsafe-eval', COOP/COEP, the long cache
+ * header on /models/homr/*.bin).
  *
  *   npm run build            (or: npx vite build --outDir DIR)
- *   node tests/e2e/reader-choice.mjs --dist dist [--port 5398] [--shots DIR] [--only desktop|iphone] [--skip-quick]
+ *   node tests/e2e/sheet-reader.mjs --dist dist [--port 5398] [--shots DIR] [--only desktop|iphone]
  *
- * The test material is made here: the built-in demo (Bach's Prelude in C major, public domain) exported
- * by the app as a "Sheet music PDF", and its first page rendered to a PNG with pdf.js (a clean page
- * image). The answer key is the demo's own notes; a read page is scored with notes F1 (chords aligned in
- * order, a note counts when its pitch is in the aligned chord; the same metric as tests/e2e/homrScore.ts)
- * against the stretch of the demo it covers.
+ * The test material is made here: the built-in demo (Bach's Prelude in C major, public domain) exported by the
+ * app as a "Sheet music PDF", and its first page rendered to a PNG with pdf.js. The answer key is the demo's own
+ * notes; a read page is scored with notes F1 (chords aligned in order; as tests/e2e/homrScore.ts) against the
+ * stretch of the demo it covers.
  *
- * Desktop (1440x900): the Accurate reader is chosen by default ("Recommended", 66 MB, about 98%), the
- * page image and the PDF's first page are read with it (notes F1 >= 0.95 each, progress names the
- * accurate reader and its download), the song opens in the Studio without the Beta labels; then the
- * Quick reader is picked (remembered across a reload) and reads both again (F1 printed; >= 0.6);
- * crash recovery: the page is reloaded during an accurate read; the notice's "Try the Accurate reader
- * again" reads the kept PDF with the accurate reader (low-memory mode), and after a second reload "Use
- * the Quick reader" reads it with the quick reader (the remembered pick stays on a computer).
- * iPhone 14: the Quick reader is the default, the Accurate reader shows "May be too heavy for this
- * phone…", and picking it is remembered.
+ * Desktop: one reader, no choice; the page image and the PDF's first page (notes F1 >= 0.95 each; the models come
+ * from the cache the second time); a crash during a read is offered again and reads the kept PDF.
+ * iPhone 14 (screen size and user agent only: the browser is still Chromium on this computer): the memory note,
+ * and the page image read in the reader's low-memory mode.
  * Both: cross-origin isolated, no CSP violations, no console errors, no sideways scroll.
- * Screenshots (deviceScaleFactor 2): reader-choice-desktop.png, reader-choice-phone.png,
- * reading-accurate.png, result-studio.png and more, in --shots.
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -37,13 +29,12 @@ const opt = (name, def) => {
   const i = args.indexOf(`--${name}`);
   return i < 0 ? def : args[i + 1];
 };
-const flag = (name) => args.includes(`--${name}`);
 const dist = path.resolve(opt('dist', path.join(root, 'dist')));
 const port = Number(opt('port', '5398'));
-const shots = opt('shots', fs.mkdtempSync(path.join(os.tmpdir(), 'p2v-reader-choice-')));
+const shots = opt('shots', fs.mkdtempSync(path.join(os.tmpdir(), 'p2v-sheet-reader-')));
 const only = opt('only');
 if (!fs.existsSync(path.join(dist, 'index.html'))) {
-  console.error('usage: node tests/e2e/reader-choice.mjs --dist BUILD_DIR [--port N] [--shots DIR]');
+  console.error('usage: node tests/e2e/sheet-reader.mjs --dist BUILD_DIR [--port N] [--shots DIR]');
   process.exit(2);
 }
 fs.mkdirSync(shots, { recursive: true });
@@ -83,8 +74,6 @@ const sideScroll = (page) => page.evaluate(() => document.documentElement.scroll
 const shot = (page, name, full = false) => page.screenshot({ path: path.join(shots, `${name}.png`), fullPage: full });
 const cardText = (page) => page.evaluate(() => document.querySelector('.panel[aria-live="polite"]')?.textContent ?? '');
 const dropInput = (page) => page.locator('[role="button"] input[type="file"]').first();
-const checked = (page, id) => page.locator(`[data-testid="reader-${id}"] input[type="radio"]`).isChecked();
-const prefs = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('piano2vision-import-prefs') || '{}'));
 
 /** Songs in IndexedDB, with their notes in quarter notes. */
 const songs = (page) =>
@@ -185,7 +174,7 @@ async function readUntilStudio(page, { shotName } = {}) {
 
 async function openTab(page) {
   await page.goto(base + '/import?tab=midi');
-  await page.getByTestId('sheet-reader-choice').waitFor();
+  await page.getByTestId('sheet-reader-note').waitFor();
   await page.waitForTimeout(400);
 }
 
@@ -224,6 +213,7 @@ try {
     await page.getByRole('button', { name: /Export/ }).last().click();
     await page.getByRole('menuitem', { name: /Sheet music PDF/ }).click();
     const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 120000 }), page.getByRole('button', { name: 'Download PDF' }).click()]);
+    files.demo = (await songs(page))[0].notes;
     files.pdf = path.join(shots, 'demo-prelude.pdf');
     await dl.saveAs(files.pdf);
     check('the app exported the demo as a PDF', fs.readFileSync(files.pdf).subarray(0, 5).toString('latin1') === '%PDF-');
@@ -270,94 +260,46 @@ try {
 
     await openTab(page);
     check(`${dev}: page is cross-origin isolated`, await page.evaluate(() => crossOriginIsolated));
-    check(`${dev}: the Accurate reader is chosen by default`, (await checked(page, 'accurate')) && !(await checked(page, 'quick')));
-    const accText = await page.getByTestId('reader-accurate').textContent();
-    const quickText = await page.getByTestId('reader-quick').textContent();
-    check(`${dev}: the Accurate reader's line`, /Accurate reader/.test(accText) && /Recommended/.test(accText) && /About 98% of notes right · 66 MB download once · about \d+ seconds per page/.test(accText), accText);
-    check(`${dev}: the Quick reader's line`, /Quick reader/.test(quickText) && /Beta/.test(quickText) && /Smaller download, less accurate/.test(quickText) && /About 88% of notes right · 24 MB download once/.test(quickText), quickText);
+    const note = await page.getByTestId('sheet-reader-note').textContent();
+    check(`${dev}: what the reader does, and no choice of readers`, /About 98% of notes right · 66 MB download once · about \d+ seconds per page/.test(note) && !/Quick|Beta/.test(note) && !(await page.locator('input[name="sheet-reader"]').count()), note);
     check(`${dev}: no "too heavy" warning on a computer`, !(await page.getByTestId('reader-heavy').count()));
-    check(`${dev}: nothing of the readers downloaded yet`, await page.evaluate(() => !performance.getEntriesByType('resource').some((e) => /models\/(homr|omr)\//.test(e.name))));
-    await page.getByTestId('sheet-reader-choice').screenshot({ path: path.join(shots, 'reader-choice-desktop.png') });
+    check(`${dev}: nothing of the reader downloaded yet`, await page.evaluate(() => !performance.getEntriesByType('resource').some((e) => /models\/homr\//.test(e.name))));
+    await page.getByTestId('sheet-reader-note').screenshot({ path: path.join(shots, 'reader-note-desktop.png') });
     await shot(page, 'desktop-tab', true);
     check(`${dev}: import tab has no sideways scroll`, (await sideScroll(page)) <= 0);
 
     // ---- accurate: the page image, then the PDF
     const a1 = await readOne(page, 'png', files, { shotName: 'reading-accurate' });
-    check(`${dev} accurate png: progress names the accurate reader and its download`, a1.seen.some((s) => /Downloading the accurate sheet-music reader \(once, 66 MB\)/.test(s)) && a1.seen.some((s) => /Reading line 1 of \d+/.test(s)), a1);
+    check(`${dev} png: progress names the download`, a1.seen.some((s) => /Downloading the sheet-music reader \(once, 66 MB\)/.test(s)) && a1.seen.some((s) => /Reading line 1 of \d+/.test(s)), a1);
     const f1a = a1.song && notesF1(demo.notes, a1.song.notes);
-    check(`${dev} accurate png: notes F1 >= 0.95`, !!f1a && f1a.f1 >= 0.95, { ...f1a, s: a1.s });
-    check(`${dev} accurate png: saved as read by the accurate reader`, a1.song?.source.sheetReader === 'accurate' && a1.song?.source.reader === 'photo', a1.song?.source);
+    check(`${dev} png: notes F1 >= 0.95`, !!f1a && f1a.f1 >= 0.95, { ...f1a, s: a1.s });
+    check(`${dev} png: saved as read by this reader`, a1.song?.source.sheetReader === 'accurate' && a1.song?.source.reader === 'photo', a1.song?.source);
     await page.waitForSelector('[data-testid="sheet-reader-notice"]', { timeout: 30000 });
     await page.waitForTimeout(1500);
-    check(`${dev} accurate: Studio notice and badge without Beta`, (await page.getByText('Read from sheet music', { exact: true }).first().isVisible()) && (await page.getByText('Read from photo', { exact: true }).first().isVisible()) && !(await page.getByText('Sheet music · Beta').count()));
+    check(`${dev}: Studio notice and badge without Beta`, (await page.getByText('Read from sheet music', { exact: true }).first().isVisible()) && (await page.getByText('Read from photo', { exact: true }).first().isVisible()) && !(await page.getByText('Sheet music · Beta').count()));
     await shot(page, 'result-studio');
     const a2 = await readOne(page, 'pdf', files);
     const f1b = a2.song && notesF1(demo.notes, a2.song.notes);
-    check(`${dev} accurate pdf: notes F1 >= 0.95`, !!f1b && f1b.f1 >= 0.95, { ...f1b, s: a2.s, seen: a2.seen });
-    check(`${dev} accurate pdf: models from the cache the second time`, !a2.seen.some((s) => /Downloading/.test(s)), a2.seen);
+    check(`${dev} pdf: notes F1 >= 0.95`, !!f1b && f1b.f1 >= 0.95, { ...f1b, s: a2.s, seen: a2.seen });
+    check(`${dev} pdf: models from the cache the second time`, !a2.seen.some((s) => /Downloading/.test(s)), a2.seen);
 
-    // ---- crash recovery: reload during an accurate read; the notice offers the quick reader and, on a
-    // computer, the accurate one again (low-memory mode). First: the accurate one again.
-    const crash = async (name) => {
-      await readOne(page, 'pdf', files, {
-        beforeRead: () => page.waitForFunction(() => /Reading|Finding/.test(document.querySelector('.panel[aria-live="polite"]')?.textContent ?? ''), null, { timeout: 180000 }),
-      });
-      page.once('dialog', (d) => void d.accept());
-      await page.reload();
-      await page.getByText('Your last import didn’t finish').waitFor({ timeout: 20000 });
-      await page.waitForTimeout(400);
-      if (name) await shot(page, name);
-    };
-    await crash('desktop-interrupted-accurate');
-    check(
-      `${dev}: the notice offers the Quick reader and the Accurate reader again`,
-      (await page.getByText(/with the Accurate reader stopped before it finished/).isVisible()) &&
-        (await page.getByRole('button', { name: 'Use the Quick reader' }).isVisible()) &&
-        (await page.getByRole('button', { name: 'Try the Accurate reader again' }).isVisible()),
-    );
-    let nBefore = (await songs(page)).length;
-    await page.getByRole('button', { name: 'Try the Accurate reader again' }).click();
-    const ra = await readUntilStudio(page);
+    // ---- crash recovery: reload during a read
+    await readOne(page, 'pdf', files, {
+      beforeRead: () => page.waitForFunction(() => /Reading|Finding/.test(document.querySelector('.panel[aria-live="polite"]')?.textContent ?? ''), null, { timeout: 180000 }),
+    });
+    page.once('dialog', (d) => void d.accept());
+    await page.reload();
+    await page.getByText('Your last import didn’t finish').waitFor({ timeout: 20000 });
+    const nBefore = (await songs(page)).length;
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await readUntilStudio(page);
     const again = (await songs(page)).slice(nBefore)[0];
     const f1c = again && notesF1(demo.notes, again.notes);
-    check(`${dev}: "Try the Accurate reader again" read the kept PDF with the accurate reader`, again?.source.sheetReader === 'accurate' && !!f1c && f1c.f1 >= 0.95 && ra.seen.some((s) => /accurate sheet-music reader/.test(s)), { source: again?.source, f1: f1c?.f1, seen: ra.seen });
-    check(`${dev}: and the pick is unchanged`, (await prefs(page)).sheetReader !== 'quick', await prefs(page));
-    // then the quick reader
-    await crash();
-    nBefore = (await songs(page)).length;
-    await page.getByRole('button', { name: 'Use the Quick reader' }).click();
-    const rc = await readUntilStudio(page);
-    const resumed = (await songs(page)).slice(nBefore)[0];
-    check(`${dev}: "Use the Quick reader" read the kept PDF with the quick reader`, resumed?.source.sheetReader === 'quick' && rc.seen.some((s) => /quick sheet-music reader/.test(s)), { source: resumed?.source, seen: rc.seen });
-    check(`${dev}: a computer keeps its pick after one crash (Accurate is still the default)`, (await prefs(page)).sheetReader !== 'quick', await prefs(page));
-
-    // ---- quick: picked by hand, remembered across a reload
-    await openTab(page);
-    // (still the Accurate reader after the crash: nothing was changed)
-    check(`${dev}: the Accurate reader is still chosen after the crash`, await checked(page, 'accurate'));
-    await page.getByTestId('reader-quick').click();
-    await page.getByTestId('reader-accurate').click();
-    check(`${dev}: picking a reader saves it`, (await checked(page, 'accurate')) && (await prefs(page)).sheetReader === 'accurate');
-    await page.getByTestId('reader-quick').click();
-    await page.reload();
-    await page.getByTestId('sheet-reader-choice').waitFor();
-    check(`${dev}: the Quick reader pick is remembered`, (await checked(page, 'quick')) && (await prefs(page)).sheetReader === 'quick');
-    await page.getByTestId('sheet-reader-choice').screenshot({ path: path.join(shots, 'reader-choice-desktop-quick.png') });
-    if (!flag('skip-quick')) {
-      for (const what of ['png', 'pdf']) {
-        const q = await readOne(page, what, files);
-        const f = q.song && notesF1(demo.notes, q.song.notes);
-        console.log(`INFO ${dev} quick ${what}: notes F1 ${f?.f1} (bars ${f?.bars}), ${q.s} s`);
-        check(`${dev} quick ${what}: read, notes F1 >= 0.6, saved as quick`, !!f && f.f1 >= 0.6 && q.song.source.sheetReader === 'quick', { ...f, s: q.s });
-      }
-      await page.waitForSelector('[data-testid="sheet-reader-notice"]', { timeout: 30000 });
-      check(`${dev} quick: Studio keeps the Beta label`, await page.getByText('Read from sheet music (Beta)').first().isVisible());
-      await shot(page, 'result-studio-quick');
-    }
+    check(`${dev}: "Try again" after a crash read the kept PDF`, !!f1c && f1c.f1 >= 0.95, { f1: f1c?.f1 });
     await page.goto(base + '/library');
     await page.waitForTimeout(1200);
     await shot(page, 'desktop-library');
-    check(`${dev}: Library labels both kinds`, (await page.getByText('AI', { exact: true }).count()) >= 1 && (await page.getByText('Beta', { exact: true }).count()) >= 1);
+    check(`${dev}: Library labels them`, (await page.getByText('AI', { exact: true }).count()) >= 1 && !(await page.getByText('Beta', { exact: true }).count()));
     const csp = await page.evaluate(() => window.__csp);
     check(`${dev}: no CSP violations`, !csp.length, csp);
     check(`${dev}: no console errors`, !errors.length, errors);
@@ -369,19 +311,15 @@ try {
     const dev = 'iphone';
     const { page, errors, ctx } = await newPage(DEVICES.iphone);
     await openTab(page);
-    check(`${dev}: the Quick reader is chosen by default`, (await checked(page, 'quick')) && !(await checked(page, 'accurate')));
-    const accText = await page.getByTestId('reader-accurate').textContent();
-    check(`${dev}: the Accurate reader warns it may be too heavy`, /May be too heavy for this phone; if the page reloads, use the Quick reader\./.test(accText) && !/Recommended/.test(accText), accText);
-    check(`${dev}: phone times`, /about \d+ seconds per page on a phone/.test(accText), accText);
-    await page.getByTestId('sheet-reader-choice').screenshot({ path: path.join(shots, 'reader-choice-phone.png') });
+    const note = await page.getByTestId('sheet-reader-note').textContent();
+    check(`${dev}: phone times and the memory note`, /about \d+ seconds per page on a phone/.test(note) && /needs about 1 GB of memory/.test(note), note);
+    await page.getByTestId('sheet-reader-note').screenshot({ path: path.join(shots, 'reader-note-phone.png') });
     await shot(page, 'iphone-tab', true);
-    await page.getByTestId('reader-accurate').click();
-    check(`${dev}: the Accurate reader can be picked (opt-in) and is remembered`, (await checked(page, 'accurate')) && (await prefs(page)).sheetReader === 'accurate');
-    await page.reload();
-    await page.getByTestId('sheet-reader-choice').waitFor();
-    check(`${dev}: still picked after a reload`, await checked(page, 'accurate'));
-    await shot(page, 'iphone-tab-accurate', true);
     check(`${dev}: import tab has no sideways scroll`, (await sideScroll(page)) <= 0);
+    const p1 = await readOne(page, 'png', files);
+    const demoNotes = files.demo;
+    const f = p1.song && notesF1(demoNotes, p1.song.notes);
+    check(`${dev} png: read, notes F1 >= 0.95`, !!f && f.f1 >= 0.95, { ...f, s: p1.s });
     const csp = await page.evaluate(() => window.__csp);
     check(`${dev}: no CSP violations`, !csp.length, csp);
     check(`${dev}: no console errors`, !errors.length, errors);

@@ -166,8 +166,8 @@ export interface SongSource {
    */
   reader?: 'pdf' | 'photo';
   /**
-   * which sheet-music reader read it (src/lib/omr/readers.ts): 'accurate' (homr) or 'quick' (the Sheet
-   * Music Transformer, Beta). Absent on songs read before there was a choice: the quick reader.
+   * which sheet-music reader read it: 'accurate' (homr, the only one now) or 'quick' (the Sheet Music
+   * Transformer, Beta, removed 2026-12-29). Absent on songs read before there was a choice: the quick reader.
    */
   sheetReader?: 'accurate' | 'quick';
   /** pages read (sheet-music reader) */

@@ -74,7 +74,7 @@ export const HOME = {
     },
     {
       q: 'Can it read sheet music from a PDF or a photo?',
-      a: 'Yes. Import a PDF or a photo of printed piano music and it is turned into a piano roll you can watch, hear and export as MIDI. The Accurate reader got about 99% of notes and rhythms right on clear printed test pages. MusicXML and MuseScore files import exactly.',
+      a: 'Yes. Import a PDF or a photo of printed piano music and it is turned into a piano roll you can watch, hear and export as MIDI. The reader got about 99% of notes and rhythms right on clear printed test pages. MusicXML and MuseScore files import exactly.',
     },
     {
       q: 'Can I use a song from YouTube or Spotify?',
@@ -295,7 +295,7 @@ export const LANDING_PAGES: LandingPage[] = [
       {
         h2: 'How accurate is the scanner?',
         body: [
-          'The Accurate reader got about 99% of notes and rhythms right on clear printed test pages and 97–98% on real printed scores. It takes about 30–75 seconds per page on a computer. Handwritten music and lyrics are not read (a tempo mark at the top of the page is), and a curved or blurry photo makes mistakes more likely, so lay the page flat.',
+          'The reader got about 99% of notes and rhythms right on clear printed test pages and 97–98% on real printed scores. It takes about 30–75 seconds per page on a computer. Handwritten music and lyrics are not read (a tempo mark at the top of the page is), and a curved or blurry photo makes mistakes more likely, so lay the page flat.',
         ],
       },
     ],

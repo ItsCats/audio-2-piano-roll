@@ -65,7 +65,7 @@ export function SongCard({ song }: { song: SongSummary }) {
             </Badge>
           )}
           {song.source.kind === 'score' && song.source.reader && (
-            <Badge tone="warn" title={`${sourceLabel(song.source.kind, song.source.reader)} by the ${song.source.sheetReader === 'accurate' ? 'Accurate sheet-music reader' : 'Quick sheet-music reader (Beta)'}. Check the notes.`}>
+            <Badge tone="warn" title={`${sourceLabel(song.source.kind, song.source.reader)} by the ${song.source.sheetReader === 'accurate' ? 'sheet-music reader' : 'old Quick sheet-music reader (Beta)'}. Check the notes.`}>
               {song.source.sheetReader === 'accurate' ? 'AI' : 'Beta'}
             </Badge>
           )}

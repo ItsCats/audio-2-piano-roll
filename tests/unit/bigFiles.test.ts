@@ -112,9 +112,9 @@ describe('downloads', () => {
 
 it('the files-only site has every folder the app asks the copy for', () => {
   const folders = [...readFileSync('scripts/files-site.mjs', 'utf8').match(/FOLDERS = \[(.*)\]/)![1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
-  const src = ['omr/models', 'omr/homr/manifest', 'separation/index', 'pianoSpecialist/models'].map((f) => readFileSync(`src/lib/${f}.ts`, 'utf8')).join('\n');
+  const src = ['omr/homr/manifest', 'separation/index', 'pianoSpecialist/models'].map((f) => readFileSync(`src/lib/${f}.ts`, 'utf8')).join('\n');
   const used = new Set([...src.matchAll(/['"`](models\/[a-z0-9-]+)\//g)].map((m) => m[1]));
-  expect(used.size).toBeGreaterThan(5);
+  expect(used.size).toBeGreaterThan(4);
   for (const f of [...used, 'models/guitar', 'samples']) expect(folders).toContain(f);
   for (const f of folders) expect(existsSync(`public/${f}`)).toBe(true);
 });

@@ -6,7 +6,6 @@
  */
 import { deletePending, getPending, listPending, type PendingImport } from '../lib/storage/db';
 import { PENDING_LOCK_PREFIX } from './importStore';
-import { quickStaysAfterCrash, readerOf } from '../lib/omr/readers';
 import { isMemoryConstrained, pageDeviceInfo, type DeviceInfo } from '../lib/transcription/backendChoice';
 
 /** When this document started loading (records written by this page are newer). */
@@ -31,13 +30,6 @@ export interface InterruptedNotice {
   canRetry: boolean;
   /** offer "Save recording" (microphone and tab recordings) */
   canSave: boolean;
-  /** the Try again button's label when it does something other than the same again */
-  retryLabel?: string;
-  /**
-   * a second retry button (the accurate sheet-music reader on a computer: read once more with it, in
-   * its low-memory mode; importStore resumePending(rec, { reader: 'accurate' }))
-   */
-  retryAccurateLabel?: string;
 }
 
 /**
@@ -59,34 +51,11 @@ export function interruptedNotice(
   blendAgain?: boolean,
   retryPiano?: 'fast' | 'normal' | 'high',
 ): InterruptedNotice {
-  // a sheet-music reader (Accurate or Quick): a PDF or photos, read again from the kept copy
+  // the sheet-music reader: a PDF or photos, read again from the kept copy
   if (rec.kind === 'score') {
     const kept = !!rec.blob && !!rec.sheet;
     const n = rec.sheet ? (rec.sheet.kind === 'pdf' ? rec.sheet.pages.length : rec.sheet.photos.length) : 0;
     const what = rec.sheet?.kind === 'photo' ? (n > 1 ? 'Your photos were kept.' : 'Your photo was kept.') : 'Your file was kept.';
-    if (readerOf(rec.source) === 'accurate') {
-      // the accurate reader needs about 1 GB more memory: offer the quick reader (importStore
-      // resumePending), and on a computer also the accurate one again in its low-memory mode (one crash
-      // there may just have been a reload)
-      const again = rec.sheet?.lowMemory;
-      const offerAccurate = kept && !again && !(device && isMemoryConstrained(device));
-      const remember = quickStaysAfterCrash(again, device) ? ' The Quick reader is then picked for next time (you can switch back on the Sheet music tab).' : '';
-      const why = again ? 'stopped again, even in the slower mode that uses less memory' : 'stopped before it finished. It probably needed more memory than this device had free';
-      return {
-        title: again ? 'Reading the sheet music stopped again' : 'Your last import didn’t finish',
-        body: `Reading “${rec.title}” with the Accurate reader ${why}. ${
-          !kept
-            ? 'Choose the file again and pick the Quick reader, which needs much less memory.'
-            : offerAccurate
-              ? `${what} Read it with the Quick reader, which needs much less memory, or close other tabs and apps and try the Accurate reader again in a slower mode that uses less memory.`
-              : `${what} The Quick reader needs much less memory: read it with that one, after closing other tabs and apps.${remember}`
-        }`,
-        canRetry: kept,
-        canSave: false,
-        retryLabel: 'Use the Quick reader',
-        ...(offerAccurate ? { retryAccurateLabel: 'Try the Accurate reader again' } : {}),
-      };
-    }
     if (rec.sheet?.lowMemory) {
       // it already stopped once and was read again in the low-memory mode: do not offer the same again
       return {
@@ -96,8 +65,10 @@ export function interruptedNotice(
         canSave: false,
       };
     }
+    // (phones and small devices read in that mode from the start)
+    const slower = device && isMemoryConstrained(device) ? '' : ' in a slower mode that uses less memory';
     const advice = kept
-      ? ' Try again reads it once more in a slower mode that uses less memory. Close other tabs and apps first.'
+      ? ` Try again reads it once more${slower}. Close other tabs and apps first.`
       : n > 1
         ? ' Reading sheet music needs a lot of memory: close other tabs and apps, or read fewer pages at a time.'
         : ' Reading sheet music needs a lot of memory: close other tabs and apps first.';

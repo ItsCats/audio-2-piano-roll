@@ -10,12 +10,12 @@ import { followsWrittenTempo } from '../../lib/sheet/retime';
 import { openTempoSetting } from '../../state/tempoUi';
 import { TempoText, tempoGuessed } from './panels/TempoControl';
 
-/** Songs read from a PDF or photo by a sheet-music reader (the Quick one is Beta): the notes are its estimate. */
+/** Songs read from a PDF or photo by the sheet-music reader: the notes are its estimate. */
 export const readFromSheet = (song: Pick<Song, 'source'>): boolean => song.source.kind === 'score' && !!song.source.reader;
 
 export const readerWhat = (song: Pick<Song, 'source'>): string => (song.source.reader === 'photo' ? 'a photo' : 'a PDF');
 
-/** Read by the quick reader (Beta; also every song read before there was a choice), not the accurate one. */
+/** Read by the Quick reader the app had until 2026-12-29 (Beta; also every song read before there was a choice). */
 export const readByBeta = (song: Pick<Song, 'source'>): boolean => readFromSheet(song) && song.source.sheetReader !== 'accurate';
 
 /** songs whose notice was closed in this visit (it comes back next time the app is opened) */
@@ -53,12 +53,12 @@ function TipsModal({ open, onClose, song }: { open: boolean; onClose: () => void
       <div className="flex flex-col gap-3 px-5 py-4 text-[13px] leading-relaxed text-ink-200">
         {readByBeta(song) ? (
           <p>
-            These notes were read from {readerWhat(song)} by the Quick sheet-music reader, which is still in <b className="text-warn">Beta</b>. Most notes are
-            usually right, but some mistakes are normal.
+            These notes were read from {readerWhat(song)} by an older, less accurate sheet-music reader (<b className="text-warn">Beta</b>). Import the page again to read it
+            with the new one, which gets many more notes right.
           </p>
         ) : (
           <p>
-            These notes were read from {readerWhat(song)} by the Accurate sheet-music reader. Nearly all notes are usually right, but a wrong rhythm, a
+            These notes were read from {readerWhat(song)} by the sheet-music reader. Nearly all notes are usually right, but a wrong rhythm, a
             missing sharp or flat or a note in the wrong hand can still happen.
           </p>
         )}
@@ -107,7 +107,7 @@ function TipsModal({ open, onClose, song }: { open: boolean; onClose: () => void
           )}
         </div>
         <p className="text-[12.5px] text-ink-300">
-          A whole line wrong? Try a sharper, evenly lit photo with the corners set tightly, or the PDF if you have one{readByBeta(song) ? ', or read it again with the Accurate reader' : ''}.{' '}
+          A whole line wrong? Try a sharper, evenly lit photo with the corners set tightly, or the PDF if you have one{readByBeta(song) ? ', or import the page again: the reader is better now' : ''}.{' '}
           <Link to="/accuracy#sheet-reader" className="text-accent-400 hover:text-accent-300" onClick={onClose}>
             How accurate is it?
           </Link>
@@ -126,7 +126,7 @@ export function SheetReaderBadge({ song }: { song: Song }) {
         type="button"
         onClick={() => setOpen(true)}
         className="focus-ring rounded-md"
-        title={`Read from ${readerWhat(song)} by the ${readByBeta(song) ? 'Quick sheet-music reader (Beta)' : 'Accurate sheet-music reader'} — check the notes`}
+        title={`Read from ${readerWhat(song)} by the ${readByBeta(song) ? 'old Quick sheet-music reader (Beta)' : 'sheet-music reader'} — check the notes`}
       >
         <span className="whitespace-nowrap">
           <Badge tone="warn">{readByBeta(song) ? 'Sheet music · Beta' : `Read from ${song.source.reader === 'photo' ? 'photo' : 'PDF'}`}</Badge>

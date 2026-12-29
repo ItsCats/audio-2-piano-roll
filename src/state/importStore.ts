@@ -44,8 +44,9 @@ import { pianoSpecialistSupport, type PianoModelId } from '../lib/pianoSpecialis
 import { isMemoryConstrained, pageDeviceInfo } from '../lib/transcription/backendChoice';
 import { COVER_STYLE_IDS, type CoverStyle, type Song, type SongSource } from '../lib/music/types';
 import type { ImportTempo, ParsedScore, ScoreMeta } from '../lib/score';
-import type { Gray, Quad, ReadProgress } from '../lib/omr';
-import { isSheetReaderId, NO_TEMPO_READ_WARNING, quickStaysAfterCrash, readerOf, sheetReaderChoice, type SheetReaderId } from '../lib/omr/readers';
+import type { Gray, Quad } from '../lib/omr';
+import type { ReadProgress } from '../lib/omr/homr';
+import { NO_TEMPO_READ_WARNING } from '../lib/omr/readers';
 import { toast } from './toastStore';
 import { holdReload } from '../lib/newVersion';
 import { useGuitarUi } from './guitarUi';
@@ -85,8 +86,6 @@ export interface ImportJob {
   fastSplit?: boolean;
   /** a PDF or photos read by the sheet-music reader */
   sheet?: 'pdf' | 'photo';
-  /** which sheet-music reader (src/lib/omr/readers.ts) */
-  sheetReader?: SheetReaderId;
   /**
    * Speed measurement for the current phase (same stage and same kind of detail message): where
    * progress was when the phase started, and the time remaining extrapolated from the measured
@@ -153,8 +152,6 @@ export interface FailedImport {
   retry: () => Promise<string | null>;
   /** a failed high-accuracy piano model run: the same import with the normal model (and that choice selected) */
   retryFast?: () => Promise<string | null>;
-  /** a failed read with the accurate sheet-music reader: the same pages with the quick reader (and that choice selected) */
-  retryQuick?: () => Promise<string | null>;
   recording?: { blob: Blob; fileName: string };
   /** "Analyze again" with too little storage to keep the old notes: save the new ones without them */
   saveWithoutOld?: () => Promise<string | null>;
@@ -219,8 +216,6 @@ export interface ImportPrefs {
   splitter?: Splitter;
   /** the piano cover's style for songs from the band model (Song.coverStyle; absent: 'auto') */
   coverStyle?: CoverStyle;
-  /** the sheet-music reader picked on the "MIDI / Sheet music" tab (absent: the device default, src/lib/omr/readers.ts) */
-  sheetReader?: SheetReaderId;
   /**
    * The Import page's Guitar choices (absent: piano, the guitar defaults): `on` the page imports audio as
    * guitar, `input` guitar only or full song, `model` normal or high accuracy, `tuning` the guitar's tuning
@@ -249,8 +244,6 @@ interface ImportState {
   setSplitterPref: (value: Splitter) => void;
   /** remember the piano cover style picked (Full song with the band model) */
   setCoverStylePref: (value: CoverStyle) => void;
-  /** remember the sheet-music reader picked */
-  setSheetReaderPref: (value: SheetReaderId) => void;
   /** remember the Guitar choices */
   setGuitarPref: (patch: Partial<NonNullable<ImportPrefs['guitar']>>) => void;
   /** the last failed import's retry and recording (cleared by the next import, Dismiss or Cancel) */
@@ -267,21 +260,19 @@ interface ImportState {
    */
   importMusicXml: (xml: string, meta?: ScoreMeta & { title?: string; source?: SongSource & { kind: 'score' } }) => Promise<string | null>;
   /**
-   * Read printed music from a PDF or photos (lib/omr) and import it like a sheet-music file. `reader`
-   * defaults to the remembered pick, else this device's default (sheetReaderChoice).
+   * Read printed music from a PDF or photos (lib/omr/homr) and import it like a sheet-music file.
    */
   /** `tempo`: the starting tempo given on the import screen (typed, or found on the PDF page); the readers read none. */
-  importSheet: (input: SheetInput, opts?: { pendingId?: string; lowMemory?: boolean; reader?: SheetReaderId; tempo?: ImportTempo }) => Promise<string | null>;
+  importSheet: (input: SheetInput, opts?: { pendingId?: string; lowMemory?: boolean; tempo?: ImportTempo }) => Promise<string | null>;
   importAudioBlob: (
     blob: Blob,
     meta: { title: string; artist?: string; source: SongSource; separate?: boolean } & ImportRunOptions,
   ) => Promise<string | null>;
   /** run an import that a killed tab left behind (see lib/storage/db.ts PendingImport) again */
   /**
-   * Resume an import a killed tab left behind. `reader` (sheet music read by the accurate reader only):
-   * 'accurate' reads it once more with that reader in its low-memory mode; otherwise the quick reader.
+   * Resume an import a killed tab left behind (sheet music: once more in the reader's low-memory mode).
    */
-  resumePending: (rec: PendingImport, opts?: { reader?: SheetReaderId }) => Promise<string | null>;
+  resumePending: (rec: PendingImport) => Promise<string | null>;
   /**
    * A YouTube link fetched by the processing server. Nothing in the app calls this since the
    * YouTube tab was replaced by "Computer sound" (2026-11), and the server has YouTube off by
@@ -343,7 +334,7 @@ export const guitarTuningId = (x: unknown): x is string => typeof x === 'string'
 /** A capo the import offers (1..MAX_CAPO; 0 / absent: none). */
 export const guitarCapo = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 1 && x <= MAX_CAPO;
 
-/** The stored prefs (older records lack `engine`, `pianoModel`, `pianoBlend`, `sheetReader` and `guitar`; anything unexpected is dropped). */
+/** The stored prefs (older records lack `engine`, `pianoModel`, `pianoBlend` and `guitar`; anything unexpected is dropped). */
 export function parsePrefs(raw: string | null): ImportPrefs {
   try {
     if (!raw) return { separate: {} };
@@ -363,7 +354,6 @@ export function parsePrefs(raw: string | null): ImportPrefs {
       ...(typeof p.bandModel === 'boolean' ? { bandModel: p.bandModel } : {}),
       ...(p.splitter === 'fast' || p.splitter === 'best' ? { splitter: p.splitter } : {}),
       ...(p.coverStyle && p.coverStyle !== 'auto' && COVER_STYLE_IDS.includes(p.coverStyle) ? { coverStyle: p.coverStyle } : {}),
-      ...(isSheetReaderId(p.sheetReader) ? { sheetReader: p.sheetReader } : {}),
       ...(p.guitar && typeof p.guitar === 'object'
         ? {
             guitar: {
@@ -1571,13 +1561,6 @@ export const useImport = create<ImportState>((set, get) => {
       savePrefs(prefs);
     },
 
-    setSheetReaderPref: (value) => {
-      if (!isSheetReaderId(value)) return;
-      const prefs: ImportPrefs = { ...get().prefs, sheetReader: value };
-      set({ prefs });
-      savePrefs(prefs);
-    },
-
     setSeparatePref: (preset, value, engine) => {
       const cur = get().prefs;
       const eng = { ...cur.engine };
@@ -1687,12 +1670,11 @@ export const useImport = create<ImportState>((set, get) => {
     importSheet: async (input, opts = {}) => {
       const fileName = input.fileName;
       const title = input.title ?? sheetTitle(fileName);
-      const reader: SheetReaderId = opts.reader ?? sheetReaderChoice(get().prefs.sheetReader);
       const ctx = start(title, 'score', SHEET_PLAN);
-      ctx.update({ sheet: input.kind, sheetReader: reader, detail: input.kind === 'pdf' ? 'Opening the PDF' : 'Opening the photos' });
+      ctx.update({ sheet: input.kind, detail: input.kind === 'pdf' ? 'Opening the PDF' : 'Opening the photos' });
       const { update, signal } = ctx;
       const nPages = input.kind === 'pdf' ? input.pages.length : input.photos.length;
-      /** bitmaps handed to the accurate reader (closed when the read ends) */
+      /** bitmaps handed to the reader (closed when the read ends) */
       const bitmaps: ImageBitmap[] = [];
       try {
         // keep the PDF / photos until this import ends, so "Try again" works after a crash (persistPending)
@@ -1705,9 +1687,8 @@ export const useImport = create<ImportState>((set, get) => {
         };
         const first = input.kind === 'pdf' ? input.file : input.photos[0]?.blob;
         const size = input.kind === 'pdf' ? input.file.size : input.photos.reduce((a, p) => a + p.blob.size, 0);
-        // the reader is recorded on the source (also kept on the interrupted-import record: a crash of the
-        // accurate reader offers the quick one)
-        const source: SongSource & { kind: 'score' } = { kind: 'score', reader: input.kind, sheetReader: reader, fileName, pages: nPages, ...(first?.type ? { mimeType: first.type } : {}), fileSize: size };
+        // (sheetReader: songs read by the reader the app had before are labeled differently)
+        const source: SongSource & { kind: 'score' } = { kind: 'score', reader: input.kind, sheetReader: 'accurate', fileName, pages: nPages, ...(first?.type ? { mimeType: first.type } : {}), fileSize: size };
         await pend(ctx, {
           id: opts.pendingId,
           title,
@@ -1719,9 +1700,7 @@ export const useImport = create<ImportState>((set, get) => {
           separate: false,
           ...(size <= PENDING_COPY_MAX_BYTES ? { sheet } : {}),
         });
-        // pages are prepared by the quick reader's module (PDF.js, photo decoding); the accurate reader's
-        // code loads only when it is used
-        const [omr, homr] = await Promise.all([import('../lib/omr'), reader === 'accurate' ? import('../lib/omr/homr') : null]);
+        const [omr, homr] = await Promise.all([import('../lib/omr'), import('../lib/omr/homr')]);
         if (signal.aborted) return null;
         // 1. the page images
         let pages: { image: Gray | ImageBitmap; quad?: Quad | null }[];
@@ -1740,9 +1719,9 @@ export const useImport = create<ImportState>((set, get) => {
             const p = input.photos[i];
             update({ stage: 'validating', progress: i / nPages, detail: nPages > 1 ? `Preparing photo ${i + 1} of ${nPages}` : 'Preparing the photo' });
             const image = p.image ?? (await omr.loadPhoto(p.blob)).image;
-            // the accurate reader was measured on the photo in color (its page cropping looks at the paper's
+            // the reader was measured on the photo in color (its page cropping looks at the paper's
             // color): the photo itself, scaled like the gray image the corners were set on
-            const bmp = homr ? await photoBitmap(p.blob, image, await omr.pictureSize(p.blob).catch(() => null)).catch(() => null) : null;
+            const bmp = await photoBitmap(p.blob, image, await omr.pictureSize(p.blob).catch(() => null)).catch(() => null);
             if (bmp) bitmaps.push(bmp);
             const s = bmp ? bmp.width / image.w : 1;
             pages.push({ image: bmp ?? image, quad: p.quad && s !== 1 ? (p.quad.map(([x, y]) => [x * s, y * s]) as Quad) : p.quad });
@@ -1750,10 +1729,10 @@ export const useImport = create<ImportState>((set, get) => {
         }
         if (signal.aborted) return null;
         // 2. read them
-        const mb = homr ? homr.homrReaderSupport().downloadMB : omr.sheetReaderSupport(input.kind).downloadMB;
+        const mb = homr.homrReaderSupport().downloadMB;
         let last = '';
         // ?debug=reader (homr flags.ts): the card also shows the reader's current step and how long it has taken
-        const debug = !!homr && homr.readerDebug();
+        const debug = homr.readerDebug();
         let step = '';
         let stepAt = performance.now();
         let shown: Parameters<typeof update>[0] = {};
@@ -1773,12 +1752,12 @@ export const useImport = create<ImportState>((set, get) => {
             say({
               stage: 'loading-model',
               progress: p.total ? Math.min(1, (p.loaded ?? 0) / p.total) : null,
-              detail: downloading ? `Downloading the ${READER_NAME[reader]} (once, ${mb} MB)` : `Starting the ${READER_NAME[reader]}`,
+              detail: downloading ? `Downloading the sheet-music reader (once, ${mb} MB)` : 'Starting the sheet-music reader',
             });
           } else if (p.stage === 'finding-lines') {
             const pg = p.page !== undefined && (p.pages ?? 1) > 1 ? ` on page ${p.page + 1} of ${p.pages}` : '';
-            // the accurate reader finds the lines page by page (the bar keeps going over the whole job)
-            say({ stage: 'analyzing', progress: homr ? Math.max(0, Math.min(1, (p.progress - 0.2) / 0.8)) : 0, detail: `Finding the lines of music${pg}` });
+            // the reader finds the lines page by page (the bar keeps going over the whole job)
+            say({ stage: 'analyzing', progress: Math.max(0, Math.min(1, (p.progress - 0.2) / 0.8)), detail: `Finding the lines of music${pg}` });
           } else {
             if (p.page !== undefined && p.pageLine !== undefined) {
               const pg = (p.pages ?? 1) > 1 ? `Reading page ${p.page + 1} of ${p.pages}, ` : 'Reading ';
@@ -1789,14 +1768,12 @@ export const useImport = create<ImportState>((set, get) => {
         };
         // after a crash: one WASM thread (about half the memory) and the model freed right after
         const low = opts.lowMemory ? { threads: 1, release: true } : {};
-        const result = homr
-          ? await homr
-              .readSheetImages(
-                pages.map((p) => ({ image: p.image, quad: p.quad })),
-                { signal, title, onProgress, ...(debug ? { onLog } : {}), ...low },
-              )
-              .finally(() => ticker && clearInterval(ticker))
-          : await omr.readSheetImages(pages as { image: Gray; quad?: Quad | null }[], { kind: input.kind, signal, title, onProgress, ...low });
+        const result = await homr
+          .readSheetImages(
+            pages.map((p) => ({ image: p.image, quad: p.quad })),
+            { signal, title, onProgress, ...(debug ? { onLog } : {}), ...low },
+          )
+          .finally(() => ticker && clearInterval(ticker));
         pages.length = 0;
         if (signal.aborted) return null;
         // 3. the MusicXML goes through the normal score import
@@ -1812,9 +1789,7 @@ export const useImport = create<ImportState>((set, get) => {
         });
       } catch (err) {
         return fail(ctx, err, {
-          retry: () => get().importSheet(input, { lowMemory: opts.lowMemory, reader, tempo: opts.tempo }),
-          // just this once (the remembered pick stays: a failed read is not a sign of too little memory)
-          retryQuick: reader === 'accurate' ? () => get().importSheet(input, { reader: 'quick', tempo: opts.tempo }) : undefined,
+          retry: () => get().importSheet(input, { lowMemory: opts.lowMemory, tempo: opts.tempo }),
         });
       } finally {
         for (const b of bitmaps) b.close();
@@ -1929,7 +1904,7 @@ export const useImport = create<ImportState>((set, get) => {
       }
     },
 
-    resumePending: async (rec, resumeOpts = {}) => {
+    resumePending: async (rec) => {
       if (!rec.blob) return null;
       // a guitar import runs again as guitar (more lightly if it took the tab down)
       if ((rec as PendingImport & { guitar?: unknown }).guitar) {
@@ -1945,23 +1920,10 @@ export const useImport = create<ImportState>((set, get) => {
         const sheet = rec.sheet;
         if (!sheet) return null;
         const fileName = rec.fileName || rec.source.fileName || 'Sheet music';
-        // the tab most likely ran out of memory (interruptedNotice says so). The accurate reader: read
-        // with the quick one, which needs less memory (remembered for next time only where memory is the
-        // likely reason: quickStaysAfterCrash, and the notice says so), or, when asked, with the accurate
-        // one again in its low-memory mode. The quick reader: again in the low-memory mode (a second crash
-        // in that mode is not offered again).
-        const crashedAccurate = readerOf(rec.source) === 'accurate';
-        const accurateAgain = crashedAccurate && resumeOpts.reader === 'accurate';
-        if (crashedAccurate && !accurateAgain && quickStaysAfterCrash(sheet.lowMemory)) get().setSheetReaderPref('quick');
+        // the tab most likely ran out of memory (interruptedNotice says so): once more in the low-memory mode (a
+        // second crash in that mode is not offered again)
         const tempo = validImportTempo(sheet.tempo);
-        const again = {
-          ...(accurateAgain
-            ? { pendingId: rec.id, lowMemory: true, reader: 'accurate' as const }
-            : crashedAccurate
-              ? { pendingId: rec.id, reader: 'quick' as const }
-              : { pendingId: rec.id, lowMemory: true, reader: 'quick' as const }),
-          ...(tempo ? { tempo } : {}),
-        };
+        const again = { pendingId: rec.id, lowMemory: true, ...(tempo ? { tempo } : {}) };
         if (sheet.kind === 'pdf') return get().importSheet({ kind: 'pdf', file: rec.blob, fileName, pages: sheet.pages, title: rec.title }, again);
         const photos: SheetPhoto[] = sheet.photos.map((p) => ({ blob: p.blob, name: p.name, quad: p.quad && p.quad.length === 4 ? (p.quad as Quad) : null }));
         return get().importSheet({ kind: 'photo', photos, fileName, title: rec.title }, again);
@@ -2278,14 +2240,12 @@ if (typeof window !== 'undefined') {
   );
 }
 
-/** The readers' names in progress messages ("Downloading the accurate sheet-music reader"). */
-const READER_NAME: Record<SheetReaderId, string> = { accurate: 'accurate sheet-music reader', quick: 'quick sheet-music reader' };
 
-/** Longest side the accurate reader takes (src/lib/omr/homr/page.ts MAX_INPUT_SIDE). */
+/** Longest side the reader takes (src/lib/omr/homr/page.ts MAX_INPUT_SIDE). */
 const HOMR_INPUT_SIDE = 4000;
 
 /**
- * The size to decode a photo at for the accurate reader: about the size of `gray` (the gray image the
+ * The size to decode a photo at for the reader: about the size of `gray` (the gray image the
  * corners were set on, at most 3000 px), or, for a photo that was larger than that, its own size up to
  * 4000 px (never larger than the photo itself: no scaling up). null: decode at the photo's own size.
  * `original`: the photo's upright size, when known.
@@ -2300,7 +2260,7 @@ export function photoDecodeSize(gray: { w: number; h: number }, original: { w: n
 }
 
 /**
- * A photo decoded in color for the accurate reader, upright per its EXIF, at photoDecodeSize; a 48 MP
+ * A photo decoded in color for the reader, upright per its EXIF, at photoDecodeSize; a 48 MP
  * photo is decoded straight at that size. Throws when the browser decoded a different picture shape
  * than the gray one (orientation or resize ignored): the corners would be misplaced, and the caller
  * falls back to the gray image.

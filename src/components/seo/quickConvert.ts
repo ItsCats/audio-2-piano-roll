@@ -7,6 +7,7 @@ import { useImport } from '../../state/importStore';
 import type { PianoModelId } from '../../lib/pianoSpecialist';
 import type { ImportTempo } from '../../lib/score';
 import type { QuickToolKind } from '../../seo/types';
+import { homrReaderSupport } from '../../lib/omr/homr/support';
 import { classifyFile } from '../../lib/transcription/decode';
 import { titleFromFileName } from '../../lib/songs';
 import { isImageFile, isPdfFile, maxPagesFor } from '../import/SheetMusicTab';
@@ -47,9 +48,9 @@ export async function convertFiles(files: File[], tool: QuickToolKind, c: QuickC
   const store = useImport.getState();
   const route = routeFiles(files, tool);
   if (route === 'pdf' || route === 'photos') {
-    const omr = await import('../../lib/omr');
-    const support = omr.sheetReaderSupport('photo');
+    const support = homrReaderSupport();
     if (!support.available) throw new Error(support.reason ?? 'The sheet-music reader can’t run in this browser.');
+    const omr = await import('../../lib/omr');
     const max = maxPagesFor(support);
     if (route === 'pdf') {
       const file = files.find(isPdfFile)!;

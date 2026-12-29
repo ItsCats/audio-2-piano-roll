@@ -95,7 +95,7 @@ Source of the original: https://github.com/liebharc/homr (PyPI package `homr` 0.
 
 ## Before the reader goes live (license checklist for the merge)
 
-Status (wired in as the "Accurate reader", src/lib/omr/readers.ts): items 2–6 are done — `package.json`
+Status (wired in as the sheet-music reader, src/lib/omr/readers.ts): items 2–6 are done — `package.json`
 says `(AGPL-3.0-or-later AND AGPL-3.0-only)`, the README, Terms, Credits footer and
 `THIRD_PARTY_NOTICES.md` say "version 3 or later; the homr sheet-music reader is version 3 only" with a
 copyright line, the notices have rows for this port, the models, relieur, OpenCV and Pillow, the Import
