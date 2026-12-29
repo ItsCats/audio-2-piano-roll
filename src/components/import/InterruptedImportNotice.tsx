@@ -48,9 +48,7 @@ export function InterruptedImportNotice() {
       const r = rec as PendingWithTranscriber;
       const n = interruptedNotice(rec, resumeTranscriber(r), undefined, resumeBlend(r), resumePianoModel(r));
       const actions: ToastAction[] = [];
-      const resume =
-        (opts?: { reader: 'accurate' }): ToastAction['onClick'] =>
-        async () => {
+      const resume: ToastAction['onClick'] = async () => {
           if (importBusy(useImport.getState().job)) {
             toast.info('Another import is running', 'Try again once it has finished.');
             return false;
@@ -61,11 +59,9 @@ export function InterruptedImportNotice() {
           }
           if (importBusy(useImport.getState().job)) return false;
           navigate(rec.kind === 'capture' ? '/import?tab=record' : rec.kind === 'score' ? '/import?tab=midi' : '/import');
-          void useImport.getState().resumePending(rec, opts);
+          void useImport.getState().resumePending(rec);
         };
-      if (n.canRetry) actions.push({ label: n.retryLabel ?? 'Try again', variant: 'primary', onClick: resume() });
-      // the accurate sheet-music reader on a computer: once more with it, in its low-memory mode
-      if (n.canRetry && n.retryAccurateLabel) actions.push({ label: n.retryAccurateLabel, onClick: resume({ reader: 'accurate' }) });
+      if (n.canRetry) actions.push({ label: 'Try again', variant: 'primary', onClick: resume });
       if (n.canSave && rec.blob) {
         const blob = rec.blob;
         actions.push({ label: 'Save recording', onClick: () => (saveBlobAs(blob, rec.fileName), false) });

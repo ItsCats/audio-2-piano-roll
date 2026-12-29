@@ -174,7 +174,7 @@ export default function LibraryPage() {
                   {s.source.written && <Badge tone="ok">Written</Badge>}
                   {s.estimated && <Badge tone="warn">AI</Badge>}
                   {s.source.kind === 'score' && s.source.reader && (
-                    <Badge tone="warn" title={`${sourceLabel(s.source.kind, s.source.reader)} by the ${s.source.sheetReader === 'accurate' ? 'Accurate sheet-music reader' : 'Quick sheet-music reader (Beta)'}. Check the notes.`}>
+                    <Badge tone="warn" title={`${sourceLabel(s.source.kind, s.source.reader)} by the ${s.source.sheetReader === 'accurate' ? 'sheet-music reader' : 'old Quick sheet-music reader (Beta)'}. Check the notes.`}>
                       {s.source.sheetReader === 'accurate' ? 'AI' : 'Beta'}
                     </Badge>
                   )}

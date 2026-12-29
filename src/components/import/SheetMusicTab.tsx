@@ -1,17 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, ArrowRight, Camera, Check, Crop, FileText, ImagePlus, Loader2, ScanLine, Smartphone, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Camera, Check, Crop, FileText, ImagePlus, Loader2, ScanLine, Smartphone, Trash2, X } from 'lucide-react';
 import { Dropzone } from './Dropzone';
 import { CornerEditor, fullCorners, type Corners } from './CornerEditor';
-import { Badge, Button, cn } from '../ui';
+import { Button, cn } from '../ui';
 import { useImport } from '../../state/importStore';
 import { isTouchDevice } from '../../lib/wakeLock';
 import { titleFromFileName } from '../../lib/songs';
-import type { Gray, PdfDocument, SheetReaderSupport } from '../../lib/omr';
-// small: sizes and estimates only (the accurate reader's code loads when it reads)
+import type { Gray, PdfDocument } from '../../lib/omr';
+// small: sizes and estimates only (the reader's code loads when it reads)
 import { homrReaderSupport, type ReaderSupport } from '../../lib/omr/homr/support';
-import { readerFacts, readerTime, readerMayBeTooHeavy, sheetReaderChoice, SHEET_READER_INFO, type SheetReaderId } from '../../lib/omr/readers';
-import { pageDeviceInfo } from '../../lib/transcription/backendChoice';
+import { aboutTime, readerFacts, readerMayBeTooHeavy } from '../../lib/omr/readers';
 import type { TempoUnit } from '../../lib/music/types';
 import type { ImportTempo } from '../../lib/score';
 import type { PageTempo } from '../../lib/score/pageTempo';
@@ -26,7 +25,7 @@ export const MAX_PHONE_PAGES = 3;
 export const THUMB_PAGES = 30;
 
 /** Most pages per read on this device. */
-export const maxPagesFor = (support: Pick<SheetReaderSupport, 'phone'> | null): number => (support?.phone ? MAX_PHONE_PAGES : MAX_READ_PAGES);
+export const maxPagesFor = (support: Pick<ReaderSupport, 'phone'>): number => (support.phone ? MAX_PHONE_PAGES : MAX_READ_PAGES);
 
 /** Photos chosen with room for `room` more pages: the ones kept, and a plain note when some were left out. */
 export function capPhotos<T>(files: T[], room: number, max: number): { keep: T[]; note: string | null } {
@@ -107,18 +106,12 @@ let photoSeq = 1;
 
 /**
  * The "MIDI / Sheet music" tab: sheet-music files and MIDI as before, plus PDFs and photos of
- * printed piano music read by a sheet-music reader (Accurate or Quick). PDFs: pick the pages. Photos: one page
+ * printed piano music read by the sheet-music reader. PDFs: pick the pages. Photos: one page
  * per photo, each checked on the corner screen.
  */
 export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean; onScoreFile: (f: File) => void; onStarted: () => void }) {
   const [touch] = useState(isTouchDevice);
-  const [support, setSupport] = useState<SheetReaderSupport | null>(null);
-  const [accurate] = useState<ReaderSupport>(() => homrReaderSupport());
-  const [device] = useState(pageDeviceInfo);
-  const readerPref = useImport((s) => s.prefs.sheetReader);
-  const setReaderPref = useImport((s) => s.setSheetReaderPref);
-  // the remembered pick, else accurate on computers and quick on phones / low-memory devices
-  const reader: SheetReaderId = sheetReaderChoice(readerPref, device, { accurate: accurate.available, quick: support ? support.available : undefined });
+  const [support] = useState<ReaderSupport>(() => homrReaderSupport());
   const [pdf, setPdf] = useState<PdfState | null>(null);
   const [photos, setPhotos] = useState<PhotoItem[]>([]);
   const [editing, setEditing] = useState<number | null>(null);
@@ -144,20 +137,15 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
   };
 
   useEffect(() => {
-    let alive = true;
-    loadOmr()
-      .then((m) => alive && setSupport(m.sheetReaderSupport('photo')))
-      .catch(() => alive && setSupport({ available: false, recommended: false, reason: 'The sheet-music reader could not be loaded. Check your connection and reload the page.', downloadMB: 0, memoryMB: 0, estSecondsPerPage: 0, threads: 1, phone: false }));
+    // the code that opens PDFs and photos: ready when a file comes (a failure is said then)
+    void loadOmr().catch(() => {});
     return () => {
-      alive = false;
       session.current++;
       closePdf();
     };
   }, []);
 
-  // pages are prepared with the quick reader's module (PDF.js, photos), so it is needed for both readers
-  const canRead = !!support?.available && (reader === 'quick' || accurate.available);
-  const chosen: Pick<SheetReaderSupport, 'estSecondsPerPage' | 'phone'> | null = reader === 'accurate' ? accurate : support;
+  const canRead = support.available;
   const maxPages = maxPagesFor(support);
   const mode: 'pick' | 'pdf' | 'photo' = pdf ? 'pdf' : photos.length || opening ? 'photo' : 'pick';
 
@@ -298,7 +286,7 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
     const images = files.filter((f) => !isPdfFile(f) && isImageFile(f));
     const others = files.filter((f) => !isPdfFile(f) && !isImageFile(f));
     if ((pdfs.length || images.length) && !canRead) {
-      setError(support?.reason ?? 'The sheet-music reader is still loading. Try again in a moment.');
+      setError(support.reason ?? 'This browser can’t run the sheet-music reader.');
       return;
     }
     if (pdfs.length) {
@@ -341,7 +329,7 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
   const readPdf = async () => {
     if (!pdf || !pdf.selected.length || busy) return;
     const { file, selected } = pdf;
-    const p = importSheet({ kind: 'pdf', file, fileName: file.name, pages: [...selected].sort((a, b) => a - b).slice(0, maxPages) }, { reader, ...withTempo(tempo) });
+    const p = importSheet({ kind: 'pdf', file, fileName: file.name, pages: [...selected].sort((a, b) => a - b).slice(0, maxPages) }, withTempo(tempo));
     onStarted();
     reset();
     await p;
@@ -350,14 +338,14 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
     if (!photos.length || photos.length > maxPages || busy) return;
     const omr = await loadOmr();
     const list = photos.map((p) => ({ blob: p.file as Blob, name: p.file.name, image: p.image, quad: omr.orderQuad(p.corners) }));
-    const p = importSheet({ kind: 'photo', photos: list, fileName: photos[0].file.name, title: photoTitle(photos[0].file.name) }, { reader, ...withTempo(tempo) });
+    const p = importSheet({ kind: 'photo', photos: list, fileName: photos[0].file.name, title: photoTitle(photos[0].file.name) }, withTempo(tempo));
     onStarted();
     reset();
     await p;
   };
 
   const nPages = mode === 'pdf' ? (pdf?.selected.length ?? 0) : photos.length;
-  const estimate = chosen && nPages ? readerTime(reader, nPages * chosen.estSecondsPerPage) : null;
+  const estimate = nPages ? aboutTime(nPages * support.estSecondsPerPage) : null;
   const busyNote = busy ? 'Another song is still being worked on. Wait for it to finish (it’s shown above).' : null;
 
   return (
@@ -377,7 +365,7 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
         </>
       )}
 
-      <ReaderNote support={support} accurate={accurate} reader={reader} onReader={setReaderPref} disabled={busy} />
+      <ReaderNote support={support} />
 
       {error && (
         <p role="alert" className="flex items-start gap-2 rounded-lg border border-bad/30 bg-bad/10 px-3 py-2 text-[13px] text-bad">
@@ -405,7 +393,7 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
               <p className="text-[12.5px] text-ink-300">
                 {pdf.count === 1
                   ? 'One page.'
-                  : `${pdf.count} pages. Tap the ones to read (${pdf.selected.length} picked).${pdf.count > maxPages ? ` Up to ${maxPages} pages at a time${support?.phone ? ' on a phone' : ''}.` : ''}`}
+                  : `${pdf.count} pages. Tap the ones to read (${pdf.selected.length} picked).${pdf.count > maxPages ? ` Up to ${maxPages} pages at a time${support.phone ? ' on a phone' : ''}.` : ''}`}
               </p>
               {pdf.count > 1 && (
                 <div className="flex flex-wrap gap-2">
@@ -454,7 +442,7 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
               </div>
               {pdf.full && (
                 <p role="status" className="text-[12.5px] text-warn">
-                  Up to {maxPages} pages can be read at a time{support?.phone ? ' on a phone' : ''}. Tap a chosen page to remove it first, then choose another.
+                  Up to {maxPages} pages can be read at a time{support.phone ? ' on a phone' : ''}. Tap a chosen page to remove it first, then choose another.
                 </p>
               )}
               {pdf.count > pdf.thumbs.length && (
@@ -471,7 +459,7 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
             onRead={() => void readPdf()}
             estimate={estimate}
             pages={pdf.selected.length}
-            support={chosen}
+            support={support}
             note={busyNote}
           />
         </div>
@@ -548,7 +536,7 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
                 </div>
               ) : (
                 <p className="text-[12px] text-ink-400">
-                  Up to {maxPages} pages at a time{support?.phone ? ' on a phone' : ''}.{photos.length > maxPages ? ' Remove a page to read these.' : ''}
+                  Up to {maxPages} pages at a time{support.phone ? ' on a phone' : ''}.{photos.length > maxPages ? ' Remove a page to read these.' : ''}
                 </p>
               )}
               {photos.length > 0 && <TempoField tempo={tempo} onChange={setTempo} disabled={busy} />}
@@ -559,7 +547,7 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
                   onRead={() => void readPhotos()}
                   estimate={estimate}
                   pages={photos.length}
-                  support={chosen}
+                  support={support}
                   note={busyNote}
                 />
               )}
@@ -591,88 +579,26 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
   );
 }
 
-/**
- * The two readers to choose from (default: accurate on computers, quick on phones; the pick is
- * remembered), what each is good at, and this device's advice.
- */
-function ReaderNote({
-  support,
-  accurate,
-  reader,
-  onReader,
-  disabled,
-}: {
-  support: SheetReaderSupport | null;
-  accurate: ReaderSupport;
-  reader: SheetReaderId;
-  onReader: (r: SheetReaderId) => void;
-  disabled: boolean;
-}) {
-  const heavy = readerMayBeTooHeavy('accurate');
-  const chosen = reader === 'accurate' ? accurate : support;
-  const options: { id: SheetReaderId; facts: string; sub?: string; available: boolean }[] = [
-    { id: 'accurate', facts: readerFacts('accurate', accurate), available: accurate.available },
-    {
-      id: 'quick',
-      facts: readerFacts('quick', { downloadMB: support?.downloadMB ?? 24, estSecondsPerPage: support?.estSecondsPerPage ?? 30 }),
-      sub: 'Smaller download, less accurate',
-      available: support ? support.available : true,
-    },
-  ];
+/** What the reader does, what it costs the first time, and this device's advice. */
+function ReaderNote({ support }: { support: ReaderSupport }) {
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-ink-700 bg-ink-900/60 p-3" data-testid="sheet-reader-choice">
+    <div className="flex flex-col gap-2 rounded-xl border border-ink-700 bg-ink-900/60 p-3" data-testid="sheet-reader-note">
       <p className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-ink-50">
         <ScanLine size={15} className="text-accent-400" /> PDFs and photos of sheet music
       </p>
       <p className="text-[12.5px] text-ink-200">Works best with clear printed music. Check the notes afterwards.</p>
-      <fieldset className="flex flex-col gap-1.5" disabled={disabled}>
-        <legend className="sr-only">Sheet-music reader</legend>
-        {options.map((o) => {
-          const on = reader === o.id;
-          const info = SHEET_READER_INFO[o.id];
-          return (
-            <label
-              key={o.id}
-              data-testid={`reader-${o.id}`}
-              className={cn(
-                'flex cursor-pointer items-start gap-2.5 rounded-lg border px-3 py-2 transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent-400',
-                on ? 'border-accent-500 bg-accent-500/10' : 'border-ink-700 hover:border-ink-500',
-                !o.available && 'cursor-not-allowed opacity-50',
-              )}
-            >
-              <input type="radio" name="sheet-reader" value={o.id} checked={on} disabled={!o.available} onChange={() => onReader(o.id)} className="mt-1 accent-accent-500" />
-              <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="flex flex-wrap items-center gap-1.5 text-[13px] font-medium text-ink-50">
-                  {info.name}
-                  {o.id === 'accurate' && !heavy && <Badge tone="accent">Recommended</Badge>}
-                  {info.beta && <Badge tone="warn">Beta</Badge>}
-                  {o.sub && <span className="text-[12px] font-normal text-ink-300">({o.sub})</span>}
-                </span>
-                <span className="text-[12px] text-ink-300">{o.facts}{accurate.phone ? ' on a phone' : ''}</span>
-                {o.id === 'accurate' && heavy && (
-                  <span className="flex gap-1.5 text-[12px] text-warn" data-testid="reader-heavy">
-                    <AlertTriangle size={13} className="mt-0.5 shrink-0" /> May be too heavy for this phone; if the page reloads, use the Quick reader.
-                  </span>
-                )}
-              </span>
-            </label>
-          );
-        })}
-      </fieldset>
-      {chosen && !chosen.available && <p className="text-[12px] text-bad">{chosen.reason}</p>}
-      {/* low-memory computers: the quick reader's own advice (on phones the lines above already give the time) */}
-      {reader === 'quick' && support?.available && !support.recommended && support.reason && !support.phone && (
-        <p className="flex gap-1.5 text-[12px] text-ink-300">
-          <Smartphone size={13} className="mt-0.5 shrink-0 text-accent-400" /> {support.reason}
-        </p>
-      )}
-      {heavy && (
-        <p className="flex gap-1.5 text-[12px] text-ink-300">
-          <Smartphone size={13} className="mt-0.5 shrink-0 text-accent-400" /> Close other apps and tabs first. A computer is much faster.
+      <p className="text-[12.5px] text-ink-300">
+        {readerFacts(support)}
+        {support.phone ? ' on a phone' : ''}
+      </p>
+      {!support.available && <p className="text-[12px] text-bad">{support.reason}</p>}
+      {support.available && readerMayBeTooHeavy() && (
+        <p className="flex gap-1.5 text-[12px] text-ink-300" data-testid="reader-heavy">
+          <Smartphone size={13} className="mt-0.5 shrink-0 text-accent-400" /> It needs about 1 GB of memory: close other apps and tabs first. If the page reloads, this device doesn’t have enough; use a computer.
         </p>
       )}
       <p className="text-[12px] text-ink-400">
-        The reader is downloaded once, the first time, and runs on your device. The Accurate reader is based on{' '}
+        The reader is downloaded once, the first time, and runs on your device. It is based on{' '}
         <Link to="/credits#models" className="text-accent-400 hover:text-accent-300">
           homr (AGPL-3.0)
         </Link>
@@ -699,7 +625,7 @@ function ReadBar({
   onRead: () => void;
   estimate: string | null;
   pages: number;
-  support: Pick<SheetReaderSupport, 'phone'> | null;
+  support: Pick<ReaderSupport, 'phone'>;
   note: string | null;
 }) {
   return (
@@ -708,9 +634,9 @@ function ReadBar({
         <Button variant="primary" size="lg" icon={<ScanLine size={17} />} disabled={disabled} onClick={onRead}>
           {label}
         </Button>
-        {estimate && <span className="text-[12.5px] text-ink-300">Takes {estimate}{support?.phone ? ' on a phone' : ''}.</span>}
+        {estimate && <span className="text-[12.5px] text-ink-300">Takes {estimate}{support.phone ? ' on a phone' : ''}.</span>}
       </div>
-      {support?.phone && pages > 1 && <p className="text-[12px] text-ink-300">Keep this page open while it reads; the screen stays on.</p>}
+      {support.phone && pages > 1 && <p className="text-[12px] text-ink-300">Keep this page open while it reads; the screen stays on.</p>}
       {note && <p className="text-[11.5px] text-ink-400">{note}</p>}
     </div>
   );

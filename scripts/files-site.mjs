@@ -15,7 +15,7 @@ const out = path.join(root, 'files-dist');
 const MAX_BYTES = 25 * 1024 * 1024;
 const MAX_FILES = 20000;
 
-export const FOLDERS = ['models/c1', 'models/guitar', 'models/homr', 'models/omr', 'models/piano-specialist', 'models/piano-student', 'models/scnet', 'models/spleeter', 'samples'];
+export const FOLDERS = ['models/c1', 'models/guitar', 'models/homr', 'models/piano-specialist', 'models/piano-student', 'models/scnet', 'models/spleeter', 'samples'];
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out);

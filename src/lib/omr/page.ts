@@ -1,11 +1,5 @@
-/**
- * Page clean-up before staff finding (src/lib/omr): find the sheet of paper in a photo, straighten it,
- * even out the lighting and remove a small tilt. Pure TypeScript on Gray images (image.ts).
- */
-import { binarize, close, gaussianF, gray, otsu, percentile, resize, rotate, toGray, warpQuad, type Gray, type Quad } from './image';
-
-/** Width the page is straightened / scaled to before staff finding (an A4 page at 200 dpi). */
-export const PAGE_WIDTH = 1654;
+/** Finds the sheet of paper in a photo (the corners the import screen suggests). Pure TypeScript on Gray images (image.ts). */
+import { close, gaussianF, gray, otsu, resize, toGray, type Gray, type Quad } from './image';
 
 /**
  * Corners of the sheet of paper in a photo (largest bright region), or null when no clear page edge
@@ -220,93 +214,4 @@ export function orderQuad(pts: number[][]): Quad {
     [br[0], br[1]],
     [bl[0], bl[1]],
   ];
-}
-
-/**
- * Background division: a large closing estimates the paper brightness under the ink, dividing by it
- * removes shadows and uneven light; then paper → 255 and the darkest 1 % → 0.
- */
-export function normalizeLight(img: Gray): Gray {
-  const k = Math.max(15, Math.floor(img.w / 40)) | 1;
-  // the closing at half size (4x cheaper; the background is smooth anyway)
-  const half = resize(img, img.w / 2, img.h / 2);
-  const kh = Math.max(7, Math.floor(k / 2)) | 1;
-  const bgSmall = toGray(gaussianF(close(half, kh), kh / 2), half.w, half.h);
-  const bg = resize(bgSmall, img.w, img.h);
-  const norm = new Float32Array(img.d.length);
-  for (let i = 0; i < norm.length; i++) norm[i] = Math.min(255, (img.d[i] / Math.max(1, bg.d[i])) * 255);
-  const lo = percentile(norm, 0.01);
-  const span = Math.max(1, 245 - lo);
-  const d = new Uint8Array(norm.length);
-  for (let i = 0; i < d.length; i++) {
-    const v = ((norm[i] - lo) / span) * 255;
-    d[i] = v < 0 ? 0 : v > 255 ? 255 : Math.round(v);
-  }
-  return { w: img.w, h: img.h, d };
-}
-
-/**
- * Small tilt (within ±4°) that makes the staff lines most horizontal: the angle whose row projection of
- * the ink is sharpest. Returns degrees for rotate().
- */
-export function skewAngle(img: Gray): number {
-  const half = resize(img, img.w / 2, img.h / 2);
-  const ink = binarize(half);
-  const { w, h } = half;
-  const xs: number[] = [];
-  const ys: number[] = [];
-  // subsample the ink pixels (every other column) to keep this fast on big pages
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x += 2) if (ink[y * w + x]) (xs.push(x - w / 2), ys.push(y - h / 2));
-  if (xs.length < 100) return 0;
-  const n = h + 2 * Math.ceil(w * 0.08) + 4;
-  const off = n / 2;
-  const prof = new Float64Array(n);
-  const score = (deg: number) => {
-    const a = (deg * Math.PI) / 180;
-    const c = Math.cos(a);
-    const s = Math.sin(a);
-    prof.fill(0);
-    // row of the point after rotating the page by `deg` (see rotate())
-    for (let i = 0; i < xs.length; i++) {
-      const r = Math.round(-xs[i] * s + ys[i] * c + off);
-      if (r >= 0 && r < n) prof[r]++;
-    }
-    let sum = 0;
-    for (let i = 0; i < n; i++) sum += prof[i] * prof[i];
-    return sum;
-  };
-  let best = 0;
-  let bestS = -1;
-  for (let a = -4; a <= 4.001; a += 0.25) {
-    const sc = score(a);
-    if (sc > bestS) (bestS = sc), (best = a);
-  }
-  const a0 = best;
-  for (let a = a0 - 0.25; a <= a0 + 0.2501; a += 0.05) {
-    const sc = score(a);
-    if (sc > bestS) (bestS = sc), (best = a);
-  }
-  return Math.abs(best) < 0.04 ? 0 : best;
-}
-
-export function deskew(img: Gray): Gray {
-  const a = skewAngle(img);
-  return a ? rotate(img, a) : img;
-}
-
-export interface PrepareOptions {
-  /** page corners in `img` pixels (photos: from the corner screen); omitted = whole image */
-  quad?: Quad | null;
-  /** look for the page outline when no quad is given (photos) */
-  findPage?: boolean;
-}
-
-/** The page as the staff finder wants it: straightened, PAGE_WIDTH wide, even lighting, level. */
-export function preparePage(img: Gray, opts: PrepareOptions = {}): { page: Gray; quad: Quad | null } {
-  let quad = opts.quad ?? null;
-  if (!quad && opts.findPage) quad = detectPageQuad(img);
-  let page: Gray;
-  if (quad) page = warpQuad(img, quad, PAGE_WIDTH);
-  else page = img.w === PAGE_WIDTH ? img : resize(img, PAGE_WIDTH, (img.h * PAGE_WIDTH) / img.w);
-  return { page: deskew(normalizeLight(page)), quad };
 }

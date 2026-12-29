@@ -4,6 +4,9 @@
 
 [build.environment]
   NODE_VERSION = "22"
+  # The AI models and sounds come from a copy on Cloudflare Pages, to save bandwidth; this site is the backup
+  # (src/lib/bigFiles.ts, docs/DEPLOYMENT.md "Big files"). Remove this line to use only this site.
+  VITE_FILES_URL = "https://piano2vision-files.pages.dev"
 
 [functions]
   directory = "netlify/functions"
@@ -110,12 +113,6 @@
 # with ?v=<sha256 prefix> and sha256-checked like SCNet, so a long cache is safe.
 [[headers]]
   for = "/models/piano-specialist/*"
-  [headers.values]
-    Cache-Control = "public, max-age=31536000, immutable"
-# Sheet-music reader model (beta, src/lib/omr; one model of ~23 MB in pieces under 10 MB, plus its
-# vocabulary). Requested with ?v=<sha256 prefix> and sha256-checked like the piano model, so a long cache is safe.
-[[headers]]
-  for = "/models/omr/*"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
 # pdf.js image decoders (WebAssembly) for scanned PDFs; versioned with pdfjs-dist, so a month is plenty

@@ -18,7 +18,7 @@
  *   new one, a written tempo change and a fermata keep their proportions;
  * - Undo (the Tempo section's button, and Ctrl+Z in Edit mode on the computer) puts everything back
  *   in one step, Half sets half the number, and the tempo survives a reload;
- * - unless --no-read, PDFs read by the Accurate reader: one exported by the app (its text says
+ * - unless --no-read, PDFs read by the sheet-music reader: one exported by the app (its text says
  *   "= 72": the import screen fills it in and the song plays at 72), a scanned copy (no text: the 72 is
  *   read from the picture) with 60 typed over it on the import screen, and on the phone the scanned
  *   copy (72 read from the picture too) with the box emptied: the Studio says no tempo mark was found,
@@ -112,14 +112,6 @@ const DEVICES = {
 
 async function newPage(dev) {
   const ctx = await browser.newContext({ acceptDownloads: true, ...DEVICES[dev] });
-  await ctx.addInitScript(() => {
-    // the Accurate reader (the default on computers; phones default to the Quick one)
-    try {
-      const k = 'piano2vision-import-prefs';
-      const p = JSON.parse(localStorage.getItem(k) || '{"separate":{}}');
-      if (!p.sheetReader) localStorage.setItem(k, JSON.stringify({ ...p, sheetReader: 'accurate' }));
-    } catch {}
-  });
   const page = await ctx.newPage();
   const errors = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 300)));
@@ -472,7 +464,7 @@ try {
     check(`${dev} tempo change + fermata: every bar 1.25× longer (♩ = 100 → 80)`, b1.every((t, i) => Math.abs(t - b0[i] * 1.25) < 1e-6) && b0.length === 7, { before: b0.map((x) => +x.toFixed(3)), after: b1.map((x) => +x.toFixed(3)) });
     check(`${dev} tempo change + fermata: the fermata bar and the Adagio still longer`, b1[4] - b1[3] > (b1[1] - b1[0]) * 1.1 && b1[6] - b1[5] > (b1[1] - b1[0]) * 1.4);
 
-    // ---- PDFs read by the Accurate reader
+    // ---- PDFs read by the sheet-music reader
     if (read) {
       if (!pdfs.scan && pdfs.mark) pdfs.scan = await scannedCopy(pdfs.mark);
       if (!phone && pdfs.mark) {

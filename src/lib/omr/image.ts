@@ -36,27 +36,6 @@ export function grayFromRGBA(rgba: Uint8Array | Uint8ClampedArray, w: number, h:
   return { w, h, d };
 }
 
-export function crop(img: Gray, x0: number, y0: number, x1: number, y1: number): Gray {
-  x0 = Math.max(0, Math.floor(x0));
-  y0 = Math.max(0, Math.floor(y0));
-  x1 = Math.min(img.w, Math.ceil(x1));
-  y1 = Math.min(img.h, Math.ceil(y1));
-  const w = Math.max(0, x1 - x0);
-  const h = Math.max(0, y1 - y0);
-  const d = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++) d.set(img.d.subarray((y0 + y) * img.w + x0, (y0 + y) * img.w + x0 + w), y * w);
-  return { w, h, d };
-}
-
-/** Pads with white to at least `minH` rows, centred vertically. */
-export function padHeight(img: Gray, minH: number): Gray {
-  if (img.h >= minH) return img;
-  const out = gray(img.w, minH);
-  const top = Math.floor((minH - img.h) / 2);
-  out.d.set(img.d, top * img.w);
-  return out;
-}
-
 // ------------------------------------------------------------------ resampling
 
 /**
@@ -120,88 +99,6 @@ export function resize(img: Gray, nw: number, nh: number): Gray {
 
 /** 3x3 homography (row-major): shared with the hands video (lib/geom/homography.ts). */
 export { homography };
-
-/** Bilinear sample with white outside the image. */
-function sample(img: Gray, x: number, y: number): number {
-  if (x < -0.5 || y < -0.5 || x > img.w - 0.5 || y > img.h - 0.5) return 255;
-  const xc = Math.max(0, Math.min(img.w - 1, x));
-  const yc = Math.max(0, Math.min(img.h - 1, y));
-  const x0 = Math.floor(xc);
-  const y0 = Math.floor(yc);
-  const x1 = Math.min(img.w - 1, x0 + 1);
-  const y1 = Math.min(img.h - 1, y0 + 1);
-  const fx = xc - x0;
-  const fy = yc - y0;
-  const d = img.d;
-  const a = d[y0 * img.w + x0] + (d[y0 * img.w + x1] - d[y0 * img.w + x0]) * fx;
-  const c = d[y1 * img.w + x0] + (d[y1 * img.w + x1] - d[y1 * img.w + x0]) * fx;
-  return a + (c - a) * fy;
-}
-
-const dist = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-
-/**
- * Cut the quadrilateral `quad` out of `img` and straighten it to a rectangle `outW` pixels wide (the
- * height follows the quad's aspect ratio). Large sources are first shrunk by area averaging so the
- * bilinear warp does not alias thin staff lines.
- */
-export function warpQuad(img: Gray, quad: Quad, outW: number): Gray {
-  const q = quad.map((p) => [p[0], p[1]]);
-  const wq = (dist(q[0], q[1]) + dist(q[3], q[2])) / 2;
-  const hq = (dist(q[0], q[3]) + dist(q[1], q[2])) / 2;
-  let src = img;
-  let s = 1;
-  if (wq > 1.4 * outW) {
-    s = (1.2 * outW) / wq;
-    src = resize(img, img.w * s, img.h * s);
-    s = src.w / img.w;
-  }
-  const outH = Math.max(1, Math.round((outW * hq) / Math.max(1, wq)));
-  const dst = [
-    [0, 0],
-    [outW, 0],
-    [outW, outH],
-    [0, outH],
-  ];
-  // map output pixel → source pixel
-  const H = homography(
-    dst,
-    q.map(([x, y]) => [x * s, y * s]),
-  );
-  const out = gray(outW, outH);
-  for (let y = 0; y < outH; y++) {
-    for (let x = 0; x < outW; x++) {
-      const X = x + 0.5;
-      const Y = y + 0.5;
-      const w = H[6] * X + H[7] * Y + H[8];
-      const u = (H[0] * X + H[1] * Y + H[2]) / w - 0.5;
-      const v = (H[3] * X + H[4] * Y + H[5]) / w - 0.5;
-      out.d[y * outW + x] = Math.round(sample(src, u, v));
-    }
-  }
-  return out;
-}
-
-/** Rotate by `deg` degrees about the centre (positive turns lines that rise to the right level), white fill. */
-export function rotate(img: Gray, deg: number): Gray {
-  const a = (deg * Math.PI) / 180;
-  const c = Math.cos(a);
-  const s = Math.sin(a);
-  const cx = img.w / 2;
-  const cy = img.h / 2;
-  const out = gray(img.w, img.h);
-  for (let v = 0; v < img.h; v++) {
-    const dv = v + 0.5 - cy;
-    for (let u = 0; u < img.w; u++) {
-      const du = u + 0.5 - cx;
-      // output (u, v) shows the source point rotated by `a`
-      const x = du * c - dv * s + cx - 0.5;
-      const y = du * s + dv * c + cy - 0.5;
-      out.d[v * img.w + u] = Math.round(sample(img, x, y));
-    }
-  }
-  return out;
-}
 
 // ------------------------------------------------------------------ filters
 
@@ -285,19 +182,6 @@ export function gaussianF(img: Gray | { w: number; h: number; d: Float32Array },
   return f;
 }
 
-/** Value below which `p` (0..1) of the pixels lie. */
-export function percentile(d: ArrayLike<number>, p: number): number {
-  const hist = new Uint32Array(256);
-  for (let i = 0; i < d.length; i++) hist[Math.max(0, Math.min(255, Math.round(d[i])))]++;
-  const target = p * d.length;
-  let acc = 0;
-  for (let v = 0; v < 256; v++) {
-    acc += hist[v];
-    if (acc >= target) return v;
-  }
-  return 255;
-}
-
 /** Otsu's threshold of an 8-bit image. */
 export function otsu(d: Uint8Array): number {
   const hist = new Float64Array(256);
@@ -324,57 +208,6 @@ export function otsu(d: Uint8Array): number {
     }
   }
   return thr;
-}
-
-/**
- * Ink mask like cv2.adaptiveThreshold(MEAN_C, BINARY_INV, block, C): a pixel is ink when it is darker
- * than the mean of its block x block neighbourhood minus C. 1 = ink.
- */
-export function binarize(img: Gray, block = 31, C = 15): Uint8Array {
-  const { w, h, d } = img;
-  const W = w + 1;
-  const integ = new Float64Array(W * (h + 1));
-  for (let y = 0; y < h; y++) {
-    let row = 0;
-    for (let x = 0; x < w; x++) {
-      row += d[y * w + x];
-      integ[(y + 1) * W + x + 1] = integ[y * W + x + 1] + row;
-    }
-  }
-  const r = block >> 1;
-  const out = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++) {
-    const y0 = Math.max(0, y - r);
-    const y1 = Math.min(h, y + r + 1);
-    for (let x = 0; x < w; x++) {
-      const x0 = Math.max(0, x - r);
-      const x1 = Math.min(w, x + r + 1);
-      const s = integ[y1 * W + x1] - integ[y0 * W + x1] - integ[y1 * W + x0] + integ[y0 * W + x0];
-      const mean = s / ((y1 - y0) * (x1 - x0));
-      out[y * w + x] = d[y * w + x] <= mean - C ? 1 : 0;
-    }
-  }
-  return out;
-}
-
-/** Keep only horizontal ink runs at least `minLen` pixels long (binary opening with a 1 x minLen line). */
-export function horizontalRuns(mask: Uint8Array, w: number, h: number, minLen: number): Uint8Array {
-  const out = new Uint8Array(w * h);
-  for (let y = 0; y < h; y++) {
-    const o = y * w;
-    let x = 0;
-    while (x < w) {
-      if (!mask[o + x]) {
-        x++;
-        continue;
-      }
-      let e = x;
-      while (e < w && mask[o + e]) e++;
-      if (e - x >= minLen) out.fill(1, o + x, o + e);
-      x = e;
-    }
-  }
-  return out;
 }
 
 /** Float image → clamped 8-bit gray. */

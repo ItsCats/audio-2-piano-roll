@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AT_A_GLANCE, EXPECTATIONS, LIMITATIONS, MAESTRO_ROWS, PIANO_MODEL_SCORES, readerScoreText, SHEET_READER, SONG_ROWS, SPECIALIST, SPECIALIST_ROWS } from '../../src/lib/accuracyStats';
-import { SHEET_READER_INFO } from '../../src/lib/omr/readers';
+import { READER_NOTES_RIGHT } from '../../src/lib/omr/readers';
 
 const pct = (x: number) => Math.round(x * 100);
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
@@ -64,19 +64,14 @@ describe('Accuracy page figures', () => {
 });
 
 describe('sheet-music reader numbers', () => {
-  it('both readers on every row (or "not measured"), photos are labelled simulated, and the measure is explained', () => {
+  it('photos are labeled simulated, the measure is explained, and the import screen’s number is the measured one', () => {
     for (const r of SHEET_READER.rows) {
-      expect(r.quick, r.what).not.toBeNull();
-      for (const s of [r.accurate, r.quick]) {
-        expect(readerScoreText(s)).toMatch(/^(\d+(\.\d)?% \/ \d+(\.\d)?%|not measured)$/);
-        if (s) expect(s.rhythm).toBeLessThanOrEqual(s.notes);
-      }
+      expect(readerScoreText(r.score)).toMatch(/^\d+(\.\d)?% \/ \d+(\.\d)?%$/);
+      expect(r.score.rhythm).toBeLessThanOrEqual(r.score.notes);
       if (/photo/i.test(r.what)) expect(r.what).toMatch(/Simulated/);
     }
-    // the reader choice's "about 98%" / "about 88%": the Accurate reader on real scores, the Quick reader on the clean vector PDFs
-    expect(SHEET_READER.rows[0].note).toContain(`${SHEET_READER_INFO.quick.notesRight}% /`);
-    expect(SHEET_READER.rows.find((r) => r.what === 'Real printed scores')!.accurate!.notes).toBeGreaterThanOrEqual(SHEET_READER_INFO.accurate.notesRight / 100);
-    expect(readerScoreText(null)).toBe('not measured');
+    // the import screen's "about 98%": real scores, rounded down
+    expect(SHEET_READER.rows.find((r) => r.what === 'Real printed scores')!.score.notes).toBeGreaterThanOrEqual(READER_NOTES_RIGHT / 100);
     expect(readerScoreText({ notes: 0.998, rhythm: 0.873 })).toBe('99.8% / 87%');
     expect(readerScoreText({ notes: 1, rhythm: 0.9949 })).toBe('100% / 99%');
     expect(SHEET_READER.intro).toMatch(/real phone photos have not been measured/);

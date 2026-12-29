@@ -27,6 +27,12 @@ export interface Section {
   note?: string;
 }
 
+/**
+ * What the converter on a page takes and gives (components/seo/QuickTool.tsx): a song to MIDI, sheet music, the
+ * piano roll or a video; a recording to guitar tab; sheet music to MIDI; a MIDI file to a video.
+ */
+export type QuickToolKind = 'midi' | 'sheet' | 'roll' | 'video' | 'tab' | 'score-midi' | 'midi-video';
+
 /** A page written for one kind of search ("mp3 to midi", "synthesia video maker", ...). */
 export interface LandingPage {
   path: string;
@@ -40,6 +46,9 @@ export interface LandingPage {
   h1: string;
   /** the first paragraph: a direct, quotable answer to the search */
   answer: string;
+  /** the converter on the page */
+  tool: QuickToolKind;
+  /** the link in the page's HTML before the app has loaded (scripts/seo-prerender.ts) */
   cta: { label: string; to: string };
   stepsTitle: string;
   steps: Step[];

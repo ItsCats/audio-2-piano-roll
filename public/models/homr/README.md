@@ -243,9 +243,9 @@ The changes do not alter the results: on 8 test pages (two per category) the pro
 byte-identical MusicXML before and after them, with all three networks kept loaded and in low-memory mode;
 the paper cropping gives identical crops and pixels on all 18 photo and real pages.
 
-**Held-out pieces, compared with the Quick reader** (2026-11-13, production build, `tests/e2e/homr-prod.mjs`,
+**Held-out pieces, compared with the Quick reader the app had until 2026-12-29** (2026-11-13, production build, `tests/e2e/homr-prod.mjs`,
 3 threads, corners given for the photos): the 16 pieces an independent review generated for the Sheet Music
-Transformer reader (`public/models/omr/README.md`, "Held-out re-measurement"; keys, meters and textures the
+Transformer reader (removed from the app; its measurements are in this repository's history; keys, meters and textures the
 test set above lacks, engraved with Verovio), scored with the same scorer (`tests/e2e/omrScore.ts`, notes
 via the app's MusicXML import), mean over pieces:
 

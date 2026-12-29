@@ -208,7 +208,7 @@ export function JobProgress({
       )}
       {done && job.sheet && (
         <p className="mt-4 flex gap-2 text-[12.5px] text-ink-200">
-          <Info size={14} className="mt-0.5 shrink-0 text-warn" /> Read from sheet music{job.sheetReader === 'accurate' ? '' : ' (Beta)'}. Check the notes against your page.
+          <Info size={14} className="mt-0.5 shrink-0 text-warn" /> Read from sheet music. Check the notes against your page.
         </p>
       )}
       {job.warnings.length > 0 && (
@@ -240,11 +240,6 @@ export function JobProgress({
           {err && failedHere && !saveWithoutOld && (
             <Button variant="primary" onClick={() => void failedHere.retry()} icon={<RotateCcw size={15} />}>
               Try again
-            </Button>
-          )}
-          {err && failedHere?.retryQuick && (
-            <Button onClick={() => void failedHere.retryQuick!()} icon={<RotateCcw size={15} />}>
-              Use the Quick reader
             </Button>
           )}
           {err && failedHere?.retryFast && !saveWithoutOld && pianoModelSelected && (

@@ -5,6 +5,7 @@ import { App } from './App';
 import { installNewVersionReload } from './lib/newVersion';
 import { installAnalytics } from './lib/analytics';
 import { applySiteLook, forgetOldSkin } from './lib/siteLook';
+import { dropOldReaderCache } from './lib/omr/readers';
 import { applyReaderUrlFlags } from './lib/omr/homr/flags';
 
 // the site's look (lib/siteLook.ts), set before the first paint; never in the Studio
@@ -23,6 +24,9 @@ if (!import.meta.env.DEV) installAnalytics();
 // finished or cancelled video exports left in the browser's private storage by an earlier visit
 // (videos are downloaded, not kept there); files another open tab still uses are left alone
 setTimeout(() => void import('./lib/export/exportFiles').then((m) => m.cleanupExportFiles()).catch(() => {}), 5000);
+
+// the 24 MB of the old Quick sheet-music reader, removed from the app on 2026-12-29
+setTimeout(() => void dropOldReaderCache(), 6000);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
