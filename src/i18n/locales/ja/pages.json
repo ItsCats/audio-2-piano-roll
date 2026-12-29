@@ -166,7 +166,7 @@
  "Children": "お子さまについて",
  "{0} doesn’t ask anyone for their name, email address or other personal details, whatever their age. Making a share link doesn’t either. The only exceptions are a copyright notice, which needs the sender’s name and email, and an email you choose to add to a report.": "{0}は、年齢を問わず、名前、メールアドレス、その他の個人情報を尋ねません。共有リンクを作るときも同じです。例外は、送信者の名前とメールアドレスが必要な著作権侵害の通知と、報告に自分で書き添えたメールアドレスだけです。",
  "Changes": "変更",
- "If anything here changes, for example if we ever add a way to count visits, we will update this page before the change goes live and change the date at the top.": "ここに書かれた内容が変わる場合（たとえば、訪問を数える方法を追加する場合）は、変更を反映する前にこのページを更新し、上部の日付を変えます。",
+ "If anything here changes, we will update this page before the change goes live and change the date at the top.": "ここに書かれた内容が変わる場合は、変更を反映する前にこのページを更新し、上部の日付を変えます。",
  "Contact": "お問い合わせ",
  "If you need to tell us something privately, say so in the issue and we’ll reply with a private way to reach us.": "非公開で伝えたいことがある場合は、Issueにその旨を書いてください。非公開で連絡できる方法を返信します。",
  "By using {0} you agree to these terms. They are short, so please read them.": "{0}を使うと、この規約に同意したことになります。短いので、ぜひお読みください。",

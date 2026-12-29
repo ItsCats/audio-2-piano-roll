@@ -51,7 +51,7 @@ describe('addresses', () => {
     expect([inLang('/', 'ja'), inLang('/import?tab=midi', 'de'), inLang('/ja/import', 'ko'), inLang('/ja/', 'en')]).toEqual(['/ja/', '/de/import?tab=midi', '/ko/import', '/']);
     expect([langOfPath('/es'), langOfPath('/es/studio/1'), langOfPath('/essay'), langOfPath('/import')]).toEqual(['es', 'es', null, null]);
     expect([withoutLang('/ja'), withoutLang('/ko/import'), withoutLang('/compare')]).toEqual(['/', '/import', '/compare']);
-    expect([browserLang(['ko-KR', 'en']), browserLang(['fr', 'en-GB', 'de']), browserLang(['pt-BR'])]).toEqual(['ko', 'en', null]);
+    expect([browserLang(['ko-KR', 'en']), browserLang(['it', 'en-GB', 'de']), browserLang(['pt-BR']), browserLang(['it-IT'])]).toEqual(['ko', 'en', 'pt', null]);
   });
 
   it('the address decides; a language picked by hand opens old links in it', () => {
@@ -145,7 +145,7 @@ describe('search pages in each language', () => {
   it('English pages keep their addresses; the app’s own pages stay out of search', () => {
     const h = headIn(headFor('/import'), '/import', 'en');
     expect(h.canonical).toBe('https://piano2vision.com/import');
-    expect(h.alternates).toHaveLength(6);
+    expect(h.alternates).toHaveLength(LANGS.length + 1);
     expect(headIn(headFor('/studio/1'), '/studio/1', 'ja').alternates).toEqual([]);
     const map = sitemap('2026-12-29');
     expect(map.match(/<url>/g)).toHaveLength(PUBLIC_ROUTES.length * LANGS.length);

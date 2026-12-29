@@ -166,7 +166,7 @@
  "Children": "어린이",
  "{0} doesn’t ask anyone for their name, email address or other personal details, whatever their age. Making a share link doesn’t either. The only exceptions are a copyright notice, which needs the sender’s name and email, and an email you choose to add to a report.": "{0}에서는 나이와 관계없이 누구에게도 이름, 이메일 주소 또는 다른 개인정보를 묻지 않습니다. 공유 링크를 만들 때도 마찬가지입니다. 예외는 보내는 사람의 이름과 이메일이 필요한 저작권 통지와, 신고에 직접 추가하기로 선택한 이메일뿐입니다.",
  "Changes": "변경",
- "If anything here changes, for example if we ever add a way to count visits, we will update this page before the change goes live and change the date at the top.": "이 내용이 바뀌면, 예를 들어 방문을 세는 방법을 추가하게 되면, 변경이 적용되기 전에 이 페이지를 업데이트하고 맨 위의 날짜를 바꾸겠습니다.",
+ "If anything here changes, we will update this page before the change goes live and change the date at the top.": "이 내용이 바뀌면, 변경이 적용되기 전에 이 페이지를 업데이트하고 맨 위의 날짜를 바꾸겠습니다.",
  "Contact": "연락처",
  "If you need to tell us something privately, say so in the issue and we’ll reply with a private way to reach us.": "비공개로 알려야 할 내용이 있으면 이슈에 그렇게 적어 주세요. 비공개로 연락할 방법을 답변으로 알려 드리겠습니다.",
  "By using {0} you agree to these terms. They are short, so please read them.": "{0} 사용은 이 약관에 동의함을 뜻합니다. 짧으니 꼭 읽어 주세요.",

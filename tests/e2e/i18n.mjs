@@ -4,6 +4,7 @@
  *   node tests/e2e/i18n.mjs            a stand-in language with every message in ⟦brackets⟧: whatever shows English
  *                                      letters outside brackets is text the build step didn't find
  *   node tests/e2e/i18n.mjs --real     the real languages: pages open, no errors, nothing wider than a phone
+ *   [--langs ja,ko]                    only these
  *   [--shots DIR]                      a picture of each page
  */
 import path from 'node:path';
@@ -23,7 +24,7 @@ const ok = (c, msg, d) => {
   if (!c) failed++;
 };
 // names, units, codes and sample values that are the same in every language
-const SAME = /Piano2Vision|2Vision|MusicXML|MuseScore|Synthesia|YouTube|GitHub|MIDI|MP3|MP4|WAV|WebM|PDF|BPM|FPS|AGPL|Bach|Prelude|Chrome|Safari|Netlify|Cloudflare|https?:\S+|\S+@\S+|\bCtrl\b|\bEsc\b|Alt\+\S+|Shift\+\S+|\bMIT\b|\bISC\b|[A-Z][\w-]*-\d[\w.]*(?:-\w+)?|MIT-CMU|Slakh2100|AnthemScore|SCNet|homr|Inter|Cinzel|TensorFlow\.js|three\.js|alphaTab|@tonejs\/midi|\bidb\b|OpenSheetMusicDisplay|svg2pdf\.js|fflate|yt-dlp|FFmpeg|python-multipart|Demucs|mir_eval & librosa|[\d.]+\/min|#[0-9a-f]{6}|日本語|Español|Deutsch|English/g;
+const SAME = /Piano2Vision|2Vision|MusicXML|MuseScore|Synthesia|YouTube|GitHub|MIDI|MP3|MP4|WAV|WebM|PDF|BPM|FPS|AGPL|Bach|Prelude|Chrome|Safari|Netlify|Cloudflare|https?:\S+|\S+@\S+|\bCtrl\b|\bEsc\b|Alt\+\S+|Shift\+\S+|\bMIT\b|\bISC\b|[A-Z][\w-]*-\d[\w.]*(?:-\w+)?|MIT-CMU|Slakh2100|AnthemScore|SCNet|homr|Inter|Cinzel|TensorFlow\.js|three\.js|alphaTab|@tonejs\/midi|\bidb\b|OpenSheetMusicDisplay|svg2pdf\.js|fflate|yt-dlp|FFmpeg|python-multipart|Demucs|mir_eval & librosa|[\d.]+\/min|#[0-9a-f]{6}|日本語|Español|Deutsch|Français|Português|English/g;
 const left = new Map();
 /** every visible text and label outside brackets */
 const read = async (page, where) => {
@@ -45,7 +46,7 @@ const read = async (page, where) => {
     if (/[A-Za-z]{3}/.test(r.replace(SAME, ' ')) && !left.has(attr + r.trim())) left.set(attr + r.trim().slice(0, 140), where);
   }
 };
-const langs = real ? ['ja', 'es', 'de', 'ko'] : ['de'];
+const langs = real ? (process.argv.includes('--langs') ? process.argv[process.argv.indexOf('--langs') + 1].split(',') : ['ja', 'es', 'de', 'fr', 'pt', 'ko']) : ['de'];
 const PAGES = ['', 'import', 'import?tab=sheet', 'import?tab=computer', 'import?tab=record', 'import?tab=write', 'import?tab=midi', 'library', 'settings', 'accuracy', 'credits', 'privacy', 'terms', 'copyright', 'mp3-to-midi', 'audio-to-guitar-tab', 'compare', 'nothing-here'];
 try {
   await Promise.all(

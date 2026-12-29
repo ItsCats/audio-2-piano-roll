@@ -2817,7 +2817,7 @@
   "Children": "src/pages/Legal.tsx",
   "{0} doesn’t ask anyone for their name, email address or other personal details, whatever their age. Making a share link doesn’t either. The only exceptions are a copyright notice, which needs the sender’s name and email, and an email you choose to add to a report.": "src/pages/Legal.tsx",
   "Changes": "src/pages/Legal.tsx",
-  "If anything here changes, for example if we ever add a way to count visits, we will update this page before the change goes live and change the date at the top.": "src/pages/Legal.tsx",
+  "If anything here changes, we will update this page before the change goes live and change the date at the top.": "src/pages/Legal.tsx",
   "Contact": "src/pages/Legal.tsx",
   "If you need to tell us something privately, say so in the issue and we’ll reply with a private way to reach us.": "src/pages/Legal.tsx",
   "By using {0} you agree to these terms. They are short, so please read them.": "src/pages/Legal.tsx",

@@ -285,8 +285,9 @@ html.p2v-games-open #root {
     display: none;
   }
 }
-/* German words are long */
-:root:lang(de) :is(p, li, h1, h2, h3, h4, dd, td, th, label) {
+/* long words: cut at the end of a line in running text, but in headings only in German */
+:root:is(:lang(de), :lang(fr), :lang(pt)) :is(p, li, dd, td, th, label),
+:root:lang(de) :is(h1, h2, h3, h4) {
   hyphens: auto;
   overflow-wrap: break-word;
 }
