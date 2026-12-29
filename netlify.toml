@@ -118,6 +118,38 @@
   to = "/app.html"
   status = 200
 [[redirects]]
+  from = "/fr/studio"
+  to = "/app.html"
+  status = 200
+[[redirects]]
+  from = "/fr/studio/*"
+  to = "/app.html"
+  status = 200
+[[redirects]]
+  from = "/fr/library"
+  to = "/app.html"
+  status = 200
+[[redirects]]
+  from = "/fr/settings"
+  to = "/app.html"
+  status = 200
+[[redirects]]
+  from = "/pt/studio"
+  to = "/app.html"
+  status = 200
+[[redirects]]
+  from = "/pt/studio/*"
+  to = "/app.html"
+  status = 200
+[[redirects]]
+  from = "/pt/library"
+  to = "/app.html"
+  status = 200
+[[redirects]]
+  from = "/pt/settings"
+  to = "/app.html"
+  status = 200
+[[redirects]]
   from = "/ko/studio"
   to = "/app.html"
   status = 200
@@ -365,6 +397,16 @@
     Cross-Origin-Embedder-Policy = "credentialless"
 [[headers]]
   for = "/de/*"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Embedder-Policy = "credentialless"
+[[headers]]
+  for = "/fr/*"
+  [headers.values]
+    Cross-Origin-Opener-Policy = "same-origin"
+    Cross-Origin-Embedder-Policy = "credentialless"
+[[headers]]
+  for = "/pt/*"
   [headers.values]
     Cross-Origin-Opener-Policy = "same-origin"
     Cross-Origin-Embedder-Policy = "credentialless"

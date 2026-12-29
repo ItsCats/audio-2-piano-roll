@@ -717,7 +717,7 @@ export default function StudioPage() {
               value={song.title}
               onChange={(e) => useStudio.getState().updateSong({ title: e.target.value })}
               aria-label="Song title"
-              className="focus-ring min-w-0 truncate rounded-md bg-transparent px-1 text-[15px] md:min-w-16 font-semibold text-ink-50 hover:bg-ink-800"
+              className="focus-ring min-w-0 truncate rounded-md bg-transparent px-1 text-[15px] md:min-w-12 font-semibold text-ink-50 hover:bg-ink-800"
               style={{ width: `${Math.min(36, Math.max(8, song.title.length + 1))}ch` }}
             />
             {song.transcription.estimated ? (

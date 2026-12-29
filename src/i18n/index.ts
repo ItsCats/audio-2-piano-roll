@@ -118,6 +118,8 @@ const load: Record<Exclude<Lang, 'en'>, () => Promise<{ default: Messages }>> = 
   ja: () => import('virtual:i18n/ja'),
   es: () => import('virtual:i18n/es'),
   de: () => import('virtual:i18n/de'),
+  fr: () => import('virtual:i18n/fr'),
+  pt: () => import('virtual:i18n/pt'),
   ko: () => import('virtual:i18n/ko'),
 };
 

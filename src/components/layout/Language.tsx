@@ -41,6 +41,8 @@ const OFFER: Record<Exclude<Lang, 'en'>, { text: string; go: string; close: stri
   ja: { text: 'このサイトは日本語でご利用いただけます。', go: '日本語で見る', close: '閉じる' },
   es: { text: 'Este sitio está disponible en español.', go: 'Ver en español', close: 'Cerrar' },
   de: { text: 'Diese Website gibt es auch auf Deutsch.', go: 'Auf Deutsch ansehen', close: 'Schließen' },
+  fr: { text: 'Ce site est disponible en français.', go: 'Voir en français', close: 'Fermer' },
+  pt: { text: 'Este site está disponível em português.', go: 'Ver em português', close: 'Fechar' },
   ko: { text: '이 사이트를 한국어로 이용할 수 있습니다.', go: '한국어로 보기', close: '닫기' },
 };
 

@@ -251,8 +251,7 @@ function Privacy() {
 
       <Part title="Changes">
         <p>
-          If anything here changes, for example if we ever add a way to count visits, we will update this page before the change goes live and change
-          the date at the top.
+          If anything here changes, we will update this page before the change goes live and change the date at the top.
         </p>
       </Part>
 
