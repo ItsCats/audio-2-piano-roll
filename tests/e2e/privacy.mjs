@@ -1,7 +1,7 @@
 /**
  * The privacy promise, checked in a browser: playing the demo song and opening the main pages
  * sends no request to any host other than the site itself, and sets no cookies.
- * The allow-list for this path is empty. If this fails, either fix the request or update the
+ * The allow-list for this path is empty (only the file host of VITE_FILES_URL, when that is set). If this fails, either fix the request or update the
  * Privacy page (src/pages/Legal.tsx) first and then this test.
  * (A processing server set in Settings, or built in with VITE_PROCESSING_URL, does contact another
  * host by design; the Privacy page says so. It is not on this path.)
@@ -20,8 +20,8 @@ try {
   process.exit(2);
 }
 
-/** other hosts this path may contact: none */
-const ALLOWED_HOSTS = [];
+/** other hosts this path may contact: only the file host, when the build has one (the Privacy page names it) */
+const ALLOWED_HOSTS = process.env.VITE_FILES_URL ? [new URL(process.env.VITE_FILES_URL).hostname] : [];
 
 const PORT = 5186;
 const distArg = process.argv.find((a) => a === '--dist' || a.startsWith('--dist='));

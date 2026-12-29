@@ -9,6 +9,7 @@
  * (index.ts also terminates the worker after an idle spell: a WASM memory never shrinks while its
  * instance lives, so only terminating the worker gives the ~600 MB back).
  */
+import { fetchBig, stopMirror } from '../bigFiles';
 import * as ort from 'onnxruntime-web/wasm';
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { PTI_OUTPUTS, PTI_PITCHES, PTI_SEGMENT_FRAMES, PTI_SEGMENT_SAMPLES, deframedLength, downloadFailedMessage, placeSegment, planSegments, segmentInput } from './protocol';
@@ -60,7 +61,7 @@ async function loadModel(
   for (const u of urls) {
     let res: Response;
     try {
-      res = await fetch(u);
+      res = await fetchBig(u);
     } catch (err) {
       throw new Error(downloadFailedMessage(expectedBytes), { cause: err });
     }
@@ -90,7 +91,11 @@ async function loadModel(
   onBytes(got, got);
   const bytes = await new Blob(chunks as BlobPart[]).arrayBuffer();
   chunks.length = 0;
-  if (sha256 && (await sha256Hex(bytes)) !== sha256) throw new Error('The piano model download was corrupted. Please try again.');
+  // the copy on the file host was wrong (bigFiles.ts): once more, from this site
+  if (sha256 && (await sha256Hex(bytes)) !== sha256) {
+    if (stopMirror()) return loadModel(url, parts, sha256, expectedBytes, onBytes, prefix);
+    throw new Error('The piano model download was corrupted. Please try again.');
+  }
   if (cache) await cache.put(url, new Response(bytes, { headers: { 'content-type': 'application/octet-stream' } })).catch(() => undefined);
   return { bytes, fromCache: false };
 }

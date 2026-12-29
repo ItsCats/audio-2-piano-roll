@@ -9,6 +9,7 @@
  * playing), suspended when nothing has sounded for a while (a running context keeps an audio thread
  * busy while the import needs the processor) and closed when the instrument closes.
  */
+import { fetchBig } from '../bigFiles';
 import { audioSessionForEffects } from '../audio/audioSession';
 import { loadManifest } from '../audio/sampleLibrary';
 import type { GuitarSound } from '../guitar/types';
@@ -150,7 +151,7 @@ export function createPianoAudio(muted: boolean): PianoAudio {
             while (next < todo.length && !host.closed()) {
               const z = todo[next++];
               try {
-                const res = await fetch(SAMPLE_BASE + z.file);
+                const res = await fetchBig(SAMPLE_BASE + z.file);
                 if (!res.ok) continue;
                 const buffer = await ctx.decodeAudioData(await res.arrayBuffer());
                 zones.push({ midi: z.midi, buffer, offset: leadingSilence(buffer) });

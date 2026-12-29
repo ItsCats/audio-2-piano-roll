@@ -5,6 +5,7 @@
  * checked by sha256), computes the CQT feature, runs the 5 s windows and returns the notes
  * (pipeline.ts). The session is kept for the next job unless the request says `release`.
  */
+import { fetchBig, stopMirror } from '../../bigFiles';
 import * as ort from 'onnxruntime-web/wasm';
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { runGuitarPipeline } from './pipeline';
@@ -46,7 +47,7 @@ async function loadModel(req: GuitarRunRequest, onBytes: (loaded: number, total:
     let res: Response;
     try {
       // (no-store: the pieces are cached whole in the Cache API, a second HTTP-cache copy would only cost space)
-      res = await fetch(u, { cache: 'no-store' });
+      res = await fetchBig(u, { cache: 'no-store' });
     } catch (err) {
       throw new Error(guitarDownloadFailed(expected), { cause: err });
     }
@@ -72,7 +73,11 @@ async function loadModel(req: GuitarRunRequest, onBytes: (loaded: number, total:
   onBytes(got, got);
   const bytes = await new Blob(chunks as BlobPart[]).arrayBuffer();
   chunks.length = 0;
-  if ((await sha256Hex(bytes)) !== sha256) throw new Error('The guitar model download was damaged. Please try again.');
+  // the copy on the file host was wrong (bigFiles.ts): once more, from this site
+  if ((await sha256Hex(bytes)) !== sha256) {
+    if (stopMirror()) return loadModel(req, onBytes);
+    throw new Error('The guitar model download was damaged. Please try again.');
+  }
   if (cache) await cache.put(url, new Response(bytes, { headers: { 'content-type': 'application/octet-stream' } })).catch(() => undefined);
   return { bytes, fromCache: false };
 }

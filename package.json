@@ -21,6 +21,7 @@
     "test:e2e:guitar": "node tests/e2e/guitar.mjs",
     "test:e2e:share": "node tests/e2e/share.mjs",
     "test:e2e:share-admin": "node tests/e2e/share-admin.mjs",
+    "test:e2e:file-host": "node tests/e2e/file-host.mjs",
     "test:e2e:stuck-audio": "node tests/e2e/stuck-audio.mjs"
   },
   "engines": {
