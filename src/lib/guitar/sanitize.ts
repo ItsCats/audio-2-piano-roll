@@ -54,6 +54,15 @@ function note(n: unknown, tuning: number[], capo: number): GuitarNote | null {
     if (finite(out.conf)) out.conf = Math.max(0, Math.min(1, out.conf));
     else delete out.conf;
   }
+  if ('how' in out) {
+    const h = out.how as unknown;
+    const list = (x: unknown, lo: number, hi: number, max: number) => (Array.isArray(x) && x.length && x.length <= max && x.every(finite) ? (x as number[]).map((v) => Math.max(lo, Math.min(hi, v))) : null);
+    const env = isObj(h) ? list(h.env, -60, 6, 400) : null;
+    const cents = isObj(h) ? list(h.cents, -500, 500, 1000) : null;
+    const how = { ...(env ? { env } : {}), ...(cents ? { cents } : {}), ...(isObj(h) && h.legato === true ? { legato: true as const } : {}) };
+    if (Object.keys(how).length) out.how = how;
+    else delete out.how;
+  }
   if ('bend' in out) {
     const b = out.bend as unknown;
     if (isObj(b) && finite(b.amount) && b.amount > 0 && b.amount <= 4 && finite(b.at) && b.at >= 0 && b.at < dur) {

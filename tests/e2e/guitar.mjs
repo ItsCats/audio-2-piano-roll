@@ -251,10 +251,10 @@ try {
   const levels = () =>
     page.evaluate(() => {
       const p = window.__pv.getPlayer();
-      return { original: +p.originalGain.gain.value.toFixed(2), guitar: +p.altVoice.out.gain.value.toFixed(2), apart: Math.abs((p.originalEl?.currentTime ?? 99) - p.getTime()) };
+      return { original: +p.originalGain.gain.value.toFixed(2), guitar: +p.altVoice.out.gain.value.toFixed(2), onClock: !!p.track && !p.originalEl };
     });
   const lv1 = await levels();
-  ok(lv1.original > 0.5 && lv1.guitar === 0 && lv1.apart < 0.3, 'Guitar view: the recording plays, in step with the tab', lv1);
+  ok(lv1.original > 0.5 && lv1.guitar === 0 && lv1.onClock, 'Guitar view: the recording plays, on the notes’ own clock', lv1);
   ok(guitarRecs.length === 0, 'Guitar sound: nothing is downloaded while the recording plays', guitarRecs.length);
   await page.getByTestId('guitar-source').getByRole('radio', { name: 'Guitar' }).click();
   await sleep(500);

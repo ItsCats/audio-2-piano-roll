@@ -14,6 +14,7 @@
  * string (Guitab's STRINGS = [6, 5, 4, 3, 2, 1]); string numbers in the result are 1 = high e.
  */
 import type { NoteBend } from './bends';
+import type { NoteExpression } from './expression';
 /** frames per second of the feature and the model's outputs (22.05 kHz, hop 256; equal to cqt.ts CQT_FPS, kept apart so this file needs no CQT constants) */
 export const FPS = 22050 / 256;
 
@@ -45,6 +46,8 @@ export interface RawGuitarNote {
   fretConf?: number;
   /** a bend heard on the note (bends.ts) */
   bend?: NoteBend;
+  /** how it was played (expression.ts) */
+  how?: NoteExpression;
 }
 
 export interface TabProbs {

@@ -14,7 +14,8 @@ import { estimateTempo } from '../music/beats';
 import { buildSong } from '../songs';
 import { newId } from '../storage/db';
 import type { Song, SongSource, TranscriptionInfo } from '../music/types';
-import type { GuitarNote, GuitarPart, GuitarSound } from './types';
+import type { GuitarNote, GuitarPart, GuitarSound, NoteHow } from './types';
+import type { NoteExpression } from './transcribe/expression';
 import { STANDARD_TUNING } from './tuning';
 import { assignFingers } from './fingering';
 import { guitarToPiano } from './convert';
@@ -106,15 +107,35 @@ export function notesFromModel(raw: readonly RawGuitarNote[]): GuitarNote[] {
     id: i + 1,
     midi: n.pitch,
     start: Math.round(n.onset * 1e4) / 1e4,
-    dur: Math.max(0.03, Math.round((n.offset - n.onset) * 1e4) / 1e4),
-    vel: Math.round((0.55 + 0.4 * Math.max(0, Math.min(1, n.score))) * 100) / 100,
+    dur: heardLength((n.how?.offset ?? n.offset) - n.onset, n.bend),
+    // how loud it was played; without that, how sure the model was (all notes about alike)
+    vel: n.how ? velocityOf(n.how.db) : Math.round((0.55 + 0.4 * Math.max(0, Math.min(1, n.score))) * 100) / 100,
     string: n.string,
     fret: n.fret,
     // how sure the model is of the fret (the "check this note" cue)
     conf: Math.round(Math.max(0, Math.min(1, n.fretConf ?? n.score)) * 100) / 100,
+    ...howOf(n.how),
     ...(n.bend ? { bend: { amount: n.bend.amount, at: Math.round(n.bend.at * 1e3) / 1e3, ...(n.bend.release !== undefined ? { release: Math.round(n.bend.release * 1e3) / 1e3 } : {}) } } : {}),
   }));
   return assignFingers(notes);
+}
+
+/** A note's length (s): as heard, but never ending before its bend does. */
+export function heardLength(seconds: number, bend?: { at: number; release?: number }): number {
+  const least = bend ? (bend.release ?? bend.at) + 0.05 : 0.03;
+  return Math.max(0.03, Math.round(Math.max(least, seconds) * 1e4) / 1e4);
+}
+
+/** What was heard of a note, as it is stored (nothing when there is nothing to say). */
+export function howOf(h: NoteExpression | undefined): { how?: NoteHow } {
+  if (!h || !(h.env.length || h.cents || h.legato)) return {};
+  return { how: { ...(h.env.length ? { env: h.env } : {}), ...(h.cents ? { cents: h.cents } : {}), ...(h.legato ? { legato: true as const } : {}) } };
+}
+
+/** The velocity the guitar sound (synth.ts: gain 0.25 + 0.75 v²) plays at a level `db` under the loudest notes. */
+export function velocityOf(db: number): number {
+  const gain = 10 ** (Math.max(-12, db) / 20);
+  return Math.round(Math.sqrt(Math.max(0.01, (gain - 0.25) / 0.75)) * 100) / 100;
 }
 
 export async function transcribeGuitar(blob: Blob, opts: GuitarImportOptions): Promise<GuitarImportResult> {

@@ -23,7 +23,8 @@
     "test:e2e:share-admin": "node tests/e2e/share-admin.mjs",
     "test:e2e:file-host": "node tests/e2e/file-host.mjs",
     "test:e2e:quick-tool": "node tests/e2e/quick-tool.mjs",
-    "test:e2e:stuck-audio": "node tests/e2e/stuck-audio.mjs"
+    "test:e2e:stuck-audio": "node tests/e2e/stuck-audio.mjs",
+    "test:e2e:original-audio": "node tests/e2e/original-audio.mjs"
   },
   "engines": {
     "node": ">=20"

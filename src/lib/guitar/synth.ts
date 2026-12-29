@@ -3,6 +3,9 @@
  * distorted, each its own set of recorded notes (samples.ts). The electric sets were recorded through an amp,
  * so they only get gentle compression and a room here. Until the recordings have loaded (the first second or
  * two), or when they can't, our own strings (pluck.ts) play: the electric ones through a simulated amp.
+ * A note transcribed from a recording is played as it was played there (GuitarNote.how): its level follows the
+ * recording's fade, its pitch the recorded vibrato, bends and slides, and a note that was hammered on, pulled
+ * off or slid to goes on from the string already ringing instead of being picked again.
  * A new note on a string stops the note still ringing on that string (one string plays one note), a note's
  * end damps it; the volume comes after the tone, so the simulated amp's drive doesn't change with it. The
  * output is delayed by the piano engine's 12 ms so the player's visual-latency compensation fits it too.
@@ -10,7 +13,8 @@
  */
 import { renderElectric, renderPluck } from './pluck';
 import type { PlayerVoice } from '../audio/player';
-import type { GuitarSound } from './types';
+import type { GuitarSound, NoteHow } from './types';
+import { CENTS_STEP, ENV_STEP } from './transcribe/expression';
 import { loadGuitarSamples, pickSample, type GuitarSampleNote, type LoadedGuitarSample } from './samples';
 import { isPhoneOrTablet, pageDeviceInfo } from '../transcription/backendChoice';
 
@@ -190,12 +194,69 @@ function buildChain(ctx: BaseAudioContext, sound: GuitarSound): Chain {
   return { input, sampleInput, output, nodes };
 }
 
+/** how far the follow-the-recording gain may go from the recorded note's own fade (dB) */
+const FOLLOW_MIN = -30;
+const FOLLOW_MAX = 10;
+/** a hammer-on or a short slide: the time the string takes to its new pitch (s) */
+const LEGATO_GLIDE = 0.022;
+/** a note this soon after the one before on its string (s) can go on from it */
+const LEGATO_GAP = 0.08;
+/** the strongest pitch change one ringing recording is stretched to (semitones) */
+const LEGATO_MAX = 5;
+
+/** A sound's own level over time (dB against its loudest start), every ENV_STEP. */
+function ownLevel(b: AudioBuffer, offset: number): Float32Array {
+  const d = b.getChannelData(0);
+  const step = Math.round(b.sampleRate * ENV_STEP);
+  const from = Math.round(offset * b.sampleRate);
+  const n = Math.max(1, Math.floor((d.length - from) / step));
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let s = 0;
+    for (let k = 0; k < step; k += 3) s += d[from + i * step + k] ** 2;
+    out[i] = 10 * Math.log10((3 * s) / step + 1e-9);
+  }
+  const top = Math.max(...out.subarray(0, 3));
+  for (let i = 0; i < n; i++) out[i] -= top;
+  return out;
+}
+
+/** Drops what is scheduled from `t` on, going on from the value reached there (Firefox: from the last one set). */
+function hold(p: AudioParam, t: number): void {
+  const q = p as AudioParam & { cancelAndHoldAtTime?: (t: number) => void };
+  if (q.cancelAndHoldAtTime) q.cancelAndHoldAtTime(t);
+  else p.cancelScheduledValues(t);
+}
+
+const gainOf = (velocity: number): number => {
+  const v = Math.max(0.05, Math.min(1, velocity));
+  return 0.25 + 0.75 * v * v;
+};
+
+/** A note as the synth needs it: the tab's note, or only its string and pitch (free play). */
+export interface SynthNote {
+  id: number;
+  string: number;
+  midi: number;
+  start?: number;
+  dur?: number;
+  bend?: { amount: number; at: number; release?: number };
+  how?: NoteHow;
+}
+
 interface Voice {
   src: AudioBufferSourceNode;
   gain: GainNode;
   string: number;
   midi: number;
   tag: number;
+  /** the pitch the source plays at `rate` */
+  root: number;
+  rate: number;
+  /** the rate its last note ends at (where a hammer-on starts from) */
+  last: number;
+  begun: number;
+  level: Float32Array | null;
 }
 
 /** how long a bend's glide takes when it plays (s) */
@@ -229,6 +290,14 @@ export class GuitarSynth implements PlayerVoice {
   /** counts the notes played at each pitch, so repeated notes take turns between the takes */
   private turns = new Map<number, number>();
   private bendOf = new Map<number, { amount: number; at: number; release?: number }>();
+  /** the song's playback speed: a note's fade, bends and vibrato are in song time (the player sets it) */
+  speed: () => number = () => 1;
+  /** how each note was played in the recording, by id */
+  private howOf = new Map<number, NoteHow>();
+  /** notes that go on into the next one on their string (its id), and back */
+  private into = new Map<number, number>();
+  private from = new Map<number, number>();
+  private levels = new WeakMap<AudioBuffer, Float32Array>();
   private warmTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
@@ -307,9 +376,21 @@ export class GuitarSynth implements PlayerVoice {
    * render the notes' fallback sounds ahead of time (a song); off for free play, where only the notes
    * actually played are rendered, when played.
    */
-  setStrings(notes: readonly { id: number; string: number; midi: number; bend?: { amount: number; at: number; release?: number } }[], warm = true): void {
+  setStrings(notes: readonly SynthNote[], warm = true): void {
     this.stringOf = new Map(notes.map((n) => [n.id, n.string]));
     this.bendOf = new Map(notes.filter((n) => n.bend).map((n) => [n.id, n.bend!]));
+    this.howOf = new Map(notes.filter((n) => n.how).map((n) => [n.id, n.how!]));
+    this.into.clear();
+    this.from.clear();
+    const last = new Map<number, SynthNote>();
+    for (const n of [...notes].sort((a, b) => (a.start ?? 0) - (b.start ?? 0))) {
+      const p = last.get(n.string);
+      if (n.how?.legato && p?.start !== undefined && n.start !== undefined && n.start - p.start - (p.dur ?? 0) < LEGATO_GAP && Math.abs(n.midi - p.midi) <= LEGATO_MAX) {
+        this.into.set(p.id, n.id);
+        this.from.set(n.id, p.id);
+      }
+      last.set(n.string, n);
+    }
     this.parts = warm ? notes : [];
     this.warm();
   }
@@ -364,7 +445,7 @@ export class GuitarSynth implements PlayerVoice {
   private stop(v: Voice, when: number, tau = DAMP): void {
     const t = Math.max(when, this.ctx.currentTime);
     try {
-      v.gain.gain.cancelScheduledValues(t);
+      hold(v.gain.gain, t);
       v.gain.gain.setTargetAtTime(0, t, tau);
       v.src.stop(t + tau * 8);
     } catch {
@@ -376,14 +457,25 @@ export class GuitarSynth implements PlayerVoice {
 
   noteOn(midi: number, velocity: number, time: number, tag = -1): void {
     const string = this.stringOf.get(tag) ?? -midi;
+    const how = this.howOf.get(tag);
+    const start = Math.max(time, this.ctx.currentTime);
+    const before = this.from.get(tag);
+    const ringing = before !== undefined ? this.byTag.get(before) : undefined;
+    if (ringing && Math.abs(midi - ringing.root) <= LEGATO_MAX + 2) {
+      // not picked: the ringing string goes to the new pitch
+      this.byTag.delete(ringing.tag);
+      ringing.tag = tag;
+      ringing.midi = midi;
+      this.byTag.set(tag, ringing);
+      this.play(ringing, midi, velocity, start, tag, how, LEGATO_GLIDE);
+      return;
+    }
     for (const v of [...this.voices]) if (v.string === string) this.stop(v, time, 0.012);
     const src = this.ctx.createBufferSource();
     const gain = this.ctx.createGain();
-    const vel = Math.max(0.05, Math.min(1, velocity));
-    gain.gain.value = 0.25 + 0.75 * vel * vel;
     const turn = this.turns.get(midi) ?? 0;
     this.turns.set(midi, turn + 1);
-    const pick = this.samples && this.chain ? pickSample(this.samples.notes, midi, vel, turn) : null;
+    const pick = this.samples && this.chain ? pickSample(this.samples.notes, midi, velocity, turn) : null;
     const rec = pick && this.samples!.byFile.get(pick.note.file);
     let offset = 0;
     if (rec && pick) {
@@ -395,37 +487,73 @@ export class GuitarSynth implements PlayerVoice {
       src.buffer = this.buffer(midi, string > 0 ? string : 0);
       src.connect(gain).connect(this.strings);
     }
-    const v: Voice = { src, gain, string, midi, tag };
+    let level = how?.env ? (this.levels.get(src.buffer!) ?? null) : null;
+    if (how?.env && !level) this.levels.set(src.buffer!, (level = ownLevel(src.buffer!, offset)));
+    const v: Voice = { src, gain, string, midi, tag, root: midi, rate: src.playbackRate.value, last: src.playbackRate.value, begun: start, level };
     src.onended = () => {
       this.voices.delete(v);
       this.live.delete(v);
-      if (this.byTag.get(tag) === v) this.byTag.delete(tag);
+      if (this.byTag.get(v.tag) === v) this.byTag.delete(v.tag);
       gain.disconnect();
     };
-    const start = Math.max(time, this.ctx.currentTime);
-    const bend = this.bendOf.get(tag);
-    if (bend) {
-      // the playback rate glides up by the bend (about 0.12 s, like a hand) and back down at the release
-      const base = src.playbackRate.value;
-      const up = base * Math.pow(2, bend.amount / 12);
-      const t0 = time + bend.at;
-      const p = src.playbackRate;
-      if (t0 >= start) {
-        p.setValueAtTime(base, t0);
-        p.linearRampToValueAtTime(up, t0 + BEND_GLIDE);
-      } else p.setValueAtTime(up, start);
-      if (bend.release !== undefined && time + bend.release > start) {
-        p.setValueAtTime(up, Math.max(start, time + bend.release));
-        p.linearRampToValueAtTime(base, Math.max(start, time + bend.release) + BEND_GLIDE);
-      }
-    }
+    this.play(v, midi, velocity, start, tag, how, 0);
     src.start(start, offset);
     this.voices.add(v);
     this.live.add(v);
     if (tag >= 0) this.byTag.set(tag, v);
   }
 
+  /** The voice's level and pitch from `t0` on for one note: as it was played in the recording, or plain with its bend. */
+  private play(v: Voice, midi: number, velocity: number, t0: number, tag: number, how: NoteHow | undefined, glide: number): void {
+    const g = v.gain.gain;
+    const p = v.src.playbackRate;
+    const x = 1 / Math.max(0.05, this.speed());
+    if (glide) {
+      hold(g, t0);
+      hold(p, t0);
+    }
+    const loud = gainOf(velocity);
+    const base = v.rate * 2 ** ((midi - v.root) / 12);
+    // level: the recording's fade, over the sound's own
+    const level = v.level;
+    const at = (t: number, db: number) => {
+      const own = level ? level[Math.min(level.length - 1, Math.max(0, Math.floor(((t - v.begun) * base) / ENV_STEP)))] : 0;
+      return loud * 10 ** (Math.max(FOLLOW_MIN, Math.min(FOLLOW_MAX, db - own)) / 20);
+    };
+    const env = how?.env;
+    if (glide) g.linearRampToValueAtTime(env ? at(t0 + glide, env[0]) : loud, t0 + glide);
+    else g.setValueAtTime(loud, t0);
+    if (env && level) for (let k = 1; k < env.length; k++) g.linearRampToValueAtTime(at(t0 + k * ENV_STEP * x, env[k]), t0 + k * ENV_STEP * x);
+    // pitch
+    if (glide) {
+      p.setValueAtTime(v.last, t0);
+      p.linearRampToValueAtTime(base, t0 + glide);
+    }
+    v.last = base;
+    const bend = this.bendOf.get(tag);
+    if (how?.cents) {
+      v.last = base * 2 ** (how.cents[how.cents.length - 1] / 1200);
+      if (!glide) p.setValueAtTime(base * 2 ** (how.cents[0] / 1200), t0);
+      how.cents.forEach((c, k) => {
+        const t = t0 + k * CENTS_STEP * x;
+        if (t > t0 + glide) p.linearRampToValueAtTime(base * 2 ** (c / 1200), t);
+      });
+    } else if (bend) {
+      // the playback rate glides up by the bend (about 0.12 s, like a hand) and back down at the release
+      const up = base * Math.pow(2, bend.amount / 12);
+      const up0 = t0 + bend.at * x;
+      p.setValueAtTime(base, up0);
+      p.linearRampToValueAtTime(up, up0 + BEND_GLIDE);
+      if (bend.release !== undefined) {
+        p.setValueAtTime(up, t0 + bend.release * x);
+        p.linearRampToValueAtTime(base, t0 + bend.release * x + BEND_GLIDE);
+      }
+    }
+  }
+
   noteOff(midi: number, time: number, tag = -1): void {
+    // the string goes on into the next note
+    if (this.into.has(tag)) return;
     const v = tag >= 0 ? this.byTag.get(tag) : [...this.voices].find((x) => x.midi === midi);
     if (v) this.stop(v, time);
   }

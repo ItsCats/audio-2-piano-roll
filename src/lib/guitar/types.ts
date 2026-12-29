@@ -35,6 +35,18 @@ export interface GuitarNote {
    * the note before the bend, as in tab ("7b9").
    */
   bend?: GuitarBend;
+  /** how the note was played in the recording (transcribe/expression.ts): the guitar sound follows it */
+  how?: NoteHow;
+}
+
+/** (seconds are song time: they stretch with the playback speed) */
+export interface NoteHow {
+  /** level over time against the note's start (dB), every 1/16 s */
+  env?: number[];
+  /** pitch over time against the fret (cents), every 1/40 s: vibrato, bends, slides; absent when it stays put */
+  cents?: number[];
+  /** hammered on, pulled off or slid to from the note before on the same string: no pick */
+  legato?: true;
 }
 
 export interface GuitarBend {

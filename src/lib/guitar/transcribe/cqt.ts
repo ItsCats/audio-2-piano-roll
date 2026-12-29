@@ -32,7 +32,7 @@ export const CQT_BINS = CQT.n_bins;
 export const CQT_FPS = CQT_SR / CQT_HOP;
 
 /** In-place radix-2 complex FFT of a fixed power-of-two size. */
-class FFT {
+export class FFT {
   private rev: Uint32Array;
   private cos: Float64Array;
   private sin: Float64Array;

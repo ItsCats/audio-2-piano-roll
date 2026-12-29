@@ -144,6 +144,11 @@ input[type='color']::-moz-color-swatch {
   border-radius: 6px;
 }
 
+/* the admin Usage charts: imports and exports (checked for color blindness and contrast on both backgrounds) */
+.usage {
+  --use-import: #3fa271;
+  --use-export: #b183e6;
+}
 .panel {
   background: var(--color-ink-850);
   border: 1px solid var(--color-ink-700);

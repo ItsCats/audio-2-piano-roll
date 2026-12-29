@@ -479,6 +479,22 @@ function usePlayerSync() {
     voice?.setVolume(plays === 'original' ? 0 : guitarVolume);
     getPlayer().setOriginalMix(guitar ? (plays === 'guitar' ? 0 : guitarVolume) : null);
   }, [voice, guitarVolume, guitarSource, hasRecording, guitar, audioBuild]);
+  // a tab made before the guitar sound followed the recording: listened to once, when that sound is first wanted
+  const wantsHow = !!guitar && hasRecording && guitarSource !== 'original';
+  useEffect(() => {
+    if (!wantsHow || !songId) return;
+    const stop = new AbortController();
+    void loadGuitar().then(async (m) => {
+      const part = m.needsHearing(useStudio.getState().song?.guitar);
+      const blob = part && (await getAudio(songId));
+      if (!part || !blob || stop.signal.aborted) return;
+      const patch = await m.hearHow(blob, part, stop.signal);
+      const now = useStudio.getState().song;
+      if (!patch || stop.signal.aborted || now?.id !== songId || !now.guitar) return;
+      useStudio.getState().updateSong({ guitar: patch(now.guitar) });
+    });
+    return () => stop.abort();
+  }, [wantsHow, songId]);
   useEffect(() => () => getPlayer().setOriginalMix(null), []);
 
   // time-signature changes on the sheet: the metronome accents the sheet's bar lines

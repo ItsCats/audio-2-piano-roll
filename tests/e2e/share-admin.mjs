@@ -111,7 +111,7 @@ function adminRoute(m) {
       }
       if (view === 'blocked') return json(200, { blocked: Object.entries(m.blocked).map(([ipHash, b]) => ({ ipHash, ...b })) });
       if (view === 'counts')
-        return json(200, { days: Array.from({ length: 30 }, (_, i) => ({ day: new Date(T - i * 86400e3).toISOString().slice(0, 10), counts: i === 0 ? { 'import/audio': 3, 'import/midi': 1, 'export/pdf': 2 } : i === 5 ? { 'import/audio': 10 } : i === 20 ? { 'export/video': 7 } : {} })) });
+        return json(200, { days: Array.from({ length: 90 }, (_, i) => ({ day: new Date(T - i * 86400e3).toISOString().slice(0, 10), counts: i === 0 ? { 'import/audio': 3, 'import/midi': 1, 'export/pdf': 2, 'by/import/country/KR': 3, 'by/import/country/US': 1, 'by/export/country/US': 2, 'by/import/device/phone': 3, 'by/import/device/computer': 1, 'by/export/device/computer': 2, 'by/import/part/guitar': 3, 'by/import/part/piano': 1, 'by/import/hour/03': 4, 'by/export/hour/15': 2 } : i === 5 ? { 'import/audio': 10 } : i === 20 ? { 'export/video': 7 } : {} })) });
       if (view === 'alerts') return json(200, { configured: true, missing: [], host: 'smtp.improvmx.com', port: 587, secure: false, to: 'o****@example.org', dailyLimit: 30, sentToday: 2 });
       return json(400, { error: 'Unknown view' });
     }
@@ -267,6 +267,20 @@ try {
     const exportsRow = await rowText(/^Exports/);
     check(importsRow === 'Imports 4 14 14' && exportsRow === 'Exports 2 2 9', 'Usage: imports and exports today, 7 and 30 days', { importsRow, exportsRow });
     check((await page.getByTestId('usage-days').locator('tbody tr').count()) === 30, 'Usage: one row per day');
+    const country = async (n) => (await page.getByTestId('usage-countries').locator('tbody tr').nth(n).innerText()).replace(/\s+/g, ' ').trim();
+    const byImports = [await country(0), await country(1)];
+    await page.getByTestId('usage-countries').getByRole('button', { name: 'Exports' }).click();
+    const byExports = [await country(0), await country(1)];
+    check(byImports.join('|') === 'South Korea 3 0|United States 1 2' && byExports.join('|') === 'United States 1 2|South Korea 3 0', 'Usage: countries, by imports or by exports', { byImports, byExports });
+    const tiles = async () => (await page.getByTestId('usage-tiles').innerText()).replace(/\s+/g, ' ');
+    const week = await tiles();
+    await page.getByRole('radio', { name: '30 days' }).click();
+    const month = await tiles();
+    check(week === 'Imports 14 Exports 2 Countries 2' && month === 'Imports 14 Exports 9 Countries 2', 'Usage: the time range changes the totals', { week, month });
+    await page.getByTestId('usage-trend').getByRole('img').focus();
+    await page.keyboard.press('ArrowLeft');
+    check((await page.getByTestId('usage-trend').innerText()).startsWith('4 imports, 2 exports on '), 'Usage: a day’s numbers with the arrow keys');
+    check((await page.getByTestId('usage-parts').locator('li').first().innerText()).replace(/\s+/g, ' ') === 'Guitar tab 3', 'Usage: what imports become');
     await page.screenshot({ path: path.join(shots, 'admin-desktop-usage.png') });
 
     await page.getByRole('tab', { name: 'Email alerts' }).click();
