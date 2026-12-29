@@ -10,6 +10,7 @@
  * (src/lib/isolation.ts). The sessions are kept between jobs unless the request says `release`; the
  * page terminates an idle worker (a WASM memory never shrinks while its worker lives).
  */
+import { fetchBig, stopMirror } from '../bigFiles';
 import * as ort from 'onnxruntime-web/wasm';
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { preparePage } from './page';
@@ -55,7 +56,7 @@ async function loadFile(file: ModelFile, cache: Cache | null, onBytes: (n: numbe
   for (const u of urls) {
     let res: Response;
     try {
-      res = await fetch(u, { cache: 'no-store' });
+      res = await fetchBig(u, { cache: 'no-store' });
     } catch (err) {
       throw new PlainError(downloadFailedMessage(file.bytes), { cause: err });
     }
@@ -76,7 +77,11 @@ async function loadFile(file: ModelFile, cache: Cache | null, onBytes: (n: numbe
   }
   const bytes = await new Blob(chunks as BlobPart[]).arrayBuffer();
   chunks.length = 0;
-  if (file.sha256 && (await sha256Hex(bytes)) !== file.sha256) throw new PlainError('The sheet-music reader download was corrupted. Please try again.');
+  // the copy on the file host was wrong (bigFiles.ts): once more, from this site
+  if (file.sha256 && (await sha256Hex(bytes)) !== file.sha256) {
+    if (stopMirror()) return loadFile(file, cache, onBytes);
+    throw new PlainError('The sheet-music reader download was corrupted. Please try again.');
+  }
   if (cache) await cache.put(file.url, new Response(bytes, { headers: { 'content-type': 'application/octet-stream' } })).catch(() => undefined);
   return { bytes, fromCache: false };
 }

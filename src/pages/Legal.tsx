@@ -3,6 +3,7 @@
  * code actually does: keep these pages true when a feature changes what is downloaded, stored or sent,
  * and move LEGAL_LAST_UPDATED (src/lib/site.ts) forward when the text changes.
  */
+import { FILES_HOST } from '../lib/bigFiles';
 import { useEffect, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { TakedownForm } from '../components/share/TakedownForm';
@@ -92,8 +93,8 @@ function Privacy() {
       <Part title="What your browser downloads">
         <p>
           The first time they are needed, your browser downloads the app, the AI models (note detection, voice and drum separation, the high-accuracy
-          piano model and the sheet-music reader) and the piano sounds, all from this site. It keeps them so they don’t have to download again. The
-          fonts are part of the app; no outside font or script services are used.
+          piano model and the sheet-music reader) and the piano sounds, {FILES_HOST ? <>from this site and from our file storage at Cloudflare (<b>{FILES_HOST}</b>)</> : 'all from this site'}. It keeps them so they don’t have to download again. The
+          fonts are part of the app; no outside font services are used.
         </p>
       </Part>
 
@@ -104,6 +105,14 @@ function Privacy() {
             files are requested, and keep this in logs for a limited time to run and protect the service. See{' '}
             <Ext href="https://www.netlify.com/privacy/">Netlify’s privacy policy</Ext>. Your songs are not part of these requests, unless you share one.
           </li>
+          {FILES_HOST && (
+            <li id="file-storage">
+              <b>File storage.</b> The AI models and the instrument sounds are kept at Cloudflare (<b>{FILES_HOST}</b>). When your browser downloads
+              one, Cloudflare sees your IP address, your browser type and which file it is, like any website. It is only a download: your songs,
+              recordings and settings are not sent there. If Cloudflare can’t be reached, the same file comes from Netlify. See{' '}
+              <Ext href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</Ext>.
+            </li>
+          )}
           <li>
             <b>Share links, only if you make one or send a report.</b> See <a href="#share-links" className="text-accent-400 underline-offset-2 hover:underline">Share links</a> and{' '}
             <a href="#reports" className="text-accent-400 underline-offset-2 hover:underline">Reports and copyright notices</a> below.

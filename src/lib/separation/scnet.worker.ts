@@ -4,6 +4,7 @@
  * One worker per separation: the main thread terminates it afterwards, which returns the
  * ~1.2 GB WASM heap to the OS (a WASM memory never shrinks while its instance lives).
  */
+import { fetchBig, stopMirror } from '../bigFiles';
 import * as ort from 'onnxruntime-web/wasm';
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { BINS, DEFAULT_STEP, FRAMES, SCNET_RATE, decimate2, drumOnsetEnvelope, planSegments, separateSegments } from './dsp';
@@ -35,7 +36,7 @@ async function loadModel(url: string, sha256: string): Promise<{ bytes: ArrayBuf
     if ((await sha256Hex(bytes)) === sha256) return { bytes, fromCache: true };
     await cache?.delete(url).catch(() => false);
   }
-  const res = await fetch(url);
+  const res = await fetchBig(url);
   if (!res.ok || !res.body) throw new Error(`Could not download the separation model (HTTP ${res.status}).`);
   const total = Number(res.headers.get('content-length')) || 0;
   const reader = res.body.getReader();
@@ -49,7 +50,11 @@ async function loadModel(url: string, sha256: string): Promise<{ bytes: ArrayBuf
     post({ type: 'progress', phase: 'download', done: got, total });
   }
   const bytes = await new Blob(parts as BlobPart[]).arrayBuffer();
-  if ((await sha256Hex(bytes)) !== sha256) throw new Error('The separation model download was corrupted. Please try again.');
+  // the copy on the file host was wrong (bigFiles.ts): once more, from this site
+  if ((await sha256Hex(bytes)) !== sha256) {
+    if (stopMirror()) return loadModel(url, sha256);
+    throw new Error('The separation model download was corrupted. Please try again.');
+  }
   if (cache) await cache.put(url, new Response(bytes.slice(0), { headers: { 'content-type': 'application/octet-stream' } })).catch(() => undefined);
   return { bytes, fromCache: false };
 }

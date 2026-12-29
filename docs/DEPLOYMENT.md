@@ -94,6 +94,20 @@ cd server && ALLOW_ANONYMOUS=1 ALLOWED_ORIGINS=http://localhost:5173 .venv/bin/u
 
 `ALLOW_ANONYMOUS=1` is for local use only (there is no Netlify function in `vite dev`).
 
+## Big files
+
+The AI models and instrument sounds are most of the site's traffic (about 257 MB of files; a visitor downloads 10-50 MB of them once). Browsers can get them from a copy on **Cloudflare Pages**, where downloads of static files are free, so they don't count toward Netlify's bandwidth. The app, share links and `/admin` stay on Netlify.
+
+- `scripts/files-site.mjs` builds the copy (`files-dist/`: `public/models` and `public/samples` without the smallest models, plus `_headers` and `404.html`).
+- `src/lib/bigFiles.ts` downloads from the copy when `VITE_FILES_URL` is set. If the copy is down, blocked, slow, incomplete or wrong (checksum), the download goes on from Netlify, which keeps every file.
+- The Privacy page names the file host when it is set.
+
+Set-up, in the Cloudflare dashboard: **Workers & Pages → Create application → Pages → Import an existing Git repository**, this repository, production branch `main`, project name `piano2vision-files`, framework preset *None*, build command `node scripts/files-site.mjs`, build output directory `files-dist`, and the environment variable `SKIP_DEPENDENCY_INSTALL` = `1`. Then in *Settings → Build → Branch control* set preview branches to *None*.
+
+Check the copy with `node scripts/check-files-site.mjs https://piano2vision-files.pages.dev`, then turn it on with `VITE_FILES_URL` in `netlify.toml` (`[build.environment]`) and deploy. **To go back to Netlify only, remove `VITE_FILES_URL` and deploy.**
+
+Tests: `tests/unit/bigFiles.test.ts`, `tests/e2e/file-host.mjs`.
+
 ## Import and export counts
 
 The live site counts finished imports and saved exports, anonymously, to show real use next to Cloudflare's visit counts (which can include bots). `src/lib/countUse.ts` sends "import" or "export" and a type (`src/lib/useKinds.ts`) to `POST /api/count` (`netlify/functions/count.ts`, `netlify/share/counts.ts`): only on piano2vision.com, never for the demo, and not when the browser sends Global Privacy Control or Do Not Track. No song names, IDs or IP addresses are stored; Netlify's own rate limit (30 a minute per connection) stops floods.

@@ -3,6 +3,7 @@
  * Decoded AudioBuffers are context-independent, so one decoded set serves live playback
  * and offline (export) rendering alike.
  */
+import { fetchBig, stopMirror } from '../bigFiles';
 export interface LayerDef {
   vel: number;
   file: string;
@@ -94,6 +95,7 @@ function getDecodeCtx(): OfflineAudioContext {
 
 export function loadManifest(): Promise<{ libraries: LibraryDef[] }> {
   if (!manifestPromise) {
+    // (the list itself always from this site: it must match the app)
     manifestPromise = fetch(`${SAMPLE_BASE}manifest.json`).then((r) => {
       if (!r.ok) throw new Error(`Could not load piano samples (HTTP ${r.status})`);
       return r.json();
@@ -117,11 +119,12 @@ function leadingSilence(buf: AudioBuffer): number {
 async function fetchDecode(file: string, retries = 2): Promise<LoadedSample> {
   for (let attempt = 0; ; attempt++) {
     try {
-      const res = await fetch(SAMPLE_BASE + file);
+      const res = await fetchBig(SAMPLE_BASE + file);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const buffer = await getDecodeCtx().decodeAudioData(await res.arrayBuffer());
       return { buffer, offset: leadingSilence(buffer) };
     } catch (err) {
+      stopMirror(); // the next try comes from this site
       if (attempt >= retries) throw new Error(`Failed to load sample ${file}: ${(err as Error).message}`);
       await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
     }

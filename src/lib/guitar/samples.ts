@@ -6,6 +6,7 @@
  * that string's sound. The site plays only the clean set now (Crunch and Distorted through its simulated amp);
 the loader still takes a set name, and only one set is kept in memory.
  */
+import { fetchBig, stopMirror } from '../bigFiles';
 import type { GuitarSound } from './types';
 
 export type SampledSound = Exclude<GuitarSound, 'acoustic'>;
@@ -60,6 +61,7 @@ let cached: { sound: SampledSound; set: Promise<Map<string, LoadedGuitarSample>>
 
 function loadManifest(): Promise<GuitarSampleManifest> {
   if (!manifest) {
+    // (the list itself always from this site: it must match the app)
     manifest = fetch(`${BASE}manifest.json`).then((r) => {
       if (!r.ok) throw new Error(`Could not load the guitar sounds (HTTP ${r.status})`);
       return r.json() as Promise<GuitarSampleManifest>;
@@ -80,12 +82,13 @@ function leadingSilence(buf: AudioBuffer): number {
 async function fetchDecode(note: GuitarSampleNote): Promise<LoadedGuitarSample> {
   for (let attempt = 0; ; attempt++) {
     try {
-      const res = await fetch(BASE + note.file);
+      const res = await fetchBig(BASE + note.file);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       if (!decodeCtx) decodeCtx = new OfflineAudioContext(1, 1, 44100);
       const buffer = await decodeCtx.decodeAudioData(await res.arrayBuffer());
       return { note, buffer, offset: leadingSilence(buffer) };
     } catch (err) {
+      stopMirror(); // the next try comes from this site
       if (attempt >= 2) throw new Error(`Failed to load guitar sound ${note.file}: ${(err as Error).message}`);
       await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
     }

@@ -5,6 +5,7 @@
  * (scnet.worker.ts). One worker per separation: the main thread terminates it afterwards, which gives the
  * WASM heap back. The DSP is spleeterDsp.ts.
  */
+import { fetchBig, stopMirror } from '../bigFiles';
 import * as ort from 'onnxruntime-web/wasm';
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { decimate2 } from './dsp';
@@ -62,7 +63,7 @@ async function loadNets(nets: SpleeterNetFile[]): Promise<{ bytes: ArrayBuffer[]
     for (const u of net.parts) {
       let res: Response;
       try {
-        res = await fetch(u);
+        res = await fetchBig(u);
       } catch (err) {
         throw new Error('Could not download the separation model. Check your connection and try again.', { cause: err });
       }
@@ -82,7 +83,14 @@ async function loadNets(nets: SpleeterNetFile[]): Promise<{ bytes: ArrayBuffer[]
     }
     const bytes = await new Blob(chunks as BlobPart[]).arrayBuffer();
     chunks.length = 0;
-    if ((await sha256Hex(bytes)) !== net.sha256) throw new Error('The separation model download was corrupted. Please try again.');
+    // the copy on the file host was wrong (bigFiles.ts): once more, from this site
+    if ((await sha256Hex(bytes)) !== net.sha256) {
+      if (stopMirror()) {
+        i--;
+        continue;
+      }
+      throw new Error('The separation model download was corrupted. Please try again.');
+    }
     if (cache) await cache.put(net.url, new Response(bytes.slice(0), { headers: { 'content-type': 'application/octet-stream' } })).catch(() => undefined);
     out.push(bytes);
     base += net.bytes;
