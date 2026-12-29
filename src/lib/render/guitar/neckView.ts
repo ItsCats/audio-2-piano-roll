@@ -350,17 +350,37 @@ export class NeckRenderer implements GuitarRenderer {
     line(hitX, tab.y - 11, hitX, tab.y + tab.h + 11, GOLD, 2);
     const size = clamp(lineGap * 0.94, 13, 25);
     const visible = this.between(st.time - (hitX - left) / pps - 0.3, st.time + (right - hitX) / pps);
+    // the next note on the same string: a number (or a bend, "14b16") never covers it
+    const nextOn = new Map<number, number>();
+    const until = new Map<number, number>();
+    for (let i = visible.length - 1; i >= 0; i--) {
+      const later = nextOn.get(visible[i].string);
+      if (later !== undefined) until.set(visible[i].id, later);
+      nextOn.set(visible[i].string, visible[i].start);
+    }
     for (const n of visible) {
-      const x = X(n.start);
+      const at = X(n.start);
+      let x = at;
       if (x < left || x > right - 4 || n.string > this.part.strings) continue;
       const y = this.lineY(n.string, L, st.lowOnTop);
       const on = st.time >= n.start - 0.02 && st.time < n.start + Math.max(n.dur, 0.25);
       const past = !on && n.start < st.time;
       const label = fretLabel(n);
-      const px = label.length > 2 ? size * 0.78 : size;
+      let px = label.length > 2 ? size * 0.78 : size;
       ctx.font = `800 ${px}px ${FONT}`;
-      const w = ctx.measureText(label).width;
-      ctx.globalAlpha = past ? clamp((x - left) / (hitX - left), 0, 0.55) : clamp((right - x) / 60, 0, 1);
+      let w = ctx.measureText(label).width;
+      let half = ctx.measureText(String(n.fret)).width / 2;
+      const room = until.has(n.id) ? (until.get(n.id)! - n.start) * pps - 5 : Infinity;
+      if (w > room) {
+        const k = Math.max(0.6, room / w);
+        px *= k;
+        w *= k;
+        half *= k;
+        ctx.font = `800 ${px}px ${FONT}`;
+      }
+      // the fret number stands at the note's start, the rest of a bend's label after it
+      x = at - half + w / 2;
+      ctx.globalAlpha = past ? clamp((at - left) / (hitX - left), 0, 0.55) : clamp((right - x) / 60, 0, 1);
       // the number sits in a gap of the line
       ctx.fillStyle = '#1a0d2b';
       ctx.fillRect(x - w / 2 - 3, y - lineGap / 2 + 1, w + 6, lineGap - 2);
