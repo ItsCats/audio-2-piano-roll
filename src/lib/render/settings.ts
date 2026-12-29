@@ -124,11 +124,6 @@ export const KEYBOARD_THEMES = {
   dark: { white: '#2b2c33', black: '#0b0b0e', border: '#0e0e12' },
 } as const;
 
-/**
- * The falling glow of the colorful themes. The default look, Studio Blue, has none: the glow blurs a layer of
- * the whole roll on every frame, which could make the falling notes stutter.
- */
-const THEME_GLOW = 0.35;
 const DEFAULT_BRIGHTNESS = 0.15;
 
 export const DEFAULT_VISUAL: VisualSettings = {
@@ -230,7 +225,8 @@ const CLASSIC_NOTES: ThemePatch = {
   borderWidth: 1,
   trails: true,
   particles: true,
-  fallingGlow: THEME_GLOW,
+  // no theme has it: it blurs a layer of the whole roll on every frame, which makes the falling notes stutter
+  fallingGlow: 0,
   noteBrightness: DEFAULT_BRIGHTNESS,
   // base colours; each theme overrides the ones it uses
   rightColor: '#4f9dff',
@@ -239,11 +235,11 @@ const CLASSIC_NOTES: ThemePatch = {
 };
 
 export const VISUAL_THEMES: { id: string; name: string; patch: ThemePatch }[] = [
-  { id: 'studio', name: 'Studio Blue', patch: { ...CLASSIC_NOTES, rightColor: '#4f9dff', leftColor: '#f5a524', colorMode: 'hand', glow: 0.55, fallingGlow: 0, keyboardTheme: 'classic', background: { kind: 'preset', presetId: 'midnight' } } },
+  { id: 'studio', name: 'Studio Blue', patch: { ...CLASSIC_NOTES, rightColor: '#4f9dff', leftColor: '#f5a524', colorMode: 'hand', glow: 0.55, keyboardTheme: 'classic', background: { kind: 'preset', presetId: 'midnight' } } },
   { id: 'aurora', name: 'Aurora', patch: { ...CLASSIC_NOTES, rightColor: '#34d3a6', leftColor: '#a78bfa', colorMode: 'hand', glow: 0.8, keyboardTheme: 'classic', background: { kind: 'preset', presetId: 'aurora' } } },
   { id: 'sunset', name: 'Sunset', patch: { ...CLASSIC_NOTES, rightColor: '#ff7a59', leftColor: '#ffc857', colorMode: 'hand', glow: 0.6, keyboardTheme: 'ivory', background: { kind: 'preset', presetId: 'sunset' } } },
   { id: 'rainbow', name: 'Rainbow Keys', patch: { ...CLASSIC_NOTES, colorMode: 'pitch', glow: 0.7, keyboardTheme: 'dark', background: { kind: 'preset', presetId: 'nebula' } } },
-  { id: 'mono', name: 'Minimal Mono', patch: { ...CLASSIC_NOTES, colorMode: 'single', singleColor: '#e8e8ea', glow: 0, fallingGlow: 0, noteBrightness: 0, particles: false, trails: false, gradient: false, keyboardTheme: 'classic', background: { kind: 'color', color: '#0d0d10' } } },
+  { id: 'mono', name: 'Minimal Mono', patch: { ...CLASSIC_NOTES, colorMode: 'single', singleColor: '#e8e8ea', glow: 0, noteBrightness: 0, particles: false, trails: false, gradient: false, keyboardTheme: 'classic', background: { kind: 'color', color: '#0d0d10' } } },
   {
     id: 'blossom',
     name: 'Blossom',
@@ -261,7 +257,7 @@ export const VISUAL_THEMES: { id: string; name: string; patch: ThemePatch }[] = 
       guides: 'octaves',
       // the floral decal is the star: no letters on the notes or keys
       labels: { style: 'none', showOnKeys: false },
-      fallingGlow: 0.7,
+      fallingGlow: 0,
       noteBrightness: 0.3,
       keyboardTheme: 'classic',
       keyboardStyle: 'realistic',

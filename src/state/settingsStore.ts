@@ -96,7 +96,8 @@ interface SettingsState {
  * still the old default (Concert Grand with its own hall reverb) moves to Soft Piano and its reverb; a
  * sound picked on purpose, or a changed reverb, is kept. v5 (2026-12-29): the default look, Studio Blue, has
  * no falling glow (it could make the roll stutter), so a saved Studio Blue look with the old default glow
- * loses it once; other themes and a glow set by hand are kept.
+ * loses it once; a glow set by hand is kept. v6 (2026-12-29): no theme has it anymore, so the other themes' old
+ * glow goes the same way.
  */
 export function migrateSettings(persisted: unknown, version: number): unknown {
   const p = (persisted && typeof persisted === 'object' ? { ...(persisted as Record<string, unknown>) } : {}) as Record<string, unknown>;
@@ -110,6 +111,7 @@ export function migrateSettings(persisted: unknown, version: number): unknown {
   if (version < 4 && ex && ex.fps === 60) p.exportSettings = { ...ex, fps: 30 };
   const v = p.visual && typeof p.visual === 'object' ? (p.visual as Partial<VisualSettings>) : null;
   if (version < 5 && v && v.fallingGlow === 0.35 && v.colorMode === 'hand' && v.rightColor === '#4f9dff' && v.leftColor === '#f5a524') p.visual = { ...v, fallingGlow: 0 };
+  if (version < 6 && v && (v.fallingGlow === 0.35 || (v.fallingGlow === 0.7 && v.rightColor === '#f4a6c6' && v.leftColor === '#b7a4ff'))) p.visual = { ...v, fallingGlow: 0 };
   return p;
 }
 
@@ -143,7 +145,7 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: 'pianovision-settings', // storage key predates the rename; keep so saved settings survive
-      version: 5,
+      version: 6,
       migrate: migrateSettings,
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<SettingsState>;

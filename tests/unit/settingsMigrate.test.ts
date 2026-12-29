@@ -38,16 +38,21 @@ describe('settings migration (default sound → Soft Piano)', () => {
   });
 });
 
-describe('settings migration (Studio Blue without falling glow)', () => {
+describe('settings migration (no theme has a falling glow)', () => {
   const blue = { ...DEFAULT_VISUAL, fallingGlow: 0.35 };
   const move = (visual: unknown, version = 4) => (migrateSettings({ defaultDifficulty: 'hard', visual }, version) as { visual: unknown }).visual;
   it('turns the old default glow off once', () => {
     expect(move(blue)).toEqual({ ...blue, fallingGlow: 0 });
-    expect(move(blue, 5)).toEqual(blue); // set to 35% again after the change: kept
+    expect(move(blue, 6)).toEqual(blue); // set to 35% again after the change: kept
   });
-  it('keeps other themes and a glow set by hand', () => {
+  it('the other themes’ too, saved with their old glow; a glow set by hand stays', () => {
     const aurora = applyTheme(DEFAULT_VISUAL, 'aurora');
-    expect(move(aurora)).toEqual(aurora);
+    const blossom = applyTheme(DEFAULT_VISUAL, 'blossom');
+    for (const v of [4, 5]) {
+      expect(move({ ...aurora, fallingGlow: 0.35 }, v)).toEqual(aurora);
+      expect(move({ ...blossom, fallingGlow: 0.7 }, v)).toEqual(blossom);
+    }
+    expect(move({ ...aurora, fallingGlow: 0.7 }, 5)).toEqual({ ...aurora, fallingGlow: 0.7 });
     expect(move({ ...blue, fallingGlow: 0.6 })).toEqual({ ...blue, fallingGlow: 0.6 });
   });
 });
