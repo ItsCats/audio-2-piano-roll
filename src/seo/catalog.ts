@@ -100,14 +100,15 @@ export const LANDING_PAGES: LandingPage[] = [
     eyebrow: 'Audio to piano roll',
     h1: 'Free audio to piano roll converter',
     answer:
-      'To turn audio into a piano roll, drop an MP3, WAV or video into Piano2Vision. AI models in your browser find the notes and show them falling onto a keyboard, with a grand piano sound, Easy, Medium and Hard versions, and MIDI, sheet music and video export. ' +
+      'To turn audio into a piano roll, drop an MP3, WAV or video on this page. AI models in your browser find the notes and show them falling onto a keyboard, with a grand piano sound, Easy, Medium and Hard versions, and MIDI, sheet music and video export. ' +
       FREE,
+    tool: 'roll',
     cta: { label: 'Convert a song', to: '/import' },
     stepsTitle: 'How to turn a song into a piano roll',
     steps: [
-      { name: 'Import the song', text: 'Choose Import music and drop in an MP3, WAV, M4A, FLAC or a video. You can also record with the microphone or record the sound playing on your computer.' },
-      { name: 'Pick the kind of music', text: '"Full song" for a song with singing or a band (the tune goes in the right hand), or "Piano solo" for a piano recording (every note, with Fast, Normal or High accuracy models).' },
-      { name: 'Watch and play along', text: 'The notes fall onto the keyboard in time with the music. Slow it down, loop a part, practice one hand at a time or switch to sheet music.' },
+      { name: 'Say what it is', text: '"Song with singing or a band" puts the tune in the right hand; "Piano only" writes down every note of a piano recording.' },
+      { name: 'Drop in the song', text: 'Pick an MP3, WAV, M4A, FLAC or a video above. On the Import page you can also record with the microphone or record the sound playing on your computer.' },
+      { name: 'Open the piano roll', text: 'The notes fall onto the keyboard in time with the music. Slow it down, loop a part, practice one hand at a time or switch to sheet music.' },
       { name: 'Fix and export', text: 'Fix any wrong notes in Edit mode, then export MIDI, a sheet music PDF, MusicXML or a falling-notes video.' },
     ],
     sections: [
@@ -152,15 +153,16 @@ export const LANDING_PAGES: LandingPage[] = [
     eyebrow: 'Synthesia-style video maker',
     h1: 'Make a Synthesia-style piano tutorial video from any song',
     answer:
-      'Piano2Vision turns a song, an MP3 or a MIDI file into a falling-notes piano video. Import the music, check the notes, then choose Export → Video to save an MP4 (or WebM) with notes falling onto a piano keyboard, up to 1440p at 60 fps, with the piano sound or the original song. ' +
+      'Piano2Vision turns a song, an MP3 or a MIDI file into a falling-notes piano video. Drop it on this page and download an MP4 of the notes falling onto a piano keyboard (WebM in some browsers). In the Studio you can change the look, go up to 1440p at 60 fps, and use the piano sound or the original song. ' +
       FREE,
+    tool: 'video',
     cta: { label: 'Make a video', to: '/import' },
     stepsTitle: 'How to make a falling-notes piano video',
     steps: [
-      { name: 'Import the music', text: 'Drop in a song (MP3, WAV, a video), a MIDI file or sheet music. Songs are turned into notes in your browser.' },
-      { name: 'Check the notes', text: 'Play it back and fix any wrong notes in Edit mode. Pick Easy, Medium or Hard.' },
-      { name: 'Style it', text: 'Choose note colors, the keyboard, effects and a background. Add a title page, an end card or your channel name.' },
-      { name: 'Export the video', text: 'Export → Video: MP4 or WebM, up to 1440p at 60 fps, landscape for YouTube, portrait for Shorts, TikTok and Reels, or square.' },
+      { name: 'Drop in the music', text: 'Pick a song (MP3, WAV, a video) or a MIDI file above. Songs are turned into notes in your browser.' },
+      { name: 'Download the video', text: 'It is made right here in 1080p with the piano sound. Pick the Full, Medium or Easy version.' },
+      { name: 'Make it yours', text: 'Open it in the Studio to fix notes and choose note colors, the keyboard, effects and a background. Add a title page, an end card or your channel name.' },
+      { name: 'Export any format', text: 'In the Studio, Export → Video: MP4 or WebM, up to 1440p at 60 fps, landscape for YouTube, portrait for Shorts, TikTok and Reels, or square.' },
     ],
     sections: [
       {
@@ -201,15 +203,16 @@ export const LANDING_PAGES: LandingPage[] = [
     eyebrow: 'Audio to MIDI',
     h1: 'Free MP3 to MIDI converter',
     answer:
-      'To convert an MP3 to MIDI, import it into Piano2Vision, check the notes on the piano roll, then choose Export → MIDI. It works with MP3, WAV, M4A, FLAC and videos, is made for piano (96% of notes right on recorded concert piano with the default model), and also turns full songs into a piano arrangement. ' +
+      'To convert an MP3 to MIDI, drop it on this page, wait while your browser finds the notes, then press Download MIDI. It works with MP3, WAV, M4A, FLAC and videos, is made for piano (96% of notes right on recorded concert piano with the default model), and also turns full songs into a piano arrangement. ' +
       FREE,
+    tool: 'midi',
     cta: { label: 'Convert to MIDI', to: '/import' },
     stepsTitle: 'How to convert audio to MIDI',
     steps: [
-      { name: 'Import the audio', text: 'Drop in an MP3, WAV, M4A, FLAC, OGG or a video, or record with the microphone.' },
-      { name: 'Choose the mode', text: '"Piano solo" writes every note of a piano recording; "Full song" turns a song with singing and a band into a piano arrangement.' },
-      { name: 'Check the notes', text: 'Listen back and fix wrong notes in Edit mode. You can also pick Easy, Medium or Hard.' },
-      { name: 'Export MIDI', text: 'Export → MIDI saves a standard .mid file with the left and right hand on separate tracks, ready for any DAW, notation program or Synthesia.' },
+      { name: 'Say what it is', text: '"Piano only" writes every note of a piano recording; "Song with singing or a band" turns a full song into a piano arrangement.' },
+      { name: 'Drop in the audio', text: 'Pick an MP3, WAV, M4A, FLAC, OGG or a video above. It is converted on your device, on this page.' },
+      { name: 'Download the MIDI', text: 'You get a standard .mid file with the left and right hand on separate tracks, ready for any DAW, notation program or Synthesia. Pick the Full, Medium or Easy version.' },
+      { name: 'Fix notes if you like', text: 'Open it in the Studio to listen back and correct wrong notes, then export the MIDI again.' },
     ],
     sections: [
       {
@@ -243,14 +246,15 @@ export const LANDING_PAGES: LandingPage[] = [
     eyebrow: 'Audio to sheet music',
     h1: 'Convert audio to piano sheet music, free',
     answer:
-      'Piano2Vision transcribes a song or piano recording into notes and engraves them as piano sheet music. Import the audio, switch the Studio to sheet music, fix any notes on the page, and export a PDF or MusicXML for MuseScore, Finale or Sibelius. ' + FREE,
+      'Piano2Vision transcribes a song or piano recording into notes and engraves them as piano sheet music. Drop the audio on this page and download the sheet music as a PDF, or as MusicXML for MuseScore, Finale or Sibelius. You can fix any notes on the page in the Studio. ' + FREE,
+    tool: 'sheet',
     cta: { label: 'Transcribe a song', to: '/import' },
     stepsTitle: 'How to transcribe a song into sheet music',
     steps: [
-      { name: 'Import the recording', text: 'Drop in an MP3, WAV or a video, or record the piano with your microphone.' },
-      { name: 'Let it find the notes', text: 'Piano solo transcribes a piano recording note for note; Full song arranges a song with singing for piano.' },
-      { name: 'Switch to sheet music', text: 'The Studio shows the notes as a grand staff with the key, measures, ties and triplets worked out. Click a note to change it.' },
-      { name: 'Export', text: 'Save a PDF to print, or MusicXML to keep editing in notation software.' },
+      { name: 'Drop in the recording', text: 'Pick an MP3, WAV or a video above, and say whether it is only piano or a song with singing or a band.' },
+      { name: 'Let it find the notes', text: 'It runs on your device. A piano recording is written note for note; a song with singing is arranged for piano.' },
+      { name: 'Download the sheet music', text: 'Save a PDF to print, or MusicXML to keep editing in notation software.' },
+      { name: 'Correct it', text: 'The Studio shows the notes as a grand staff with the key, measures, ties and triplets worked out. Click a note to change it.' },
     ],
     sections: [
       {
@@ -278,14 +282,14 @@ export const LANDING_PAGES: LandingPage[] = [
     eyebrow: 'Sheet music scanner',
     h1: 'Turn sheet music into a piano roll and MIDI',
     answer:
-      'Piano2Vision reads printed piano music from a PDF or a phone photo, or imports MusicXML and MuseScore files exactly, and turns it into falling notes you can watch, hear and play along with. You can then export MIDI or a piano tutorial video. ' + FREE,
+      'Piano2Vision reads printed piano music from a PDF or a phone photo, or imports MusicXML and MuseScore files exactly, and turns it into falling notes you can watch, hear and play along with. Drop the music on this page to download the MIDI, or open it in the Studio to make a piano tutorial video. ' + FREE,
+    tool: 'score-midi',
     cta: { label: 'Import sheet music', to: '/import?tab=midi' },
     stepsTitle: 'How to turn sheet music into a piano roll',
     steps: [
-      { name: 'Open the sheet music import', text: 'On the Import page choose MIDI / Sheet music.' },
-      { name: 'Add the music', text: 'Drop in a PDF, one or more photos of printed pages, a MusicXML (.musicxml, .mxl) or a MuseScore (.mscz) file.' },
-      { name: 'Check the result', text: 'The notes fall onto the keyboard. Compare with your page and fix any misread note in Edit mode.' },
-      { name: 'Play or export', text: 'Practice with it, or export MIDI, MusicXML or a falling-notes video.' },
+            { name: 'Add the music', text: 'Drop a PDF, one or more photos of printed pages, a MusicXML (.musicxml, .mxl) or a MuseScore (.mscz) file on this page.' },
+      { name: 'Download the MIDI', text: 'The music is read on your device. You can also save MusicXML or a clean PDF.' },
+      { name: 'Check it on the piano roll', text: 'Open it in the Studio to see the notes fall onto the keyboard. Compare with your page, fix any misread note, practice with it or make a video.' },
     ],
     sections: [
       {
@@ -312,14 +316,15 @@ export const LANDING_PAGES: LandingPage[] = [
     eyebrow: 'MIDI visualizer',
     h1: 'Turn a MIDI file into a falling-notes piano video',
     answer:
-      'Import a MIDI file into Piano2Vision and it plays it as falling notes on a piano keyboard with a sampled grand piano. Choose Export → Video to save it as an MP4 or WebM, up to 1440p at 60 fps, in landscape, portrait or square. ' + FREE,
+      'Drop a MIDI file on this page and download a video of it as falling notes on a piano keyboard, with a sampled grand piano. In the Studio you can change the look and export up to 1440p at 60 fps, in landscape, portrait or square. ' + FREE,
+    tool: 'midi-video',
     cta: { label: 'Import a MIDI file', to: '/import?tab=midi' },
     stepsTitle: 'How to turn MIDI into a video',
     steps: [
-      { name: 'Import the MIDI file', text: 'On the Import page choose MIDI / Sheet music and drop in a .mid or .midi file.' },
-      { name: 'Set the hands', text: 'Tracks are split into left and right hand automatically; you can change which notes belong to which hand.' },
-      { name: 'Style it', text: 'Pick colors, the keyboard look, effects, a background and a title page.' },
-      { name: 'Export', text: 'Export → Video saves an MP4 or WebM with the piano sound.' },
+      { name: 'Drop in the MIDI file', text: 'Pick a .mid or .midi file above. The video starts to be made right away.' },
+      { name: 'Download the video', text: 'A 1080p MP4 (WebM in some browsers) with the piano sound.' },
+      { name: 'Style it', text: 'Open it in the Studio for colors, the keyboard look, effects, a background and a title page. Tracks are split into left and right hand automatically; you can change which notes belong to which hand.' },
+      { name: 'Export again', text: 'Export → Video in the Studio saves it with your look, for YouTube, Shorts or square.' },
     ],
     sections: [
       {
@@ -343,14 +348,15 @@ export const LANDING_PAGES: LandingPage[] = [
     eyebrow: 'Guitar tab from audio',
     h1: 'Turn a guitar recording into tabs',
     answer:
-      'Choose Guitar on Piano2Vision’s Import page and drop in a guitar recording. AI models in your browser find each note and the string and fret it was most likely played on, and show it as tab you can play along with, edit and export. ' + FREE,
+      'Drop a guitar recording on this page. AI models in your browser find each note and the string and fret it was most likely played on, and show it as tab you can play along with, edit and export. ' + FREE,
+    tool: 'tab',
     cta: { label: 'Transcribe guitar', to: '/import' },
     stepsTitle: 'How to get tab from a recording',
     steps: [
-      { name: 'Choose Guitar', text: 'On the Import page switch the instrument to Guitar.' },
-      { name: 'Set tuning and capo', text: 'Standard, drop D and other tunings, with a capo if the song uses one.' },
-      { name: 'Import the recording', text: 'Drop in an MP3, WAV or video of the guitar, or record it with the microphone.' },
-      { name: 'Play along and export', text: 'Follow the tab with an animated guitar neck, slow it down, and export MusicXML tab or MIDI.' },
+      { name: 'Say what it is', text: 'Choose "Guitar only", or "Full song" for a guitar with a band.' },
+      { name: 'Set the tuning', text: 'Standard, drop D and others. For a capo, use the full Import page.' },
+      { name: 'Drop in the recording', text: 'Pick an MP3, WAV or video of the guitar above, then download the tab as MusicXML.' },
+      { name: 'Play along', text: 'Open it in the Guitar Studio to follow the tab with an animated guitar neck, slow it down and fix notes.' },
     ],
     sections: [
       {
@@ -378,12 +384,13 @@ export const LANDING_PAGES: LandingPage[] = [
     eyebrow: 'Learn songs without sheet music',
     h1: 'Learn any song on piano, even without sheet music',
     answer:
-      'To learn a song on piano without sheet music, import the song into Piano2Vision. It works out the notes and shows them falling onto a keyboard, so you can see which keys to press, slow the song down, loop the hard part and practice one hand at a time, starting with an Easy version. ' +
+      'To learn a song on piano without sheet music, drop the song on this page. It works out the notes and shows them falling onto a keyboard, so you can see which keys to press, slow the song down, loop the hard part and practice one hand at a time, starting with an Easy version. ' +
       FREE,
+    tool: 'roll',
     cta: { label: 'Start with a song', to: '/import' },
     stepsTitle: 'How to learn a song by ear with Piano2Vision',
     steps: [
-      { name: 'Import the song', text: 'Drop in the song (MP3, WAV, a video) or record it. For a pop song choose "Full song", for a piano recording "Piano solo".' },
+      { name: 'Drop in the song', text: 'Pick an MP3, WAV or a video above. For a pop song choose "Song with singing or a band", for a piano recording "Piano only". Then open the piano roll.' },
       { name: 'Start with Easy', text: 'Easy keeps the tune and a simple left hand; move up to Medium and Hard when you are ready.' },
       { name: 'Practice slowly', text: 'Slow the song down, loop the bars you are learning and practice the right hand, then the left, then both together.' },
       { name: 'Play along', text: 'Connect a MIDI keyboard to see how many notes you hit and how on time you were, or turn on the metronome.' },
@@ -425,6 +432,7 @@ export const LANDING_PAGES: LandingPage[] = [
     h1: 'Audio to MIDI and piano tutorial tools compared',
     answer:
       'For turning songs into piano notes, the main differences between tools are how much is free, whether you get a falling-notes video, and whether your music is uploaded. Piano2Vision (our project) is free for whole songs with no account, makes MP4 piano tutorial videos and runs in your browser. Several paid transcription tools limit free use to the first 30 seconds, and Synthesia plays MIDI files rather than turning songs into notes.',
+    tool: 'midi',
     cta: { label: 'Try Piano2Vision', to: '/import' },
     stepsTitle: 'How to choose',
     steps: [

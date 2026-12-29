@@ -1282,8 +1282,7 @@ export const useImport = create<ImportState>((set, get) => {
     return avail.engine ?? undefined;
   };
 
-  const defaultSeparate = async (): Promise<boolean> => {
-    const preset = useSettings.getState().detectionPreset as PresetId;
+  const defaultSeparate = async (preset: PresetId = useSettings.getState().detectionPreset as PresetId): Promise<boolean> => {
     const url = backendUrl();
     const serverStems = url ? serverHasStems(await serverHealth(url)) : false;
     return separationChoice(get().prefs, preset, separationAvailability(serverStems, browserSeparationSupport(get().prefs, preset)));
@@ -1644,7 +1643,7 @@ export const useImport = create<ImportState>((set, get) => {
       const ctx = start(title, 'audio', planFor('audio', undefined), undefined, opts.presetId, opts.transcriber, opts.pianoBlend, { pianoModel: opts.pianoModel });
       let separate = opts.separate;
       try {
-        separate ??= await defaultSeparate();
+        separate ??= await defaultSeparate(ctx.preset);
         // the piano specialist outside Piano solo: no separation (the pipeline would ignore it)
         if (separationUnused(ctx, separate)) {
           skipSeparation(ctx);

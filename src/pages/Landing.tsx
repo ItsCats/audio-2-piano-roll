@@ -1,13 +1,15 @@
 /**
  * The pages written for one kind of search (/audio-to-piano-roll, /mp3-to-midi, ...): a direct
- * answer, the steps, details and common questions, with a way straight into the app. The text lives
+ * answer, the steps, details and common questions, and a converter that does the job on the
+ * page itself (components/seo/QuickTool.tsx). The text lives
  * in src/seo/catalog.ts and is also put into the HTML at build time (scripts/seo-prerender.ts).
  */
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowRight, MonitorPlay, Upload } from 'lucide-react';
+import { ArrowRight, MonitorPlay } from 'lucide-react';
 import { LANDING_PAGES } from '../seo/catalog';
 import { YOUTUBE_DEMO_URL } from '../lib/social';
 import { HomePage } from './Home';
+import { QuickTool } from '../components/seo/QuickTool';
 import { Faqs } from '../components/seo/Faqs';
 
 export function LandingPage() {
@@ -22,18 +24,12 @@ export function LandingPage() {
           <p className="text-[12px] font-semibold tracking-[0.14em] text-accent-400 uppercase">{p.eyebrow}</p>
           <h1 className="mt-3 text-[30px] leading-[1.15] font-semibold tracking-tight text-ink-50 md:text-[38px]">{p.h1}</h1>
           <p className="mt-4 text-[15.5px] leading-relaxed text-ink-200">{p.answer}</p>
-          <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
-            <Link
-              to={p.cta.to}
-              className="focus-ring inline-flex h-11 items-center gap-2 rounded-[10px] bg-accent-500 px-5 text-[14.5px] font-semibold text-white hover:bg-accent-400"
-            >
-              <Upload size={17} /> {p.cta.label}
-            </Link>
-            <a href={YOUTUBE_DEMO_URL} target="_blank" rel="noopener noreferrer" className="focus-ring inline-flex items-center gap-1.5 rounded text-[13.5px] text-accent-400 hover:text-accent-300">
-              <MonitorPlay size={16} /> Watch the 2-minute demo
-            </a>
-          </div>
+          <a href={YOUTUBE_DEMO_URL} target="_blank" rel="noopener noreferrer" className="focus-ring mt-4 inline-flex items-center gap-1.5 rounded text-[13.5px] text-accent-400 hover:text-accent-300">
+            <MonitorPlay size={16} /> Watch the 2-minute demo
+          </a>
         </header>
+
+        <QuickTool key={p.path} kind={p.tool} />
 
         <section>
           <h2 className="text-[19px] font-semibold tracking-tight text-ink-50">{p.stepsTitle}</h2>
