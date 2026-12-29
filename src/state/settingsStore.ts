@@ -94,7 +94,9 @@ interface SettingsState {
  * the original), so a saved default that is still the old default, Medium, moves to Hard; Easy, picked
  * on purpose, is kept. v3 (2026-12-05): the default sound became Soft Piano, so a saved sound that is
  * still the old default (Concert Grand with its own hall reverb) moves to Soft Piano and its reverb; a
- * sound picked on purpose, or a changed reverb, is kept.
+ * sound picked on purpose, or a changed reverb, is kept. v5 (2026-12-29): the default look, Studio Blue, has
+ * no falling glow (it could make the roll stutter), so a saved Studio Blue look with the old default glow
+ * loses it once; other themes and a glow set by hand are kept.
  */
 export function migrateSettings(persisted: unknown, version: number): unknown {
   const p = (persisted && typeof persisted === 'object' ? { ...(persisted as Record<string, unknown>) } : {}) as Record<string, unknown>;
@@ -106,6 +108,8 @@ export function migrateSettings(persisted: unknown, version: number): unknown {
   // the default frame rate became 30 (half the export time); 60 was the old default, so it moves once
   const ex = p.exportSettings && typeof p.exportSettings === 'object' ? (p.exportSettings as Record<string, unknown>) : null;
   if (version < 4 && ex && ex.fps === 60) p.exportSettings = { ...ex, fps: 30 };
+  const v = p.visual && typeof p.visual === 'object' ? (p.visual as Partial<VisualSettings>) : null;
+  if (version < 5 && v && v.fallingGlow === 0.35 && v.colorMode === 'hand' && v.rightColor === '#4f9dff' && v.leftColor === '#f5a524') p.visual = { ...v, fallingGlow: 0 };
   return p;
 }
 
@@ -139,7 +143,7 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: 'pianovision-settings', // storage key predates the rename; keep so saved settings survive
-      version: 4,
+      version: 5,
       migrate: migrateSettings,
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<SettingsState>;
