@@ -72,7 +72,7 @@ function Privacy() {
   return (
     <>
       <p className="text-[15px] leading-relaxed text-ink-100">
-        The short version: {SITE_NAME} has no accounts and no ads, and counts visits without cookies. Your music stays on your device, unless you
+        The short version: {SITE_NAME} has no accounts and no ads. It counts visits, imports and exports without cookies and without knowing who you are. Your music stays on your device, unless you
         choose to share a song’s sheet music with a link.
       </p>
 
@@ -113,6 +113,15 @@ function Privacy() {
             pages are opened, the site you came from, your browser, device type and country, and how fast pages load. It sets no cookies, stores
             nothing in your browser and does not follow you to other sites. Your songs, recordings and settings are not part of it. See{' '}
             <Ext href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s privacy policy</Ext>.
+          </li>
+          <li id="use-counts">
+            <b>Import and export counts.</b> On {ANALYTICS_HOST}, when an import finishes or you export a file, your browser tells our server that
+            it happened and which type it was, so we can see whether people really use the site. The types are: an import from an audio or video file, a
+            recording, MIDI or sheet music, and an export as video, PDF, MIDI, MusicXML, WAV, guitar tab or a project file. We store only the day, “import” or “export”, and the
+            type, on Netlify. We don’t send or store song names, files, notes, or anything that identifies you, your browser or your song, and we don’t
+            store your IP address with a count. Like every request, it passes through Netlify, which uses the IP address briefly to stop
+            floods of requests (see Hosting above). After about two days, a day’s counts are added up and only its totals are kept. The demo song isn’t
+            counted. If your browser sends a Global Privacy Control or Do Not Track signal, it doesn’t send these counts at all.
           </li>
           {SITE_PROCESSING_HOST ? (
             <li>
@@ -184,8 +193,8 @@ function Privacy() {
 
       <Part title="Cookies and tracking">
         <p>
-          {SITE_NAME} sets no cookies, has no ads, and has no accounts or sign-in. The visit counts above use no cookies and do not track you
-          across sites. It uses your browser’s storage only to save your songs, your settings and the delete codes of links you share.
+          {SITE_NAME} sets no cookies, has no ads, and has no accounts or sign-in. The visit counts and the import and export counts above use no cookies and do not
+          track you across sites. It uses your browser’s storage only to save your songs, your settings and the delete codes of links you share.
         </p>
       </Part>
 

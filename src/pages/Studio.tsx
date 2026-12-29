@@ -53,6 +53,7 @@ import { Badge, Button, EmptyState, IconButton, Modal, ProgressBar, Segmented, c
 import { getAudio } from '../lib/storage/db';
 import { downloadBlob, downloadMidi, downloadMusicXml, exportProject, renderWav, safeFileName } from '../lib/export/downloads';
 import { showExportNoticeOnce } from '../lib/exportNotice';
+import { countExport } from '../lib/countUse';
 import { midiInput, QWERTY_MAP } from '../lib/midiInput/webmidi';
 import type { Difficulty, TempoInfo } from '../lib/music/types';
 import { toast } from '../state/toastStore';
@@ -188,6 +189,7 @@ function ExportMenu({ onVideo, onThumbnail, onSheetPdf, onShare, tabNote = false
       const { songSheetTempo } = await import('../lib/sheet');
       const xml = guitarTabMusicXml({ ...song, tempo: songSheetTempo(song) }, guitarPart, { title: song.title, artist: song.artist });
       downloadBlob(new Blob([xml], { type: 'application/vnd.recordare.musicxml+xml' }), `${safeFileName(song.title)} (guitar tab).musicxml`);
+      countExport('tab');
       showExportNoticeOnce();
       toast.success('Guitar tab saved', 'Opens in MuseScore, Guitar Pro and other tab programs, with every note on its string and fret.');
     } catch (e) {
@@ -205,6 +207,7 @@ function ExportMenu({ onVideo, onThumbnail, onSheetPdf, onShare, tabNote = false
         onProgress: (progress) => setWav((w) => (w ? { ...w, progress } : w)),
       });
       downloadBlob(blob, `${safeFileName(song.title)} (${difficulty}).wav`);
+      countExport('wav');
       showExportNoticeOnce();
       toast.success('WAV exported', `${(blob.size / 1024 / 1024).toFixed(1)} MB`);
     } catch (e) {
@@ -394,6 +397,9 @@ function usePlayerSync() {
   const guitar = guitarShown(song, guitarView) ? song!.guitar : undefined;
   const [voice, setVoice] = useState<GuitarStudioVoice | null>(null);
   const wantVoice = !!guitar;
+  // the player made a new audio context (the phone's sound was stuck): the guitar voice is made again on it
+  const [audioBuild, setAudioBuild] = useState(0);
+  useEffect(() => getPlayer().onAudioRebuilt(() => setAudioBuild((n) => n + 1)), []);
   useEffect(() => {
     if (!wantVoice) return;
     let alive = true;
@@ -412,7 +418,7 @@ function usePlayerSync() {
       made?.dispose();
       setVoice(null);
     };
-  }, [wantVoice]);
+  }, [wantVoice, audioBuild]);
   const practice = useSettings((s) => s.practice);
   const songId = song?.id;
   const hasAudio = song?.hasAudio;

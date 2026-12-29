@@ -23,6 +23,7 @@ import {
 } from '../lib/storage/db';
 import { settleStudioSave, useStudio } from './studioStore';
 import { appNavigate } from '../lib/appNavigate';
+import { countImport } from '../lib/countUse';
 import { analysisLabel } from '../lib/transcription/analysisSummary';
 import { createScreenWakeLock } from '../lib/wakeLock';
 import { detectionParams, useSettings } from './settingsStore';
@@ -1192,6 +1193,7 @@ export const useImport = create<ImportState>((set, get) => {
     update({ stage: 'saving', progress: null, detail: 'Saving to your library' });
     // the record goes in the same transaction: a tab killed now never leaves both (see saveSong)
     await saveSong(song, pendingId ? { pendingId } : undefined);
+    countImport(song.source); // anonymous: only "import" and its type (Privacy page)
     void unpend?.();
     void useLibrary.getState().refresh();
     update({ stage: 'done', progress: 1, songId: song.id, finishedAt: Date.now(), detail: undefined });

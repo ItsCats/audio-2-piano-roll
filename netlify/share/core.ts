@@ -8,7 +8,8 @@
  *    the sharer's IP address and a hash of its delete token;
  *  - per hashed IP: how many links / reports it sent today (for the daily limits), removed links
  *    (strikes) and whether the owner blocked it (repeat infringers);
- *  - reports and copyright notices, as sent, for the owner to review.
+ *  - reports and copyright notices, as sent, for the owner to review;
+ *  - anonymous import and export counts, not tied to any link or address (counts.ts).
  * IP addresses are never stored: only sha256(SHARE_IP_SALT | ip), which can't be turned back into
  * the address but lets the same sharer be recognized.
  *
@@ -24,6 +25,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { getJSON, setJSON, type KV } from './store';
+import { readCounts } from './counts';
 import { alertConfig, alertStatus, sendErrorText, sendTestAlert, type TransportFactory } from './notify';
 import { SHARE_MAX_GZIP_BYTES, SHARE_MAX_JSON_BYTES, isShareId, validateSharePayload } from '../../src/lib/share/format';
 
@@ -268,7 +270,7 @@ export async function handleShare(req: Request, deps: Deps, id?: string): Promis
   return json(405, { error: 'Method not allowed' }, { Allow: 'GET, DELETE' });
 }
 
-async function readBody(req: Request, max: number): Promise<Uint8Array | null> {
+export async function readBody(req: Request, max: number): Promise<Uint8Array | null> {
   const len = Number(req.headers.get('content-length') ?? '0');
   if (len > max) return null;
   if (!req.body) return new Uint8Array();
@@ -524,6 +526,11 @@ export async function handleAdmin(req: Request, deps: Deps): Promise<Response> {
     if (view === 'alerts') {
       // whether email alerts are set up: no password or username, the inbox masked
       return json(200, await alertStatus(kv, now));
+    }
+    if (view === 'counts') {
+      // anonymous import and export counts per day (counts.ts)
+      const days = Math.min(90, Math.max(1, Math.floor(Number(url.searchParams.get('days')) || 30)));
+      return json(200, { days: await readCounts(kv, now, days) });
     }
     if (view === 'share') {
       const id = url.searchParams.get('id') ?? '';

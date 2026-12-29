@@ -1,4 +1,5 @@
 import { DOWNLOAD_URL_LIFETIME_MS, saveBlobAs } from '../saveBlob';
+import { countExport } from '../countUse';
 import { decodePercents } from '../fileNames';
 import { sanitizeSheetData } from '../sheet/sanitize';
 import { sanitizeGuitar } from '../guitar/sanitize';
@@ -31,6 +32,7 @@ export async function downloadMidi(song: Song, difficulty: Difficulty): Promise<
   const tempo = { ...song.tempo, qpm: tempoQpm(song.tempo, song.transcription?.method === 'midi-file') };
   const bytes = exportMidi(arr.notes, arr.pedal, tempo, song.title, meta);
   downloadBlob(new Blob([bytes as BlobPart], { type: 'audio/midi' }), `${safeFileName(song.title)} (${difficulty}).mid`);
+  countExport('midi');
 }
 
 /** MusicXML of the arrangement (opens in MuseScore, Sibelius, Finale…). */
@@ -38,6 +40,7 @@ export async function downloadMusicXml(song: Song, difficulty: Difficulty): Prom
   const { songMusicXml } = await import('../sheet');
   const xml = songMusicXml(song, difficulty);
   downloadBlob(new Blob([xml], { type: 'application/vnd.recordare.musicxml+xml' }), `${safeFileName(song.title)} (${difficulty}).musicxml`);
+  countExport('musicxml');
 }
 
 export async function renderWav(
@@ -72,6 +75,7 @@ export function exportProject(song: Song): void {
   // the format id predates the Piano2Vision name; kept so older project files still import
   const data = { format: 'pianovision-project', version: 1, exportedAt: new Date().toISOString(), song: { ...song, thumbnail: undefined, handVideo: undefined } }; // the video file isn't in the project file
   downloadBlob(new Blob([JSON.stringify(data)], { type: 'application/json' }), `${safeFileName(song.title)}.piano2vision.json`);
+  countExport('project');
 }
 
 export async function importProject(file: File): Promise<Song> {
