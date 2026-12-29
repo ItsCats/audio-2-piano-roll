@@ -10,6 +10,10 @@
  * in a worker (ticker.ts) and the notes are scheduled a minute ahead: the sound keeps going even if
  * the page gets no time for a while. Pause, seek and changes cut what was scheduled ahead.
  *
+ * The song's own recording is decoded and scheduled on the same clock (originalTrack.ts), once it is to be
+ * heard. Only a recording too long to hold decoded, or one that can't be decoded, plays in an <audio> element
+ * kept in step (originalSync.ts).
+ *
  * iPhone: Safari can leave an AudioContext "running" with a clock that never moves, or never answer
  * resume() (after an import, a call, another app's sound; WebKit bugs 263627, 273511, 276016). The song
  * then sat at 0:00 however often Play was pressed. While playing, watchClock() checks that the clock moves:
@@ -22,6 +26,9 @@ import { scheduleClick } from './metronome';
 import type { AudioSettings } from './types';
 import { audioSessionForPlayback } from './audioSession';
 import { newSyncState, syncStep, type SyncState } from './originalSync';
+import { OriginalTrack, TRACK_AHEAD } from './originalTrack';
+import type { Pcm } from './stretch';
+import { isMemoryConstrained, pageDeviceInfo } from '../transcription/backendChoice';
 import { startTicker } from './ticker';
 import { setMediaSession } from './mediaSession';
 
@@ -37,6 +44,11 @@ const STUCK_REBUILD_MS = 1200;
 const STUCK_GIVE_UP_MS = 1500;
 /** paused after standing still this long: the next Play starts on a new context (made inside the tap) */
 const STUCK_PAUSE_MS = 300;
+/** the longest recording kept decoded (s): phones, computers. Longer ones stream from an <audio> element */
+const TRACK_MAX_LIGHT = 12 * 60;
+const TRACK_MAX = 20 * 60;
+/** Play waits this long for a recording still being decoded */
+const TRACK_WAIT_MS = 4000;
 /** how long resume() may take before the context counts as dead */
 const RESUME_MS = 1500;
 
@@ -79,6 +91,11 @@ export class PlaybackController {
   private originalBlob: Blob | null = null;
   /** the recording's volume set by a view (null: the audio setting) */
   private originalMix: number | null = null;
+  /** the decoded recording and what plays it */
+  private originalPcm: Pcm | null = null;
+  private track: OriginalTrack | null = null;
+  /** decoding: settles when the recording can play (or falls back to the element) */
+  private originalLoading: Promise<void> | null = null;
   private originalEl: HTMLAudioElement | null = null;
   private originalSrc: MediaElementAudioSourceNode | null = null;
   /** keeping the original recording in step (originalSync.ts) */
@@ -165,13 +182,14 @@ export class PlaybackController {
   private rebuildAudio(): void {
     const old = this.audioCtx;
     const blob = this.originalBlob;
+    const pcm = this.originalPcm;
     this.audioStale = false;
     this.setOriginalAudio(null);
     this.piano.dispose();
     this.buildAudio();
     this.watchedTime = -1;
     if (this.audioSettings) void this.applyAudioSettings(this.audioSettings).catch(() => {});
-    if (blob) this.setOriginalAudio(blob);
+    if (blob) this.setOriginalAudio(blob, pcm);
     void old.close().catch(() => {});
     for (const l of this.rebuiltListeners) l();
   }
@@ -381,6 +399,7 @@ export class PlaybackController {
   async applyAudioSettings(s: AudioSettings, onProgress?: (l: number, t: number) => void): Promise<void> {
     this.audioSettings = s;
     this.originalGain.gain.setTargetAtTime(this.originalMix ?? s.originalVolume, this.ctx.currentTime, 0.05);
+    this.loadOriginal();
     await this.engine.applySettings(s, onProgress);
   }
 
@@ -389,10 +408,15 @@ export class PlaybackController {
     if (v === this.originalMix) return;
     this.originalMix = v;
     this.originalGain.gain.setTargetAtTime(v ?? this.audioSettings?.originalVolume ?? 0, this.ctx.currentTime, 0.05);
+    this.loadOriginal();
   }
 
-  /** Attach the original recording for A/B comparison with the transcription. */
-  setOriginalAudio(blob: Blob | null): void {
+  /** Attach the song's recording (`pcm`: already decoded, for a new context at the same sample rate). */
+  setOriginalAudio(blob: Blob | null, pcm: Pcm | null = null): void {
+    this.track?.stop();
+    this.track = null;
+    this.originalPcm = null;
+    this.originalLoading = null;
     if (this.originalEl) {
       this.originalEl.pause();
       URL.revokeObjectURL(this.originalEl.src);
@@ -401,7 +425,43 @@ export class PlaybackController {
       this.originalSrc = null;
     }
     this.originalBlob = blob;
-    if (!blob) return;
+    if (blob && pcm && pcm.sampleRate === this.ctx.sampleRate) this.useOriginal(pcm);
+    else this.loadOriginal();
+  }
+
+  /** Decodes the recording once it is to be heard (its volume is up): songs played without it don't pay for it. */
+  private loadOriginal(): void {
+    const blob = this.originalBlob;
+    if (!blob || this.track || this.originalEl || this.originalLoading || (this.originalMix ?? this.audioSettings?.originalVolume ?? 0) <= 0) return;
+    const light = isMemoryConstrained(pageDeviceInfo() ?? { ua: '' });
+    if (this.duration > (light ? TRACK_MAX_LIGHT : TRACK_MAX)) {
+      this.streamOriginal(blob);
+      return;
+    }
+    const mine: Promise<void> = OriginalTrack.decode(blob, this.ctx.sampleRate).then(
+      (pcm) => {
+        if (this.originalLoading !== mine) return; // another song by now
+        this.originalLoading = null;
+        this.useOriginal(pcm);
+      },
+      () => {
+        if (this.originalLoading !== mine) return;
+        this.originalLoading = null;
+        this.streamOriginal(blob);
+      },
+    );
+    this.originalLoading = mine;
+  }
+
+  private useOriginal(pcm: Pcm): void {
+    this.originalPcm = pcm;
+    this.track = new OriginalTrack(this.ctx, this.originalGain, pcm);
+    if (this.playing) this.joinOriginal();
+    this.emit();
+  }
+
+  /** The recording in an <audio> element (too long to hold decoded, or only the element can play it). */
+  private streamOriginal(blob: Blob): void {
     const el = new Audio();
     el.src = URL.createObjectURL(blob);
     el.preload = 'auto';
@@ -409,10 +469,19 @@ export class PlaybackController {
     this.originalSrc = this.ctx.createMediaElementSource(el);
     this.originalSrc.connect(this.originalGain);
     this.originalEl = el;
+    if (this.playing) this.joinOriginal();
+    this.emit();
   }
 
+  /** The recording became ready while the song plays: in from here. */
+  private joinOriginal(): void {
+    const at = Math.max(this.ctx.currentTime + 0.05, this.countInUntilCtx);
+    this.syncOriginal(at);
+  }
+
+  /** A recording is attached (it may still be decoding, or silent). */
   get hasOriginalAudio(): boolean {
-    return this.originalEl !== null;
+    return this.originalBlob !== null;
   }
 
   /** Current song time in seconds (audio clock). */
@@ -472,6 +541,8 @@ export class PlaybackController {
       }
     }
     if (!this.engine.loaded && !this.altVoice) await this.engine.load();
+    // the recording is still being decoded (a second or two): start together with it
+    if (this.originalLoading) await Promise.race([this.originalLoading, new Promise((r) => setTimeout(r, TRACK_WAIT_MS))]);
     if (this.startCancelled || this.playing) return;
     let from = this.pausedAt;
     if (from >= this.duration - 0.05) from = this.opts.loop?.start ?? 0;
@@ -486,6 +557,7 @@ export class PlaybackController {
     this.pausedAt = Math.max(0, this.getTime());
     this.stopScheduling();
     this.voice.allNotesOff(this.ctx.currentTime, false);
+    this.track?.stop();
     this.originalEl?.pause();
     this.emit();
   }
@@ -587,7 +659,16 @@ export class PlaybackController {
     return a.ctxTime + (t - a.songTime) / a.rate;
   }
 
+  /** Song time at the context time `t` (the anchors include loops already scheduled). */
+  private songTimeAt(t: number): number {
+    let a = this.anchors[0];
+    for (const x of this.anchors) if (x.ctxTime <= t + 1e-6) a = x;
+    return a.songTime + (t - a.ctxTime) * a.rate;
+  }
+
+  /** The recording plays from the context time `ctxStart` on. */
   private syncOriginal(ctxStart: number) {
+    this.track?.start(ctxStart, this.songTimeAt(ctxStart), this.opts.rate);
     const el = this.originalEl;
     if (!el) return;
     el.playbackRate = this.opts.rate;
@@ -623,6 +704,7 @@ export class PlaybackController {
       this.eventIdx = firstEventIndexAtOrAfter(this.events, loop.start);
       this.beatIdx = this.tempo ? this.tempo.beats.findIndex((b) => b >= loop.start) : -1;
       if (pedalDownAt(this.pedal, loop.start)) this.voice.setPedal(true, loopCtx);
+      this.track?.jump(loopCtx, loop.start, a.rate);
       if (this.originalEl) {
         window.setTimeout(() => this.originalEl && (this.originalEl.currentTime = loop.start), Math.max(0, (loopCtx - now) * 1000));
         this.originalSync = newSyncState(loopCtx);
@@ -634,6 +716,11 @@ export class PlaybackController {
       this.scheduleRange(this.scheduledUntil, horizon);
       this.scheduledUntil = horizon;
     }
+    // the recording: further ahead than the notes, so a busy page never leaves a gap (wait mode stops it)
+    if (this.track) {
+      if (this.holdAt !== null && this.getTime() >= this.holdAt) this.track.stop();
+      else this.track.pump(now + (this.hidden ? BACKGROUND_AHEAD : TRACK_AHEAD));
+    }
     // end of song (also with a loop when playing on past its end: the playhead was after B)
     const t = this.getTime();
     const looping = !!loop && loop.end > loop.start + 0.2 && t <= loop.end + 0.5;
@@ -641,6 +728,7 @@ export class PlaybackController {
       this.pausedAt = this.duration;
       this.stopScheduling();
       this.voice.allNotesOff(now, false);
+      this.track?.stop();
       this.originalEl?.pause();
       this.emit();
       return;
