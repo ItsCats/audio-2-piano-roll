@@ -112,6 +112,9 @@ export function migrateSettings(persisted: unknown, version: number): unknown {
   const v = p.visual && typeof p.visual === 'object' ? (p.visual as Partial<VisualSettings>) : null;
   if (version < 5 && v && v.fallingGlow === 0.35 && v.colorMode === 'hand' && v.rightColor === '#4f9dff' && v.leftColor === '#f5a524') p.visual = { ...v, fallingGlow: 0 };
   if (version < 6 && v && (v.fallingGlow === 0.35 || (v.fallingGlow === 0.7 && v.rightColor === '#f4a6c6' && v.leftColor === '#b7a4ff'))) p.visual = { ...v, fallingGlow: 0 };
+  // v7 (2026-12-30): the key and pedal noises are off for everyone; whoever wants them switches them on again
+  const sound = p.audio as Record<string, unknown> | undefined;
+  if (version < 7 && sound?.mechanicalNoise) p.audio = { ...sound, mechanicalNoise: false };
   return p;
 }
 
@@ -145,7 +148,7 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: 'pianovision-settings', // storage key predates the rename; keep so saved settings survive
-      version: 6,
+      version: 7,
       migrate: migrateSettings,
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<SettingsState>;

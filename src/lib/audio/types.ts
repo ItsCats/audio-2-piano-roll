@@ -16,6 +16,7 @@ export interface AudioSettings {
   leftHandVolume: number;
   rightHandVolume: number;
   pedalEnabled: boolean;
+  /** the recorded key-release and pedal noises (off since 2026-12-30: the owner found them distracting) */
   mechanicalNoise: boolean;
 }
 
@@ -32,5 +33,5 @@ export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
   leftHandVolume: 1,
   rightHandVolume: 1,
   pedalEnabled: true,
-  mechanicalNoise: true,
+  mechanicalNoise: false,
 };

@@ -1111,7 +1111,7 @@
      "file": "grand/rel88.mp3"
     }
    ],
-   "releaseGainDb": -30,
+   "releaseGainDb": -50,
    "pedal": {
     "down": "grand/pedalD1.mp3",
     "up": "grand/pedalU1.mp3"

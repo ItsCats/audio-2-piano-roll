@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_VISUAL, applyTheme } from '../../src/lib/render/settings';
+import { DEFAULT_AUDIO_SETTINGS } from '../../src/lib/audio/types';
 import { migrateSettings } from '../../src/state/settingsStore';
 
 describe('settings migration (default level → Hard)', () => {
@@ -54,5 +55,12 @@ describe('settings migration (no theme has a falling glow)', () => {
     }
     expect(move({ ...aurora, fallingGlow: 0.7 }, 5)).toEqual({ ...aurora, fallingGlow: 0.7 });
     expect(move({ ...blue, fallingGlow: 0.6 })).toEqual({ ...blue, fallingGlow: 0.6 });
+  });
+
+  it('switches the key and pedal noises off once, and keeps them on for whoever switches them on again', () => {
+    const audio = { presetId: 'upright', mechanicalNoise: true, volume: 0.5 };
+    expect(migrateSettings({ defaultDifficulty: 'hard', audio }, 6)).toEqual({ defaultDifficulty: 'hard', audio: { ...audio, mechanicalNoise: false } });
+    expect(migrateSettings({ defaultDifficulty: 'hard', audio }, 7)).toEqual({ defaultDifficulty: 'hard', audio });
+    expect(DEFAULT_AUDIO_SETTINGS.mechanicalNoise).toBe(false);
   });
 });

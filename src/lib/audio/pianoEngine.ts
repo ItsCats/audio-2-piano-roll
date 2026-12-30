@@ -260,7 +260,7 @@ export class PianoEngine {
     const tau = undamped ? 1.2 : this.preset.damperTime * (voice.midi < 40 ? 1.6 : voice.midi < 55 ? 1.25 : 1);
     this.releaseVoice(voice, t, tau);
     if (keyNoise && !undamped) {
-      this.playNoise(this.library?.release(voice.midi), t, 0.4 + releaseVelocity * 0.6, this.library?.def.releaseGainDb ?? -30);
+      this.playNoise(this.library?.release(voice.midi), t, 0.4 + releaseVelocity * 0.6, this.library?.def.releaseGainDb ?? -50);
     }
   }
 

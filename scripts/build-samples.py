@@ -142,7 +142,7 @@ def build_salamander(src: str, out: str) -> dict:
         'license': 'CC-BY 3.0 — Alexander Holm',
         'zones': zones,
         'release': release,
-        'releaseGainDb': -30,
+        'releaseGainDb': -50,
         'pedal': pedal,
         'pedalGainDb': -22,
     }
