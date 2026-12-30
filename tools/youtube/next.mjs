@@ -3,6 +3,7 @@
  *
  *   next.mjs make [ID …]   ids=["…"]      the given pieces, or the next 5 that are neither posted nor waiting
  *   next.mjs post          id=… run=…     the first approved piece that is not posted, and the run that made it
+ *            --once-a-day  nothing when a piece was already posted today (UTC): the schedule tries several times a day
  *   next.mjs known ID …    ID ID          the ids, checked against pieces.json
  */
 import { execFileSync } from 'node:child_process';
@@ -31,4 +32,16 @@ export function next(what, ids, list, tags) {
   throw new Error(`Unknown: ${what}`);
 }
 
-if (process.argv[1]?.endsWith('next.mjs')) console.log(next(process.argv[2], process.argv.slice(3), pieces(), execFileSync('git', ['tag', '--list', 'yt/*']).toString().split('\n').filter(Boolean)));
+/** Whether something was posted on the UTC day of `now` (ms). @param {string[]} dated "tag unix-seconds" @param {number} now */
+export function postedOn(dated, now) {
+  const day = (/** @type {number} */ ms) => new Date(ms).toISOString().slice(0, 10);
+  return dated.some((t) => t.startsWith('yt/posted/') && day(+t.split(' ')[1] * 1000) === day(now));
+}
+
+if (process.argv[1]?.endsWith('next.mjs')) {
+  const [what, ...args] = process.argv.slice(2);
+  const once = args.includes('--once-a-day');
+  const dated = execFileSync('git', ['for-each-ref', 'refs/tags/yt', '--format=%(refname:lstrip=2) %(creatordate:unix)']).toString().split('\n').filter(Boolean);
+  if (once && postedOn(dated, Date.now())) console.log('id=\nrun=');
+  else console.log(next(what, args.filter((a) => a !== '--once-a-day'), pieces(), dated.map((t) => t.split(' ')[0])));
+}

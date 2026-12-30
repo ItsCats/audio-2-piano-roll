@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // @ts-expect-error plain JavaScript, run by Node on GitHub
 import { follows, meta, pieces } from '../../tools/youtube/lib.mjs';
 // @ts-expect-error plain JavaScript, run by Node on GitHub
-import { next } from '../../tools/youtube/next.mjs';
+import { next, postedOn } from '../../tools/youtube/next.mjs';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yt-post-'));
 const video = Buffer.alloc(40 * 1024 * 1024, 7);
@@ -139,6 +139,14 @@ describe('which video is next', () => {
     expect(next('make', [], list.slice(0, 1), ['yt/posted/a'])).toBe('ids=[]');
     expect(() => next('make', ['$(rm)'], list, [])).toThrow('No piece');
   });
+  it('once a day: nothing more on a day something was posted (GitHub can start a schedule late, or not at all)', () => {
+    const at = (s: string) => Date.parse(s) / 1000;
+    const dated = [`yt/posted/a ${at('2026-12-30T21:11:00Z')}`, `yt/ok/b/12 ${at('2026-12-31T01:00:00Z')}`];
+    expect(postedOn(dated, Date.parse('2026-12-30T22:17:00Z'))).toBe(true);
+    expect(postedOn(dated, Date.parse('2026-12-31T20:17:00Z'))).toBe(false); // (approving is not posting)
+    expect(postedOn([], Date.parse('2026-12-31T20:17:00Z'))).toBe(false);
+  });
+
   it('posts only approved ones, in order, each once, from the latest approved run', () => {
     expect(next('post', [], list, [])).toBe('id=\nrun=');
     expect(next('post', [], list, ['yt/ok/c/9', 'yt/ok/b/7', 'yt/ok/b/12'])).toBe('id=b\nrun=12');
