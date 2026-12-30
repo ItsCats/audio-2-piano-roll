@@ -48,6 +48,9 @@ for (let i = 0; i < 80; i++) {
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, acceptDownloads: true });
 await context.route(/\/api\/|cloudflareinsights/, (r) => r.abort()); // not a visitor: no counts
+// the finished video is kept in memory: on GitHub the browser's private file was gone when it was closed at the end of a
+// render ("A requested file or directory could not be found", 4 of 5 videos on 2026-12-30)
+await context.addInitScript(() => Object.defineProperty(StorageManager.prototype, 'getDirectory', { value: undefined }));
 const page = await context.newPage();
 page.setDefaultTimeout(30_000);
 const save = async (button, file) => {
@@ -61,6 +64,8 @@ async function render(dlg) {
     if (await dlg.getByRole('button', { name: /^Download/ }).count()) return;
     const now = await dlg.locator('[aria-live=polite]').first().innerText({ timeout: 1000 }).catch(() => 'no progress shown');
     if (now !== last) since = Date.now();
+    const bad = await dlg.locator('p.text-bad').first().innerText({ timeout: 200 }).catch(() => '');
+    if (bad) throw new Error(`The export failed: ${bad}`);
     if (now === 'no progress shown' && Date.now() - since > 10_000) throw new Error(`The export stopped: ${(await dlg.innerText()).replace(/\s+/g, ' ').slice(0, 600)}`);
     if (Date.now() - since > 5 * 60_000) throw new Error(`The export stands still: ${now.replace(/\s+/g, ' ')}`);
     last = now;
