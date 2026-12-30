@@ -1,4 +1,9 @@
 {
+ "This isn’t a Piano2Vision backup.": "これはPiano2Visionのバックアップではありません。",
+ "This backup is from a newer version of Piano2Vision. Reload the page, then try again.": "このバックアップは新しいバージョンのPiano2Visionで作られています。ページを再読み込みして、もう一度お試しください。",
+ "This backup would be larger than 4 GB.": "このバックアップは4 GBを超えてしまいます。",
+ "This file is damaged or incomplete.": "このファイルは壊れているか、不完全です。",
+ "This backup was packed again by another program. Use the file as it was saved.": "このバックアップは別のソフトで圧縮し直されています。保存したときのファイルをそのまま使ってください。",
  "The video for this song is no longer saved. Add it again.": "この曲の動画はもう保存されていません。もう一度追加してください。",
  "The sheet-music reader can’t run in this browser.": "このブラウザでは楽譜リーダーを使えません。",
  "This PDF has {0} pages. The first {1} are read here; you can pick other pages on the Import page.": "このPDFは{0}ページあります。ここで読み取るのは最初の{1}ページです。ほかのページはインポートページで選べます。",

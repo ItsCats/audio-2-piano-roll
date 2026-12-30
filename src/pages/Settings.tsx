@@ -230,8 +230,8 @@ export default function SettingsPage() {
               </p>
             )}
             <p className="text-[12.5px] leading-relaxed text-ink-300">
-              No account is needed: songs, original audio and settings stay in this browser. Use <b>Export → Project file</b> to back up or move a
-              song to another device.
+              No account is needed: songs, original audio and settings stay in this browser. Use <b>My Library → Back up</b> to save them all in a file or move
+              them to another device.
             </p>
           </Section>
           <MySharedLinks />

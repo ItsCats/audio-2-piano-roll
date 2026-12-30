@@ -1,6 +1,6 @@
 import { DOWNLOAD_URL_LIFETIME_MS, saveBlobAs } from '../saveBlob';
 import { countExport } from '../countUse';
-import { decodePercents } from '../fileNames';
+import { safeName as safeFileName } from '../fileNames';
 import { sanitizeSheetData } from '../sheet/sanitize';
 import { sanitizeGuitar } from '../guitar/sanitize';
 import type { Difficulty, Song } from '../music/types';
@@ -12,11 +12,7 @@ import type { AudioSettings } from '../audio/types';
 import { saveSong, newId } from '../storage/db';
 import { bumpNoteIds } from '../music/cleanup';
 
-/** A file name that saves everywhere (iPhone Files included): no path or escape characters. */
-export function safeFileName(s: string): string {
-  return decodePercents(s).replace(/[\\/:*?"<>|%#\u0000-\u001f]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 80).trim() || 'piano2vision';
-}
-
+export { safeName as safeFileName } from '../fileNames';
 export { DOWNLOAD_URL_LIFETIME_MS };
 
 /** Saves a file: a download, or on iPhone / iPad the Share sheet (lib/saveBlob.ts). */

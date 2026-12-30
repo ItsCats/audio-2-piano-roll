@@ -1,4 +1,9 @@
 {
+ "This isn’t a Piano2Vision backup.": "Esto no es una copia de seguridad de Piano2Vision.",
+ "This backup is from a newer version of Piano2Vision. Reload the page, then try again.": "Esta copia es de una versión más nueva de Piano2Vision. Recarga la página y vuelve a intentarlo.",
+ "This backup would be larger than 4 GB.": "Esta copia de seguridad ocuparía más de 4 GB.",
+ "This file is damaged or incomplete.": "Este archivo está dañado o incompleto.",
+ "This backup was packed again by another program. Use the file as it was saved.": "Otro programa volvió a comprimir esta copia. Usa el archivo tal como se guardó.",
  "The video for this song is no longer saved. Add it again.": "El video de esta canción ya no está guardado. Añádelo de nuevo.",
  "The sheet-music reader can’t run in this browser.": "El lector de partituras no puede ejecutarse en este navegador.",
  "This PDF has {0} pages. The first {1} are read here; you can pick other pages on the Import page.": "Este PDF tiene {0} páginas. Aquí se leen las primeras {1}; puedes elegir otras páginas en la página Importar.",

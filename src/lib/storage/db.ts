@@ -428,6 +428,52 @@ export async function deleteOtherVersion(id: string): Promise<void> {
   await Promise.all([...writes, tx.done]);
 }
 
+// ---------------------------------------------------------------- whole songs, for backups (backup.ts)
+
+/** Everything stored of one song, except the model posteriors. */
+export interface StoredSong {
+  song: Song;
+  other?: StoredOther;
+  audio?: { blob: Blob; name: string; type: string };
+  hands?: StoredHandVideo;
+}
+
+export async function getStoredSong(id: string): Promise<StoredSong | undefined> {
+  const d = await db();
+  const tx = d.transaction(['songs', 'audio', 'handcam']);
+  const songs = tx.objectStore('songs');
+  const [song, other, audio, hands] = await Promise.all([songs.get(id), songs.get(otherKey(id)) as Promise<StoredOther | undefined>, tx.objectStore('audio').get(id), tx.objectStore('handcam').get(id)]);
+  await tx.done;
+  return song && { song, ...(other ? { other } : {}), ...(audio ? { audio } : {}), ...(hands ? { hands } : {}) };
+}
+
+/** Adds a song with all its parts, or nothing at all. False: a song with its id is already here (it is not touched). */
+export async function addStoredSong(s: StoredSong): Promise<boolean> {
+  const d = await db();
+  const id = s.song.id;
+  const tx = d.transaction(['songs', 'summaries', 'audio', 'handcam'], 'readwrite');
+  const songs = tx.objectStore('songs');
+  if ((await songs.count(id)) > 0) {
+    await tx.done;
+    return false;
+  }
+  const writes: Promise<unknown>[] = [songs.put(s.song), tx.objectStore('summaries').put(summarize(s.song))];
+  if (s.other) writes.push(songs.put({ ...s.other, id: otherKey(id) }));
+  if (s.audio) writes.push(tx.objectStore('audio').put(s.audio, id));
+  if (s.hands) writes.push(tx.objectStore('handcam').put(s.hands, id));
+  await Promise.all([...writes, tx.done]);
+  return true;
+}
+
+/** Bytes of all stored recordings and hands videos. */
+export async function recordingBytes(): Promise<number> {
+  const d = await db();
+  let n = 0;
+  for (const store of ['audio', 'handcam'] as const)
+    for (let c = await d.transaction(store).store.openCursor(); c; c = await c.continue()) n += c.value.blob.size;
+  return n;
+}
+
 export async function savePending(p: PendingImport): Promise<void> {
   await (await db()).put('pending', p);
 }
