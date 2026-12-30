@@ -1,0 +1,157 @@
+# Piano tutorials for the Piano2Vision YouTube channel (tools/youtube/README.md).
+#
+#   Saturday       make the next 5 videos of tools/youtube/pieces.json that have not been posted
+#   (by hand)      "approve" the ones that were looked over
+#   Monday-Friday  post the next approved one, public; nothing approved, nothing posted
+#
+# What was approved and posted is kept as git tags: yt/ok/<piece>/<run that made it> and yt/posted/<piece>.
+# The channel's keys are the repository secrets YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET and YOUTUBE_REFRESH_TOKEN; only the
+# jobs that post get them. Nothing here runs on pull requests.
+name: YouTube
+
+on:
+  schedule:
+    - cron: '23 14 * * 6'
+    - cron: '17 20 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to do
+        type: choice
+        options: [make, approve, post, check-login]
+        default: check-login
+      ids:
+        description: Pieces, separated by spaces (make, empty = the next 5; approve)
+        type: string
+        default: ''
+      run:
+        description: The run that made them (approve)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: youtube
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.event.schedule == '23 14 * * 6' || inputs.action == 'make'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ids: ${{ steps.pick.outputs.ids }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-tags: true
+          fetch-depth: 0
+      - id: pick
+        env:
+          IDS: ${{ inputs.ids }}
+        run: node tools/youtube/next.mjs make $IDS >> "$GITHUB_OUTPUT"
+
+  make:
+    needs: plan
+    if: needs.plan.outputs.ids != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        id: ${{ fromJSON(needs.plan.outputs.ids) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - run: sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: npm run build
+      - env:
+          ID: ${{ matrix.id }}
+        run: node tools/youtube/make.mjs "$ID" --out youtube-out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: yt-${{ matrix.id }}
+          path: youtube-out/${{ matrix.id }}
+          retention-days: 60
+
+  approve:
+    if: inputs.action == 'approve'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-tags: true
+          fetch-depth: 0
+      - env:
+          IDS: ${{ inputs.ids }}
+          RUN: ${{ inputs.run }}
+        run: |
+          [[ "$RUN" =~ ^[0-9]+$ ]] || { echo "::error::Which run made them? (a number)"; exit 1; }
+          for id in $(node tools/youtube/next.mjs known $IDS); do
+            git tag -f "yt/ok/$id/$RUN" && git push -f origin "refs/tags/yt/ok/$id/$RUN"
+          done
+
+  post:
+    if: github.event.schedule == '17 20 * * 1-5' || inputs.action == 'post'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-tags: true
+          fetch-depth: 0
+      - id: pick
+        run: node tools/youtube/next.mjs post >> "$GITHUB_OUTPUT"
+      - if: steps.pick.outputs.id == ''
+        run: echo "::notice::No approved video is waiting, so nothing was posted."
+      - if: steps.pick.outputs.id != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: yt-${{ steps.pick.outputs.id }}
+          run-id: ${{ steps.pick.outputs.run }}
+          github-token: ${{ github.token }}
+          path: video
+      - if: steps.pick.outputs.id != ''
+        env:
+          ID: ${{ steps.pick.outputs.id }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        shell: bash # (with pipefail: a failed upload must not be marked as posted)
+        run: |
+          node tools/youtube/post.mjs video | tee -a "$GITHUB_STEP_SUMMARY"
+          # posted: marked at once, so it can't go up a second time
+          git tag "yt/posted/$ID"
+          for i in 1 2 3 4 5; do git push origin "refs/tags/yt/posted/$ID" && exit 0; sleep 10; done
+          exit 1
+
+  check-login:
+    if: inputs.action == 'check-login'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: node tools/youtube/post.mjs --check-login
