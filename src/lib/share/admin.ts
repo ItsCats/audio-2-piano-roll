@@ -122,7 +122,7 @@ async function call<T>(token: string, init: { query?: string; body?: Record<stri
   }
   let j: Record<string, unknown> | null = null;
   try {
-    j = await res.json();
+    j = (await res.json()) as Record<string, unknown>;
   } catch {
     /* not JSON: no function here */
   }
