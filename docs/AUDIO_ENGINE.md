@@ -21,7 +21,7 @@ python3 scripts/build-samples.py <SalamanderGrandPianoV3_44.1khz16bit> <UprightP
 * **Velocity**: the layer recorded closest to the note's velocity is chosen (so loud notes really *sound* harder, not just louder), then a small within-layer gain correction is applied. Single-layer libraries and the *Soft* preset add a velocity- and key-tracked low-pass filter.
 * **Release**: key-up starts the damper decay (time constant by register: bass strings settle more slowly). Notes from F♯6 upward have **no dampers**, as on a real grand, and ring on.
 * **Re-strike**: playing a key that is still ringing damps the previous vibration quickly instead of stacking voices.
-* **Mechanical noise**: Salamander's recorded damper-release and pedal noises are mixed in at a low level (can be turned off).
+* **Mechanical noise**: Salamander's recorded damper-release and pedal noises, off by default since 2026-12-30 (Sound → Damper & pedal noises). The release noise is played 20 dB quieter than before: in a Soft Piano export of a staccato waltz it peaked at −8.6 dB and the music at −10.7 dB.
 * **Polyphony**: 96 voices; the oldest released voices are stolen first.
 
 ## Sustain pedal
