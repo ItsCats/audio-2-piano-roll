@@ -1,4 +1,5 @@
 import { lower, say } from '../../i18n';
+import { MangaButton } from '../layout/MangaAsk';
 import { MusicQuestion } from './MusicQuestion';
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, CheckCircle2, XCircle, Circle, ArrowRight, Info, RotateCcw, Download, Smartphone, Gamepad2, Save } from 'lucide-react';
@@ -168,18 +169,19 @@ export function JobProgress({
               <span>
                 {job.sheet
                   ? sentence(eta ?? (job.stage === 'analyzing' && job.progress < 0.99 ? 'Working out the time left…' : ''))
-                  : re
-                    ? sentence(eta ?? ((job.stage === 'separating' || job.stage === 'analyzing' || job.stage === 'piano-model') && job.progress < 0.99 ? `${say(etaStep(job))}: working out the time left…` : ''))
-                    : sentence(eta ?? ((job.stage === 'separating' || job.stage === 'analyzing' || job.stage === 'piano-model') && job.progress < 0.99 ? `${say(etaStep(job))}: measuring speed…` : ''))}
+                  : sentence(eta ?? ((job.stage === 'separating' || job.stage === 'analyzing' || job.stage === 'piano-model') && job.progress < 0.99 ? `${say(etaStep(job))}: working out the time left…` : ''))}
               </span>
               <span>{Math.round(job.progress * 100)}%</span>
             </p>
           )}
-          {onPlayGame && offerGame(job, Date.now()) && (
-            <Button size="sm" className="mt-3" onClick={onPlayGame} icon={<Gamepad2 size={15} />}>
-              Play a game while you wait
-            </Button>
-          )}
+          <div className="mt-3 flex flex-wrap gap-2 empty:hidden">
+            {onPlayGame && offerGame(job, Date.now()) && (
+              <Button size="sm" onClick={onPlayGame} icon={<Gamepad2 size={15} />}>
+                Play a game while you wait
+              </Button>
+            )}
+            <MangaButton />
+          </div>
         </div>
       )}
       {!err && <MusicQuestion key={job.id} job={job} />}

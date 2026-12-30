@@ -9,7 +9,8 @@
  *  - per hashed IP: how many links / reports it sent today (for the daily limits), removed links
  *    (strikes) and whether the owner blocked it (repeat infringers);
  *  - reports and copyright notices, as sent, for the owner to review;
- *  - anonymous import and export counts, not tied to any link or address (counts.ts).
+ *  - anonymous import and export counts, not tied to any link or address (counts.ts);
+ *  - manga recommendations typed in for the owner, not tied to any link or address (manga.ts).
  * IP addresses are never stored: only sha256(SHARE_IP_SALT | ip), which can't be turned back into
  * the address but lets the same sharer be recognized.
  *
@@ -26,6 +27,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
 import { getJSON, setJSON, type KV } from './store';
 import { readCounts } from './counts';
+import { deleteManga, readManga } from './manga';
 import { alertConfig, alertStatus, sendErrorText, sendTestAlert, type TransportFactory } from './notify';
 import { SHARE_MAX_GZIP_BYTES, SHARE_MAX_JSON_BYTES, isShareId, validateSharePayload } from '../../src/lib/share/format';
 
@@ -380,7 +382,7 @@ const REPORT_REASONS: ReportReason[] = ['copyright', 'offensive', 'spam', 'other
 const EMAIL_RE = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]{2,}$/;
 
 /** Text without control characters (line breaks kept when `lines`), trimmed and capped. */
-function text(x: unknown, max: number, lines = false): string {
+export function text(x: unknown, max: number, lines = false): string {
   if (typeof x !== 'string') return '';
   const s = lines ? x.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/g, '') : x.replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ');
   return s.trim().slice(0, max);
@@ -532,6 +534,7 @@ export async function handleAdmin(req: Request, deps: Deps): Promise<Response> {
       const days = Math.min(90, Math.max(1, Math.floor(Number(url.searchParams.get('days')) || 30)));
       return json(200, { days: await readCounts(kv, now, days) });
     }
+    if (view === 'manga') return json(200, { manga: await readManga(kv) });
     if (view === 'share') {
       const id = url.searchParams.get('id') ?? '';
       const meta = isShareId(id) ? await getJSON<ShareMeta>(kv, `meta/${id}`) : null;
@@ -634,6 +637,8 @@ export async function handleAdmin(req: Request, deps: Deps): Promise<Response> {
       }
       return json(200, { ok: true, to: (await alertStatus(kv, now)).to });
     }
+    case 'delete-manga':
+      return (await deleteManga(kv, a.ref)) ? json(200, { ok: true }) : json(404, { error: 'not_found' });
     case 'delete-report': {
       const ref = typeof a.ref === 'string' && /^[0-9a-z]+-[0-9a-f]{8}$/.test(a.ref) ? a.ref : '';
       if (!ref || !(await kv.get(`report/${ref}`))) return json(404, { error: 'not_found' });

@@ -12,6 +12,7 @@
  *   block/<ipHash>            a blocked sharer (repeat infringer): { at, note }
  *   strike/<ipHash>/<id>      a link of that sharer removed after a copyright notice
  *   use/…                     anonymous import and export counts (netlify/share/counts.ts)
+ *   manga/<time>-<rand>       a manga recommendation (netlify/share/manga.ts)
  *   report/<time>-<rand>      a report or copyright notice, kept for the owner to review
  */
 export interface KV {

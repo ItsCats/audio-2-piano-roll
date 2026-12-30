@@ -17,7 +17,7 @@ import { hasGuitarPart } from '../../lib/guitar/sanitize';
 import { RouteHead } from '../../seo/RouteHead';
 import { say } from '../../i18n';
 import { LanguageOffer, LanguagePicker } from './Language';
-import { MangaNote } from './MangaNote';
+import { MangaAsk } from './MangaAsk';
 import { ReviewNote } from './ReviewNote';
 
 export function Logo({ compact }: { compact?: boolean }) {
@@ -167,7 +167,7 @@ export function AppShell() {
       <Toaster />
       <InterruptedImportNotice />
       <ReviewNote />
-      <MangaNote />
+      <MangaAsk />
       <RouteHead />
     </div>
   );

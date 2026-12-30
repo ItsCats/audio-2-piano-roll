@@ -1,13 +1,14 @@
 /**
  * /admin: the owner's page for share links (not linked anywhere, kept out of search). Sign in with
  * ADMIN_TOKEN, then review reports and copyright notices, look up a link and its sharer, remove,
- * restore or delete links, block repeat infringers, see the anonymous import and export counts, and check the email alerts. Every call goes to
+ * restore or delete links, block repeat infringers, see the anonymous import and export counts and the manga recommendations, and check the email alerts. Every call goes to
  * /api/share-admin with the token (src/lib/share/admin.ts); nothing is stored on the server here
  * that the curl commands in docs/DEPLOYMENT.md couldn't do too. Phone first: one column, big buttons.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Ban, Check, ExternalLink, Flag, Loader2, LogOut, Mail, RotateCcw, Search, ShieldAlert, Trash2, Undo2, X } from 'lucide-react';
 import { Badge, Button, Modal, cn } from '../components/ui';
+import { MangaPanel } from '../components/admin/MangaPanel';
 import { UsagePanel } from '../components/admin/UsagePanel';
 import {
   AdminError,
@@ -774,7 +775,7 @@ function Alerts({ api, run, initial }: { api: AdminApi; run: Runner; initial: Al
 
 /* ---------------- the page ---------------- */
 
-type Tab = 'reports' | 'lookup' | 'blocked' | 'usage' | 'alerts';
+type Tab = 'reports' | 'lookup' | 'blocked' | 'usage' | 'manga' | 'alerts';
 
 export default function AdminPage() {
   const [token, setToken] = useState<string>(() => savedToken());
@@ -801,6 +802,7 @@ export default function AdminPage() {
     { value: 'lookup', label: 'Look up a link' },
     { value: 'blocked', label: 'Blocked' },
     { value: 'usage', label: 'Usage' },
+    { value: 'manga', label: 'Manga' },
     { value: 'alerts', label: 'Email alerts' },
   ];
   return (
@@ -826,7 +828,7 @@ export default function AdminPage() {
           />
         ) : (
           <>
-            <nav aria-label="Admin sections" className="grid grid-cols-2 gap-1 rounded-xl border border-ink-700 bg-ink-900 p-1 sm:grid-cols-5" role="tablist">
+            <nav aria-label="Admin sections" className="grid grid-cols-2 gap-1 rounded-xl border border-ink-700 bg-ink-900 p-1 sm:grid-cols-3" role="tablist">
               {tabs.map((t) => (
                 <button
                   key={t.value}
@@ -855,6 +857,23 @@ export default function AdminPage() {
             {tab === 'lookup' && <Lookup api={api} run={run} ask={setConfirm} initial={lookupId} />}
             {tab === 'blocked' && <Blocked api={api} run={run} ask={setConfirm} />}
             {tab === 'usage' && <UsagePanel api={api} />}
+            {tab === 'manga' && (
+              <MangaPanel
+                api={api}
+                onDelete={(m, done) =>
+                  setConfirm({
+                    title: 'Delete this recommendation?',
+                    body: <span className="break-words whitespace-pre-wrap">{m.text}</span>,
+                    confirmLabel: 'Delete',
+                    danger: true,
+                    run: async () => {
+                      await run(() => api.deleteManga(m.ref), 'Deleted.');
+                      done();
+                    },
+                  })
+                }
+              />
+            )}
             {tab === 'alerts' && <Alerts api={api} run={run} initial={alerts} />}
           </>
         )}
