@@ -48,8 +48,8 @@ for (let i = 0; i < 80; i++) {
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const context = await browser.newContext({ viewport: { width: 1600, height: 1000 }, acceptDownloads: true });
 await context.route(/\/api\/|cloudflareinsights/, (r) => r.abort()); // not a visitor: no counts
-// the finished video is kept in memory: on GitHub the browser's private file was gone when it was closed at the end of a
-// render ("A requested file or directory could not be found", 4 of 5 videos on 2026-12-30)
+// the video is kept in memory: this browser works like a private window, where the export's file was forgotten after
+// 10 minutes without a write (4 of 5 videos on 2026-12-30; the site now keeps it alive, see src/lib/export/exportFiles.ts)
 await context.addInitScript(() => Object.defineProperty(StorageManager.prototype, 'getDirectory', { value: undefined }));
 const page = await context.newPage();
 page.setDefaultTimeout(30_000);

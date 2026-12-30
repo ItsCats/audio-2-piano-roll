@@ -2,7 +2,7 @@
  * Cancelling a video export (src/lib/export): the dialog's runs, waiting on steps that can't be
  * stopped part-way, and the export file in the browser's private storage.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { settleWithin, untilAborted } from '../../src/lib/export/guard';
 import { ExportRunner } from '../../src/lib/export/exportRunner';
 import { STALE_EXPORT_MS, cleanupExportFiles, exportFileTime, openExportFile } from '../../src/lib/export/exportFiles';
@@ -260,6 +260,30 @@ describe('export file in the browser’s private storage', () => {
     await w.close();
     await f.discard();
     expect(root.removed).toEqual(['export-3000.webm']);
+  });
+
+  it('keeps touching the file until the video is let go of (a private window forgets it after 10 minutes)', async () => {
+    vi.useFakeTimers();
+    try {
+      const root = fakeRoot();
+      let touched = 0;
+      const get = root.getFileHandle;
+      root.getFileHandle = async (name: string) => {
+        const h = await get(name);
+        return { ...h, getFile: () => (touched++, touched === 1 ? Promise.reject(new DOMException('busy', 'NotReadableError')) : h.getFile()) };
+      };
+      const f = (await openExportFile('mp4', { root: asRoot(root), locks: null, now: 4000 }))!;
+      await vi.advanceTimersByTimeAsync(9 * 60_000);
+      expect(touched).toBeGreaterThanOrEqual(3); // one failed look doesn't stop it
+      await f.writable.getWriter().close();
+      const finished = touched;
+      await vi.advanceTimersByTimeAsync(9 * 60_000);
+      expect(touched).toBeGreaterThanOrEqual(finished + 3); // finished, not downloaded yet
+      await f.discard();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('without storage it falls back to memory (null)', async () => {
