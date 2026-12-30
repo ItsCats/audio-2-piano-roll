@@ -1,21 +1,21 @@
 /**
- * Manga recommendations (components/layout/MangaAsk.tsx) in Playwright Chromium: dev server, the real server code
+ * Reviews and manga recommendations (components/layout/TellBox.tsx) in Playwright Chromium: dev server, the real server code
  * (netlify/share) with an in-memory store, from the text box to the admin page.
  *
- *   node tests/e2e/manga.mjs [--shots DIR]
+ *   node tests/e2e/messages.mjs [--shots DIR]
  */
 import path from 'node:path';
 import { createServer } from 'vite';
 const s = process.argv.indexOf('--shots');
 const shots = s < 0 ? null : process.argv[s + 1];
 const { chromium } = await import('playwright');
-const port = 5397;
+const port = 5371;
 const url = `http://localhost:${port}`;
 process.env.ADMIN_TOKEN = 'test-admin-token-not-real-0123';
 process.env.URL = url;
 const server = await createServer({ server: { port, strictPort: true, hmr: false }, logLevel: 'error' });
 await server.listen();
-const { handleManga } = await server.ssrLoadModule('/netlify/share/manga.ts');
+const { handleMessage } = await server.ssrLoadModule('/netlify/share/messages.ts');
 const { handleAdmin } = await server.ssrLoadModule('/netlify/share/core.ts');
 const kv = (await server.ssrLoadModule('/netlify/share/store.ts')).memoryKV();
 const browser = await chromium.launch();
@@ -34,7 +34,7 @@ async function open() {
     const res = await handle(new Request(r.url(), { method: r.method(), headers: await r.allHeaders(), ...(r.method() === 'POST' ? { body: r.postData() } : {}) }), { kv, ip: '203.0.113.7' });
     return route.fulfill({ status: res.status, contentType: 'application/json', body: await res.text() });
   };
-  await ctx.route('**/api/manga', answer(handleManga));
+  await ctx.route('**/api/message', answer(handleMessage));
   await ctx.route('**/api/share-admin*', answer(handleAdmin));
   const page = await ctx.newPage();
   page.setDefaultTimeout(12_000);
@@ -61,7 +61,26 @@ try {
     await page.goto(`${url}/import`);
     await importing(page);
     await page.locator('[data-import-card]').waitFor();
-    ok(!(await page.getByTestId('manga-button').count()), 'English: not asked');
+    ok(!(await page.getByTestId('manga-button').count()) && !(await page.getByTestId('review-button').count()), 'English: no manga, and no review before the first songs');
+    // two songs of one's own, then the next import
+    await page.evaluate(async () => {
+      const id = await (await import('/src/state/importStore.ts')).useImport.getState().importDemo();
+      const db = await import('/src/lib/storage/db.ts');
+      const song = await db.getSong(id);
+      for (let i = 0; i < 2; i++) await db.saveSong({ ...song, id: `own-${i}`, title: `Song ${i + 1}`, source: { kind: 'midi', fileName: 'a.mid' } });
+    });
+    await page.goto(`${url}/import`);
+    await importing(page);
+    const review = page.getByTestId('review-button');
+    await review.waitFor();
+    await shot(page, 'review-import.png');
+    await review.click();
+    await page.getByLabel('Your review').fill('I like the falling notes. The guitar sound could be better.');
+    await shot(page, 'review-dialog.png');
+    await page.getByRole('button', { name: 'Send' }).click();
+    await page.getByText('Thank you! Every review gets read.').waitFor();
+    await page.getByRole('button', { name: 'Close' }).last().click();
+    ok(!(await review.count()), 'English: a review after two songs, and not asked again');
     await ctx.close();
   }
   for (const [l, tip, reminder] of [
@@ -112,13 +131,13 @@ try {
     ok(true, `${l}: the reminder opens the same box`);
     await second.ctx.close();
   }
-  ok(kv.data.size === 2 && [...kv.data.values()].every((v) => Object.keys(JSON.parse(v)).sort().join() === 'at,lang,ref,text'), 'the server keeps the text, language and time only', [...kv.data.values()]);
+  ok(kv.data.size === 3 && [...kv.data.values()].every((v) => Object.keys(JSON.parse(v)).sort().join() === 'at,lang,ref,text'), 'the server keeps the text, language and time only', [...kv.data.values()]);
   const { ctx, page } = await open();
   await page.goto(`${url}/admin`);
   await page.getByLabel('Admin token').fill(process.env.ADMIN_TOKEN);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await page.getByRole('tab', { name: 'Manga' }).click();
-  const cards = page.getByTestId('manga-card');
+  const cards = page.getByTestId('message-card');
   await cards.first().waitFor();
   ok((await cards.count()) === 2 && (await cards.first().innerText()).includes('おすすめの漫画'), 'the admin page shows both, newest first');
   ok((await cards.last().getByRole('link', { name: 'Translate' }).getAttribute('href')).startsWith('https://translate.google.com/?sl=ko&tl=en&'), 'Translate opens Google Translate');
@@ -126,8 +145,12 @@ try {
   await shot(page, 'manga-admin.png');
   await cards.first().getByRole('button', { name: 'Delete' }).click();
   await page.getByTestId('confirm-ok').click();
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid="manga-card"]').length === 1);
-  ok(kv.data.size === 1, 'Delete removes one');
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="message-card"]').length === 1);
+  ok(kv.data.size === 2, 'Delete removes one');
+  await page.getByRole('tab', { name: 'Reviews' }).click();
+  await cards.first().getByText('I like the falling notes.').waitFor();
+  ok((await cards.count()) === 1 && !(await cards.getByRole('link', { name: 'Translate' }).count()), 'the review is under Reviews, with nothing to translate');
+  await shot(page, 'review-admin.png');
   await ctx.close();
   ok(!errors.length, 'no page errors', errors);
 } finally {

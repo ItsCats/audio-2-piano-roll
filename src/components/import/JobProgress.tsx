@@ -1,5 +1,5 @@
 import { lower, say } from '../../i18n';
-import { MangaButton } from '../layout/MangaAsk';
+import { TellButton } from '../layout/TellBox';
 import { MusicQuestion } from './MusicQuestion';
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, CheckCircle2, XCircle, Circle, ArrowRight, Info, RotateCcw, Download, Smartphone, Gamepad2, Save } from 'lucide-react';
@@ -180,7 +180,8 @@ export function JobProgress({
                 Play a game while you wait
               </Button>
             )}
-            <MangaButton />
+            <TellButton kind="review" />
+            <TellButton kind="manga" />
           </div>
         </div>
       )}

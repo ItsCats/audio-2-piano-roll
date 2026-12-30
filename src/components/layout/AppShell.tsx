@@ -17,8 +17,7 @@ import { hasGuitarPart } from '../../lib/guitar/sanitize';
 import { RouteHead } from '../../seo/RouteHead';
 import { say } from '../../i18n';
 import { LanguageOffer, LanguagePicker } from './Language';
-import { MangaAsk } from './MangaAsk';
-import { ReviewNote } from './ReviewNote';
+import { TellBox } from './TellBox';
 
 export function Logo({ compact }: { compact?: boolean }) {
   return (
@@ -166,8 +165,8 @@ export function AppShell() {
       </nav>
       <Toaster />
       <InterruptedImportNotice />
-      <ReviewNote />
-      <MangaAsk />
+      <TellBox kind="review" />
+      <TellBox kind="manga" />
       <RouteHead />
     </div>
   );

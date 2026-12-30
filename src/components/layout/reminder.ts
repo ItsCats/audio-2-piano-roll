@@ -49,5 +49,3 @@ export function useReminder(key: string, ready: boolean, wait: number, make: () 
     return () => clearTimeout(timer);
   }, [now, key, wait]); // eslint-disable-line react-hooks/exhaustive-deps
 }
-
-export const writeMail = (to: string, subject: string): void => window.location.assign(`mailto:${to}?subject=${encodeURIComponent(subject)}`);

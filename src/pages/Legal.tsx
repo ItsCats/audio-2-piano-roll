@@ -138,10 +138,10 @@ function Privacy() {
             memory” or “file not supported”), the type of import and the kind of device, never the file’s name. While an import runs we may ask what type of music it is; answering is
             optional, and only the type (such as “pop” or “classical”) is counted, with nothing next to it. If your browser sends a Global Privacy Control or Do Not Track signal, it doesn’t send these counts at all.
           </li>
-          <li id="manga">
-            <b>Manga recommendations, only if you send one.</b> On the Japanese and Korean pages we ask for manga recommendations for the person who runs this site. If you
-            send one, we store what you wrote, the language of the page and the time, on Netlify, and nothing else: no name, no IP address and nothing about
-            your songs. Only the site’s owner reads it, sometimes with Google Translate. It is deleted after a year at the latest.
+          <li id="messages">
+            <b>Reviews and manga recommendations, only if you send one.</b> We may ask what you think of the site and, on the Japanese and Korean pages, for manga
+            recommendations for the person who runs it. If you send one, we store what you wrote, the language of the page and the time, on Netlify, and nothing else: no
+            name, no IP address and nothing about your songs. Only the site’s owner reads it, sometimes with Google Translate. It is deleted after a year at the latest.
           </li>
           {SITE_PROCESSING_HOST ? (
             <li>
