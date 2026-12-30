@@ -54,6 +54,18 @@ const save = async (button, file) => {
   const [d] = await Promise.all([page.waitForEvent('download'), button.click()]);
   await d.saveAs(file);
 };
+/** Renders until the video is there; throws when the export failed or showed no new frame for 5 minutes. */
+async function render(dlg) {
+  await dlg.getByRole('button', { name: 'Render video' }).click();
+  for (let last = '', since = Date.now(); ; await page.waitForTimeout(2000)) {
+    if (await dlg.getByRole('button', { name: /^Download/ }).count()) return;
+    const now = await dlg.locator('[aria-live=polite]').first().innerText({ timeout: 1000 }).catch(() => 'no progress shown');
+    if (now !== last) since = Date.now();
+    if (now === 'no progress shown' && Date.now() - since > 10_000) throw new Error(`The export stopped: ${(await dlg.innerText()).replace(/\s+/g, ' ').slice(0, 600)}`);
+    if (Date.now() - since > 5 * 60_000) throw new Error(`The export stands still: ${now.replace(/\s+/g, ' ')}`);
+    last = now;
+  }
+}
 try {
   await page.goto(`${base}/import?tab=audio`);
   await page.getByText('Piano solo', { exact: true }).first().click();
@@ -89,15 +101,15 @@ try {
   await dlg.getByLabel('Main line', { exact: true }).fill('Thanks for watching');
   await dlg.getByLabel('Small line', { exact: true }).last().fill('Made with piano2vision.com');
   await page.waitForTimeout(1500);
-  await dlg.getByRole('button', { name: 'Render video' }).click();
-  // done, failed, or no new frame for 5 minutes (it used to wait an hour and a half for a video that had already failed)
-  for (let last = '', since = Date.now(); ; await page.waitForTimeout(2000)) {
-    if (await dlg.getByRole('button', { name: /^Download/ }).count()) break;
-    const now = await dlg.locator('[aria-live=polite]').first().innerText({ timeout: 1000 }).catch(() => 'no progress shown');
-    if (now !== last) since = Date.now();
-    if (now === 'no progress shown' && Date.now() - since > 10_000) throw new Error(`The export stopped: ${(await dlg.innerText()).replace(/\s+/g, ' ').slice(0, 600)}`);
-    if (Date.now() - since > 5 * 60_000) throw new Error(`The export stands still: ${now.replace(/\s+/g, ' ')}`);
-    last = now;
+  // seen once (2026-12-30): an export that stopped for good and worked the next time, so it gets a second try
+  try {
+    await render(dlg);
+  } catch (e) {
+    log(`${e.message} Trying once more.`);
+    await page.screenshot({ path: path.join(dir, 'first-try.png') }).catch(() => {});
+    await dlg.getByRole('button', { name: 'Cancel', exact: true }).click({ timeout: 2000 }).catch(() => {});
+    await page.waitForTimeout(5000);
+    await render(dlg);
   }
   await save(dlg.getByRole('button', { name: /^Download/ }), path.join(dir, 'video.mp4'));
   log('video saved');
