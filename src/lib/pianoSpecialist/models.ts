@@ -163,7 +163,7 @@ export const COVER_MODEL: PianoModelInfo = {
   id: 'cover',
   label: 'Band model',
   path: 'models/c1/band-cover.fp16.onnx',
-  sha256: '7144aac62146b384c5c283d6e44e7abd4ede2efa651f81ac7ed6663846995cc6',
+  sha256: 'd4853984941a35bcbea59a8f10a56b5e63befab968eb28ce0187f57c37a263ac',
   bytes: 6_086_775,
   // the cache name ends with the file's hash, so version 1 in a visitor's cache is dropped (worker.ts loadModel)
   cachePrefix: 'piano2vision-band-cover-',
