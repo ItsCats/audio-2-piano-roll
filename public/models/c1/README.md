@@ -11,8 +11,8 @@ shared with the piano models), `src/lib/transcription/pipeline.ts` (where it run
 |---|---|
 | File | `band-cover.fp16.onnx` |
 | Size | 6,086,775 bytes |
-| SHA-256 | `7144aac62146b384c5c283d6e44e7abd4ede2efa651f81ac7ed6663846995cc6` |
-| Version | 2 (2026-12-12); version 1 (2026-12-10) had SHA-256 `a21ab9530476b2ae5564912a1c1bff4fb5e6e2bde658f114f1de0723bdb02488` |
+| SHA-256 | `d4853984941a35bcbea59a8f10a56b5e63befab968eb28ce0187f57c37a263ac` |
+| Version | 2, corrected file (2026-12-30, see below); the first version 2 file (2026-12-12) had SHA-256 `7144aac62146b384c5c283d6e44e7abd4ede2efa651f81ac7ed6663846995cc6`; version 1 (2026-12-10) had SHA-256 `a21ab9530476b2ae5564912a1c1bff4fb5e6e2bde658f114f1de0723bdb02488` |
 | Numbers (weights) | ≈ 2.5 M (the same network as the band model and the Normal piano model, plus a small beat head) |
 | Input | `audio` [1, 160000] float32: 10 s of 16 kHz mono |
 | Outputs | `frame`, `onset`, `offset`, `velocity` [1, 1001, 88] at 100 frames/s, pitch 0 = MIDI 21 (as the piano models); `beat`, `downbeat` [1, 1001] (0..1) |
@@ -49,7 +49,11 @@ Version 2 (this file):
 - **File**: the trained network's float16 weights (`c3_E.fp16.safetensors`, SHA-256
   `2c3b859b4f3ef0dd59bba1735b71ec0db0b4684c115fe33b5dbc5bf60b39e2da`) put into version 1's ONNX graph (the same
   network; batch norms folded into the convolutions, GRU gates in ONNX order). The owner's own export of the same
-  weights scored the measurements below; this file was checked against version 1 weight by weight and on test audio.
+  weights scored the measurements below.
+- **Corrected 2026-12-30**: the first version 2 file had folded those batch norms in with eps 0.00001, while this
+  network's convolution batch norms use 0.01, so its first layer was wrong and about a fifth of its note starts
+  differed from the trained network's. The weights didn't change. `tools/band-cover/rebuild.py` makes the file, and
+  `tests/unit/coverParity.test.ts` now compares it with the trained network itself.
 
 ## How the app uses it
 
