@@ -32,6 +32,7 @@ import type { TranscriptionStage, WorkerRequest, WorkerResponse } from './worker
 import { analyzeLevel, decodeToRate, mixToMono, resampleToAsync } from './decode';
 import { BASS_FOLD, DRUM_HIT_RULE, RESTRIKE, TAIL_GATE, mergeContinuations, mergeFragments, newNoteId, removeShortQuiet, removeTailGhosts, sortNotes, suppressDrumHits, suppressHarmonics, foldBassRestrikes } from '../music/cleanup';
 import { assignHands } from '../music/hands';
+import { pianoHands } from '../music/handTrack';
 import { asPlayed } from '../music/noteLength';
 import { estimateTempo } from '../music/beats';
 import { c1Tempo } from '../music/c1Beats';
@@ -1869,7 +1870,7 @@ async function transcribeWithSpecialist(
 
   onProgress({ stage: 'arranging', progress: null, detail: 'Assigning hands, tracking beats' });
   const cleaned = specialistNotes(run, duration, pianoModel);
-  const notes = assignHands(cleaned, duration);
+  const notes = pianoHands(cleaned);
   if (notes.length === 0) warnings.push('No notes were detected. Is this a piano recording? If it has singing or other instruments, try “Full song”.');
   else if (separation && notes.length < PIANO_PART_FEW_NOTES_PER_SECOND * duration) warnings.push(PIANO_PART_FEW_NOTES);
   const tempo = transcriptionTempo(notes, notes, duration);

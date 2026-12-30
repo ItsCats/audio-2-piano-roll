@@ -1,0 +1,72 @@
+{
+ "note": "Only recordings whose license was checked on their own page: public domain, CC0 or CC BY. In posting order.",
+ "pieces": [
+  {
+   "id": "chopin-nocturne-op9-no2",
+   "title": "Nocturne in E-flat major, Op. 9 No. 2",
+   "short": "Nocturne Op. 9 No. 2",
+   "composer": "Frédéric Chopin",
+   "about": "Chopin wrote this nocturne when he was about 20, and it is still his most famous one. The left hand jumps from a low bass note to two chords while the right hand sings the tune.",
+   "audio": "https://archive.org/download/musopen-chopin/NocturneOp9No2.mp3",
+   "recording": {
+    "by": "Musopen",
+    "license": "public domain, CC0",
+    "page": "https://archive.org/details/musopen-chopin"
+   }
+  },
+  {
+   "id": "chopin-waltz-a-minor",
+   "title": "Waltz in A minor, B. 150",
+   "short": "Waltz in A minor",
+   "composer": "Frédéric Chopin",
+   "about": "One of the easiest pieces by Chopin and a good first one to learn. It was only published after he died.",
+   "audio": "https://archive.org/download/musopen-chopin/Waltz%20no.%2019%20-%20op.%20posth%3A%20A%20minor.mp3",
+   "recording": {
+    "by": "Musopen",
+    "license": "public domain, CC0",
+    "page": "https://archive.org/details/musopen-chopin"
+   }
+  },
+  {
+   "id": "chopin-fantaisie-impromptu",
+   "title": "Fantaisie-Impromptu, Op. 66",
+   "short": "Fantaisie-Impromptu",
+   "composer": "Frédéric Chopin",
+   "about": "The right hand plays four notes while the left hand plays three. Chopin never published it himself.",
+   "audio": "https://archive.org/download/musopen-chopin/Fantasie%20Impromptu%20Op.%2066.mp3",
+   "recording": {
+    "by": "Musopen",
+    "license": "public domain, CC0",
+    "page": "https://archive.org/details/musopen-chopin"
+   }
+  },
+  {
+   "id": "chopin-raindrop-prelude",
+   "title": "Prelude in D-flat major, Op. 28 No. 15 “Raindrop”",
+   "short": "Raindrop Prelude",
+   "composer": "Frédéric Chopin",
+   "about": "The same note repeats through almost the whole piece, like rain on a roof. That is where the nickname comes from.",
+   "audio": "https://archive.org/download/musopen-chopin/Prelude%20Op.%2028%20no.%2015.mp3",
+   "recording": {
+    "by": "Musopen",
+    "license": "public domain, CC0",
+    "page": "https://archive.org/details/musopen-chopin"
+   },
+   "youtube": "Raindrop Prelude, Op. 28 No. 15"
+  },
+  {
+   "id": "chopin-minute-waltz",
+   "title": "Waltz in D-flat major, Op. 64 No. 1 “Minute Waltz”",
+   "short": "Minute Waltz",
+   "composer": "Frédéric Chopin",
+   "about": "The nickname means a small waltz, not one that takes a minute. Most pianists need about two.",
+   "audio": "https://archive.org/download/musopen-chopin/Waltz%20Op.%2064%20no.%201%20in%20D%20flat%20major.mp3",
+   "recording": {
+    "by": "Musopen",
+    "license": "public domain, CC0",
+    "page": "https://archive.org/details/musopen-chopin"
+   },
+   "youtube": "Minute Waltz, Op. 64 No. 1"
+  }
+ ]
+}
