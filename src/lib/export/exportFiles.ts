@@ -9,12 +9,19 @@
  * The export writes through our own stream in front of the file's writable: on a cancel we close
  * the file ourselves, whatever state the encoders are in. A file whose writable is still open
  * can't be removed, which is how cancelled exports used to stay behind.
+ *
+ * In a private window (Incognito) Chromium keeps these files in memory, and forgets the whole folder
+ * when nothing has looked at it for 10 minutes: closing the video, or downloading it, then ends in
+ * "A requested file or directory could not be found". The muxer writes only once every 16 MB, which
+ * takes longer than that in a slow export, so the file is looked at every TOUCH_MS while it is in use.
  */
 import { settleWithin } from './guard';
 
 export const EXPORT_FILE_PREFIX = 'export-';
 /** without Web Locks, files older than this are taken as left over */
 export const STALE_EXPORT_MS = 24 * 60 * 60 * 1000;
+/** well under Chromium's 10 minutes, also with a background tab's slow timers */
+const TOUCH_MS = 2 * 60 * 1000;
 const lockName = (file: string) => `piano2vision-export-file:${file}`;
 /** Chromium keeps a file's unsaved writes in "<name>.crswap" next to it */
 const baseName = (entry: string) => entry.replace(/\.crswap$/, '');
@@ -68,6 +75,7 @@ export async function openExportFile(ext: string, opts: { root?: Root; locks?: L
     return null;
   }
   const dir = root;
+  const touching = setInterval(() => void handle.getFile().catch(() => {}), TOUCH_MS);
   let dead = false;
   let discarded: Promise<void> | null = null;
   // one write at a time, in order (the stream calls write() again only after the last one is done)
@@ -82,6 +90,7 @@ export async function openExportFile(ext: string, opts: { root?: Root; locks?: L
     discard: () =>
       (discarded ??= (async () => {
         dead = true;
+        clearInterval(touching);
         // throws away unsaved writes; on a finished file (writable closed) this just fails
         await settleWithin(inner.abort(), 1500);
         await settleWithin(dir.removeEntry(name), 1500);
