@@ -12,7 +12,7 @@ name: YouTube
 on:
   schedule:
     - cron: '23 14 * * 6'
-    - cron: '17 20 * * 1-5'
+    - cron: '17,47 20-22 * * 1-5'
   workflow_dispatch:
     inputs:
       action:
@@ -106,7 +106,7 @@ jobs:
           done
 
   post:
-    if: github.event.schedule == '17 20 * * 1-5' || inputs.action == 'post'
+    if: github.event.schedule == '17,47 20-22 * * 1-5' || inputs.action == 'post'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -118,9 +118,9 @@ jobs:
           fetch-tags: true
           fetch-depth: 0
       - id: pick
-        run: node tools/youtube/next.mjs post >> "$GITHUB_OUTPUT"
+        run: node tools/youtube/next.mjs post ${{ github.event_name == 'schedule' && '--once-a-day' || '' }} >> "$GITHUB_OUTPUT"
       - if: steps.pick.outputs.id == ''
-        run: echo "::notice::No approved video is waiting, so nothing was posted."
+        run: echo "::notice::Nothing was posted, because one is already up today or no approved video is waiting."
       - if: steps.pick.outputs.id != ''
         uses: actions/download-artifact@v4
         with:
@@ -138,7 +138,8 @@ jobs:
         run: |
           node tools/youtube/post.mjs video | tee -a "$GITHUB_STEP_SUMMARY"
           # posted: marked at once, so it can't go up a second time
-          git tag "yt/posted/$ID"
+          # (with its own date, for --once-a-day)
+          git -c user.name=youtube -c user.email=youtube@users.noreply.github.com tag -a "yt/posted/$ID" -m posted
           for i in 1 2 3 4 5; do git push origin "refs/tags/yt/posted/$ID" && exit 0; sleep 10; done
           exit 1
 
