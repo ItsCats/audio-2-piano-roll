@@ -1,6 +1,9 @@
-# Lead guitar model (guitar training round 17): plan
+# Lead guitar model (guitar training day 18): plan
 
-Status: waiting for the owner's yes and for the training code from the laptop.
+Status (2026-12-30): the training code arrived and the day 18 kit is built from it. Day 17 had already run (nothing new
+passed), so this is day 18. One change to the plan below: instead of a new "lead" output inside the model, day 18 trains
+a **second model** for "Lead guitar", with the existing trainer unchanged. The present model stays for "All guitars" and
+for guitar alone, so it cannot get worse. Switching on the site then runs the other model on the separated song.
 
 ## Why
 People upload solos and rock songs, so the guitar is nearly always inside a band. Measured 2026-12-29 with the live
