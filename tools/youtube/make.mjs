@@ -90,7 +90,15 @@ try {
   await dlg.getByLabel('Small line', { exact: true }).last().fill('Made with piano2vision.com');
   await page.waitForTimeout(1500);
   await dlg.getByRole('button', { name: 'Render video' }).click();
-  await dlg.getByRole('button', { name: /^Download/ }).waitFor({ timeout: 90 * 60_000 });
+  // done, failed, or no new frame for 5 minutes (it used to wait an hour and a half for a video that had already failed)
+  for (let last = '', since = Date.now(); ; await page.waitForTimeout(2000)) {
+    if (await dlg.getByRole('button', { name: /^Download/ }).count()) break;
+    const now = await dlg.locator('[aria-live=polite]').first().innerText({ timeout: 1000 }).catch(() => 'no progress shown');
+    if (now !== last) since = Date.now();
+    if (now === 'no progress shown' && Date.now() - since > 10_000) throw new Error(`The export stopped: ${(await dlg.innerText()).replace(/\s+/g, ' ').slice(0, 600)}`);
+    if (Date.now() - since > 5 * 60_000) throw new Error(`The export stands still: ${now.replace(/\s+/g, ' ')}`);
+    last = now;
+  }
   await save(dlg.getByRole('button', { name: /^Download/ }), path.join(dir, 'video.mp4'));
   log('video saved');
 } catch (e) {
