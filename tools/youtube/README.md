@@ -20,12 +20,16 @@ YouTube, streaming or CDs. No NC, ND or SA licenses. The High accuracy model is 
 Normal were trained on MAESTRO, which is for non-commercial use.
 
 ## Connecting the channel (once)
-1. Signed in with the Google account that owns the channel, open https://console.cloud.google.com/auth/overview/personal,
-   choose **Web application**, and add the redirect address `https://developers.google.com/oauthplayground`. Keep the client ID
-   and client secret it shows.
-2. In the same project, turn on the **YouTube Data API v3**: https://console.cloud.google.com/apis/library/youtube.googleapis.com
+1. Signed in with the Google account that manages the channel, make a project: https://console.cloud.google.com/projectcreate.
+   In https://console.cloud.google.com/auth/overview press **Get started** and choose the audience **External** (not Google's
+   Personal mode: @Piano2Vision is a Brand Account, and Personal mode only lets the Google Account itself in, error
+   `client_user_mismatch`). Then **Audience → Publish app**: while it is in testing, the login stops after 7 days.
+2. **Clients → Create client → Web application**, with the redirect address `https://developers.google.com/oauthplayground`; keep the
+   client ID and secret. Turn on the **YouTube Data API v3** in the same project:
+   https://console.cloud.google.com/apis/library/youtube.googleapis.com
 3. Open https://developers.google.com/oauthplayground, the gear, **Use your own OAuth credentials**, and enter both. In step 1
-   type the scope `https://www.googleapis.com/auth/youtube.upload` and authorize; choose the Piano2Vision channel. In step 2 press
+   type the scope `https://www.googleapis.com/auth/youtube.upload` and authorize; choose the Piano2Vision channel (the warning
+   "Google hasn't verified this app" is about this very project: Advanced → Go to). In step 2 press
    **Exchange authorization code for tokens** and keep the refresh token.
 4. GitHub → the repository → Settings → Secrets and variables → Actions → New repository secret: `YOUTUBE_CLIENT_ID`,
    `YOUTUBE_CLIENT_SECRET`, `YOUTUBE_REFRESH_TOKEN`. Nowhere else.
