@@ -114,6 +114,10 @@ The live site counts finished imports and saved exports, anonymously, to show re
 
 Read them at **`/admin` → Usage** (needs `ADMIN_TOKEN`, below), or with `GET /api/share-admin?view=counts&days=30` (up to 90). There is nothing to set up: the counts are in the same Blobs store as the share links, under `use/`. The Privacy page ("Import and export counts") describes exactly this, so change both together.
 
+## Reviews and manga recommendations
+
+After two songs of their own, visitors are asked for a review, and on the Japanese and Korean pages for a manga recommendation: a button on the card of a running import and a one-time reminder open a small text box (`src/components/layout/TellBox.tsx`). It sends which of the two it is, the text and the language to `POST /api/message` (`netlify/functions/message.ts`, `netlify/share/messages.ts`). Read them at **`/admin` → Reviews** and **Manga** (needs `ADMIN_TOKEN`, below): **Translate** opens one in Google Translate, **Delete** removes it. There is nothing to set up: they are in the same Blobs store, under `msg/`, with the time and nothing about the sender. At most 1,000 characters (manga: 300), 5 a minute per connection and 1,000 of each kept at once; the daily cleanup deletes them after a year. The Privacy page ("Reviews and manga recommendations") says exactly this, so change both together.
+
 ## Share links
 
 "Share sheet music link" (Studio → Export) uploads a song's notes and sheet (no audio) and gives a short link, `/s/<id>`, that opens the sheet music for anyone. It is the only feature that stores user content on the server; the Privacy, Terms and Copyright pages describe it, so keep them in step with `netlify/share/core.ts`.

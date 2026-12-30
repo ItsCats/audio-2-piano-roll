@@ -1,5 +1,5 @@
 /**
- * The review request (components/layout/ReviewNote.tsx), in Playwright Chromium (dev server):
+ * The review request (components/layout/TellBox.tsx), in Playwright Chromium (dev server):
  *
  *   node tests/e2e/reminders.mjs [--shots DIR]
  *
@@ -20,7 +20,7 @@ const ok = (c, msg, d) => {
   if (!c) failed++;
 };
 try {
-  const ctx = await browser.newContext({ viewport: { width: 402, height: 874 }, deviceScaleFactor: 2, permissions: ['clipboard-read', 'clipboard-write'] });
+  const ctx = await browser.newContext({ viewport: { width: 402, height: 874 }, deviceScaleFactor: 2 });
   const page = await ctx.newPage();
   const url = `http://localhost:${port}`;
   const note = page.getByRole('alertdialog', { name: 'What do you think of Piano2Vision?' });
@@ -47,10 +47,8 @@ try {
   ok(await comes(), 'two songs, in the library: asked');
   await page.waitForTimeout(500);
   if (shots) await page.screenshot({ path: path.join(shots, 'review-note.png') });
-  await note.getByRole('button', { name: 'Copy address' }).click();
-  const copied = await page.evaluate(() => navigator.clipboard.readText());
-  ok(/^\S+@\S+$/.test(copied) && (await note.isVisible()), 'the address can be copied, and the question stays');
-  await note.getByRole('button', { name: 'No thanks' }).click();
+  await note.getByRole('button', { name: 'Write a review' }).click();
+  ok(await page.getByLabel('Your review').waitFor().then(() => true, () => false), 'it opens the text box');
   await page.reload();
   ok(!(await comes()), 'answered: never asked again');
 } finally {

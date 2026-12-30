@@ -4,6 +4,7 @@
  * when "Remember on this tab" is on (a new key; never localStorage, never the URL).
  */
 
+import type { MessageKind } from '../messageKinds';
 import type { CountEvent } from '../useKinds';
 
 export const ADMIN_TOKEN_KEY = 'piano2vision-admin-token';
@@ -66,6 +67,14 @@ export interface AlertStatus {
 export interface DayUse {
   day: string;
   counts: Record<string, number>;
+}
+
+/** A review or a manga recommendation (netlify/share/messages.ts). */
+export interface Message {
+  ref: string;
+  at: number;
+  lang: string;
+  text: string;
 }
 
 /** All imports (or exports), or one type of them, over some days. */
@@ -133,6 +142,7 @@ export const adminApi = (token: string) => ({
   sharer: (ipHash: string) => call<{ ipHash: string; shares: AdminShare[]; strikes: string[]; blocked: boolean }>(token, { query: `?view=sharer&ipHash=${encodeURIComponent(ipHash)}` }),
   blocked: () => call<{ blocked: { ipHash: string; at: number; note?: string }[] }>(token, { query: '?view=blocked' }),
   counts: (days: number) => call<{ days: DayUse[] }>(token, { query: `?view=counts&days=${days}` }),
+  messages: (kind: MessageKind) => call<{ messages: Message[] }>(token, { query: `?view=messages&kind=${kind}` }),
   alerts: () => call<AlertStatus>(token, { query: '?view=alerts' }),
   remove: (id: string, reason: 'copyright' | 'other', note?: string) => call<{ ok: true; strikes: number; blocked: boolean }>(token, { body: { action: 'remove', id, reason, note } }),
   restore: (id: string) => call<{ ok: true }>(token, { body: { action: 'restore', id } }),
@@ -141,6 +151,7 @@ export const adminApi = (token: string) => ({
   unblock: (ipHash: string) => call<{ ok: true }>(token, { body: { action: 'unblock', ipHash } }),
   resolve: (ref: string, status: ReportStatus, note?: string) => call<{ ok: true; status: ReportStatus }>(token, { body: { action: 'resolve', ref, status, note } }),
   deleteReport: (ref: string) => call<{ ok: true }>(token, { body: { action: 'delete-report', ref } }),
+  deleteMessage: (kind: MessageKind, ref: string) => call<{ ok: true }>(token, { body: { action: 'delete-message', kind, ref } }),
   testAlert: () => call<{ ok: true; to: string }>(token, { body: { action: 'test-alert' } }),
 });
 
