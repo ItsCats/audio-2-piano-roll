@@ -459,24 +459,24 @@ export async function handleReport(req: Request, deps: Deps): Promise<Response> 
     };
   } else return bad('Unknown request');
   await setJSON(kv, `report/${ref}`, report);
-  await alertOwner(deps, report);
+  await alertOwner(deps, deps.notify && (() => deps.notify!(report)), `report alert not sent (ref ${report.ref})`);
   return json(201, { ok: true, ref });
 }
 
 /**
- * Emails the owner about a stored report (deps.notify). With waitUntil the email goes out after the
- * answer; without it the answer waits for it, at most ALERT_WAIT_MS. A failed email never changes the
+ * Emails the owner about something just stored (`send`: netlify/share/notify.ts). With waitUntil the email goes out
+ * after the answer; without it the answer waits for it, at most ALERT_WAIT_MS. A failed email never changes the
  * answer: it is logged in one short line.
  */
-async function alertOwner(deps: Deps, report: ShareReport): Promise<void> {
-  if (!deps.notify) return;
+export async function alertOwner(deps: Pick<Deps, 'waitUntil'>, send: (() => Promise<void>) | undefined, about: string): Promise<void> {
+  if (!send) return;
   let sending: Promise<void>;
   try {
-    sending = deps.notify(report);
+    sending = send();
   } catch (e) {
     sending = Promise.reject(e);
   }
-  const logged = withTimeout(sending, ALERT_WAIT_MS * (deps.waitUntil ? 3 : 1)).catch((e) => console.error(`report alert not sent (ref ${report.ref}): ${sendErrorText(e, alertConfig())}`));
+  const logged = withTimeout(sending, ALERT_WAIT_MS * (deps.waitUntil ? 3 : 1)).catch((e) => console.error(`${about}: ${sendErrorText(e, alertConfig())}`));
   if (deps.waitUntil) {
     try {
       deps.waitUntil(logged);

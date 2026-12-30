@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MESSAGES_MAX, handleMessage, sweepMessages } from '../../netlify/share/messages';
 import { handleAdmin, type Deps } from '../../netlify/share/core';
+import { messageNotifier, type AlertMail } from '../../netlify/share/notify';
 import { memoryKV } from '../../netlify/share/store';
 
 const SITE = 'https://piano2vision.com';
@@ -87,5 +88,70 @@ describe('reviews and manga recommendations', () => {
     await send(kv, { text: 'new', lang: 'ja' }, T - YEAR + 1000);
     expect(await sweepMessages(kv, T)).toBe(1);
     expect((await admin(kv)).body.messages.map((m: { text: string }) => m.text)).toEqual(['new']);
+  });
+});
+
+describe('email alerts for them', () => {
+  const FLOOD = 20;
+  function setup(fail = false) {
+    const kv = memoryKV();
+    const sent: AlertMail[] = [];
+    let now = T;
+    const transport = () => async (mail: AlertMail) => {
+      if (fail) throw Object.assign(new Error('secret server text'), { code: 'EAUTH' });
+      sent.push(mail);
+    };
+    const notify = messageNotifier({ kv, site: SITE, now: () => now, transport });
+    const post = (body: unknown) =>
+      handleMessage(new Request(`${SITE}/api/message`, { method: 'POST', headers: { origin: SITE }, body: JSON.stringify(body) }), { kv, now: () => now, notify });
+    return { kv, sent, post, setNow: (t: number) => (now = t) };
+  }
+  beforeEach(() => {
+    vi.stubEnv('ALERT_SMTP_USER', 'alerts@example.com');
+    vi.stubEnv('ALERT_SMTP_PASS', 'fake-pass-xyz');
+    vi.stubEnv('ALERT_EMAIL_TO', 'owner@example.org');
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('has the text, a translate link when it isn’t English, and a link to its tab', async () => {
+    const { sent, post } = setup();
+    expect((await post({ kind: 'review', text: 'I like it.\r\nBcc: a@b.co', lang: 'en' })).status).toBe(201);
+    expect((await post({ kind: 'manga', text: '재미있는 만화', lang: 'ko' })).status).toBe(201);
+    expect(sent.map((m) => m.subject)).toEqual(['Piano2Vision: new review (English)', 'Piano2Vision: new manga recommendation (Korean)']);
+    expect(sent[0]).toMatchObject({ to: 'owner@example.org', from: 'alerts@example.com' });
+    expect(sent[0].text).toContain('I like it.\n    Bcc: a@b.co');
+    expect(sent[0].text).toContain(`${SITE}/admin#tab=review`);
+    expect(sent[0].text).not.toContain('translate.google.com');
+    expect(sent[1].text).toContain('재미있는 만화');
+    expect(sent[1].text).toContain(`https://translate.google.com/?sl=ko&tl=en&op=translate&text=${encodeURIComponent('재미있는 만화')}`);
+    expect(sent[1].text).toContain(`${SITE}/admin#tab=manga`);
+  });
+
+  it('stops for the day after a flood, with one last email, and leaves the alerts for reports alone', async () => {
+    const { kv, sent, post, setNow } = setup();
+    for (let i = 0; i < FLOOD + 5; i++) expect((await post({ kind: 'review', text: `n ${i}`, lang: 'en' })).status).toBe(201);
+    expect(sent).toHaveLength(FLOOD + 1);
+    expect(sent.at(-1)!.subject).toBe('Piano2Vision: more reviews and recommendations today');
+    expect([...kv.data.keys()].filter((k) => k.startsWith('rate/alert/site/'))).toEqual([]);
+    expect([...kv.data.keys()].filter((k) => k.startsWith('msg/'))).toHaveLength(FLOOD + 5);
+    setNow(T + 24 * 3600 * 1000);
+    await post({ kind: 'review', text: 'next day', lang: 'en' });
+    expect(sent).toHaveLength(FLOOD + 2);
+  });
+
+  it('a failed email changes nothing for the visitor, and logs no text or server words', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { kv, post } = setup(true);
+    expect((await post({ kind: 'review', text: 'private words', lang: 'en' })).status).toBe(201);
+    expect([...kv.data.keys()].some((k) => k.startsWith('msg/review/'))).toBe(true);
+    expect(log.mock.calls).toHaveLength(1);
+    expect(log.mock.calls[0].join(' ')).not.toMatch(/private words|secret server text|fake-pass/);
+  });
+
+  it('without the email settings nothing is sent', async () => {
+    vi.stubEnv('ALERT_SMTP_PASS', '');
+    const { sent, post } = setup();
+    expect((await post({ kind: 'review', text: 'a', lang: 'en' })).status).toBe(201);
+    expect(sent).toHaveLength(0);
   });
 });

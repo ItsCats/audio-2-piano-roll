@@ -1,6 +1,6 @@
 /**
  * Email alerts: one plain-text email to the site owner for each report or copyright notice
- * (netlify/share/core.ts handleReport), sent over SMTP with nodemailer (ImprovMX by default).
+ * (netlify/share/core.ts handleReport), and for each review or manga recommendation (messages.ts), sent over SMTP with nodemailer (ImprovMX by default).
  *
  * Environment (Functions scope; the feature is off unless USER, PASS and TO are all set):
  *   ALERT_SMTP_HOST    SMTP server (default smtp.improvmx.com)
@@ -10,13 +10,18 @@
  *   ALERT_EMAIL_TO     where alerts go (the owner's inbox)
  *   ALERT_EMAIL_FROM   sender address (default ALERT_SMTP_USER)
  *   ALERT_DAILY_LIMIT  alert emails per UTC day for the whole site (default 30); past it, one last
- *                      "more reports today" email, then none until the next day
+ *                      "more reports today" email, then none until the next day. Reviews and manga
+ *                      recommendations have their own count (MESSAGE_ALERTS_A_DAY): a flood of them
+ *                      must not use up the alerts for copyright notices
  *
  * Headers carry only fixed text and server-made values (the report's ref, its validated reason), never
  * what a reporter typed. The body has the report as sent, but never the hashed IP or any secret.
  */
 import type { KV } from './store';
 import type { ShareReport } from './core';
+import type { Message } from './messages';
+import type { MessageKind } from '../../src/lib/messageKinds';
+import { LANGUAGE_NAMES, translateUrl } from '../../src/lib/share/admin';
 
 type Env = Record<string, string | undefined>;
 
@@ -162,6 +167,43 @@ export function alertBody(r: ShareReport, site: string): string {
   return out.join('\n');
 }
 
+const MESSAGE_NAME: Record<MessageKind, string> = { review: 'review', manga: 'manga recommendation' };
+
+/** A review or a manga recommendation. The subject has only fixed words: the kind and the language are checked. */
+function messageMail(cfg: AlertConfig, site: string, kind: MessageKind, m: Message): AlertMail {
+  const language = LANGUAGE_NAMES[m.lang] ?? 'another language';
+  return {
+    from: cfg.from,
+    to: cfg.to,
+    subject: `Piano2Vision: new ${MESSAGE_NAME[kind]} (${language})`,
+    text: [
+      `Someone sent a ${MESSAGE_NAME[kind]} on the site (${language}, ${utc(m.at)}):`,
+      '',
+      `    ${field(m.text)}`,
+      '',
+      ...(m.lang === 'en' ? [] : [`Translate it: ${translateUrl(m)}`, '']),
+      `See all of them: ${site.replace(/\/+$/, '')}/admin#tab=${kind}`,
+      '',
+      '-- ',
+      'Sent by the Piano2Vision site. It is anonymous, so there is nobody to answer.',
+    ].join('\n'),
+  };
+}
+
+function moreMessagesMail(cfg: AlertConfig, site: string): AlertMail {
+  return {
+    from: cfg.from,
+    to: cfg.to,
+    subject: 'Piano2Vision: more reviews and recommendations today',
+    text: [
+      `More than ${MESSAGE_ALERTS_A_DAY} reviews and manga recommendations came in today (UTC).`,
+      'No more emails about them will be sent until tomorrow. Reports and copyright notices still get theirs.',
+      '',
+      `Read them on the admin page: ${site.replace(/\/+$/, '')}/admin#tab=review`,
+    ].join('\n'),
+  };
+}
+
 function overLimitMail(cfg: AlertConfig, site: string, limit: number): AlertMail {
   return {
     from: cfg.from,
@@ -224,7 +266,7 @@ export async function sendTestAlert(env: Env = process.env, opts: SendOptions): 
     subject: 'Piano2Vision: test email',
     text: [
       'This is a test email from the Piano2Vision admin page.',
-      'Email alerts work: you will get one like it for each new report or copyright notice.',
+      'Email alerts work: you will get one like it for each new report, copyright notice, review and manga recommendation.',
       '',
       `Admin page: ${opts.site.replace(/\/+$/, '')}/admin`,
     ].join('\n'),
@@ -261,15 +303,18 @@ export function sendErrorText(e: unknown, cfg?: Pick<AlertConfig, 'host' | 'port
  * Today's alert count. Under rate/ like the per-IP counts, so share-cleanup's sweepRates deletes
  * earlier days' keys (and the first alert of a day deletes them too).
  */
-export const alertKey = (now: number): string => `rate/alert/site/${new Date(now).toISOString().slice(0, 10)}`;
+export const alertKey = (now: number, what: 'site' | 'messages' = 'site'): string => `rate/alert/${what}/${new Date(now).toISOString().slice(0, 10)}`;
+
+/** emails about reviews and manga recommendations per UTC day, next to (not out of) the ones for reports */
+export const MESSAGE_ALERTS_A_DAY = 20;
 
 /** Counts one alert for today: 'send' under the limit, 'last' for the first one over it, then 'skip'. */
-export async function alertGate(kv: KV, now: number, limit: number): Promise<'send' | 'last' | 'skip'> {
-  const key = alertKey(now);
+export async function alertGate(kv: KV, now: number, limit: number, what: 'site' | 'messages' = 'site'): Promise<'send' | 'last' | 'skip'> {
+  const key = alertKey(now, what);
   const n = Number((await kv.get(key)) ?? 0);
   if (n > limit) return 'skip';
   await kv.set(key, String(n + 1));
-  if (n === 0) for (const k of await kv.list('rate/alert/site/')) if (k !== key) await kv.delete(k);
+  if (n === 0) for (const k of await kv.list(`rate/alert/${what}/`)) if (k !== key) await kv.delete(k);
   return n < limit ? 'send' : 'last';
 }
 
@@ -294,5 +339,15 @@ export function reportNotifier(o: NotifierOptions): (r: ShareReport) => Promise<
     if (gate === 'skip') return;
     if (gate === 'last') await (o.transport ?? smtpTransport)(cfg)(overLimitMail(cfg, o.site, limit));
     else await sendAlert(r, env, o);
+  };
+}
+
+/** The same for the `notify` of handleMessage (messages.ts): one email for each review or manga recommendation. */
+export function messageNotifier(o: NotifierOptions): (kind: MessageKind, m: Message) => Promise<void> {
+  return async (kind, m) => {
+    const cfg = alertConfig(o.env ?? process.env);
+    if (!cfg) return;
+    const gate = await alertGate(o.kv, (o.now ?? Date.now)(), MESSAGE_ALERTS_A_DAY, 'messages');
+    if (gate !== 'skip') await (o.transport ?? smtpTransport)(cfg)(gate === 'last' ? moreMessagesMail(cfg, o.site) : messageMail(cfg, o.site, kind, m));
   };
 }

@@ -17,6 +17,7 @@ import {
   savedToken,
   saveToken,
   shareIdFrom,
+  tabFromHash,
   type AdminApi,
   type AdminReport,
   type AdminShare,
@@ -750,7 +751,7 @@ function Alerts({ api, run, initial }: { api: AdminApi; run: Runner; initial: Al
       <h2 id="alerts-h" className="text-[18px] font-semibold text-ink-50">
         Email alerts
       </h2>
-      <p className="text-[14.5px] leading-relaxed text-ink-300">You get one email for each new report or copyright notice, with a link back to this page.</p>
+      <p className="text-[14.5px] leading-relaxed text-ink-300">You get one email for each new report, copyright notice, review and manga recommendation, with a link back to this page. Reviews and manga stop at 20 emails a day.</p>
       {!status ? (
         <Busy />
       ) : (
@@ -758,7 +759,7 @@ function Alerts({ api, run, initial }: { api: AdminApi; run: Runner; initial: Al
           <Row label="Set up">{status.configured ? 'Yes' : `No. Set ${status.missing.join(', ')} in Netlify (Functions scope), then redeploy.`}</Row>
           <Row label="SMTP server">{`${status.host}:${status.port} (${status.secure ? 'TLS' : 'STARTTLS'})`}</Row>
           <Row label="Sent to">{status.to || 'Not set'}</Row>
-          <Row label="Today">{`${status.sentToday} of ${status.dailyLimit} alert emails`}</Row>
+          <Row label="Today">{`${status.sentToday} of ${status.dailyLimit} emails about reports and notices`}</Row>
         </dl>
       )}
       <Button className={cn(big, 'self-start')} variant="primary" icon={busy ? <Loader2 size={16} className="animate-spin" /> : <Mail size={16} />} disabled={busy || !status?.configured} onClick={() => void test()}>
@@ -780,7 +781,7 @@ type Tab = 'reports' | 'lookup' | 'blocked' | 'usage' | 'review' | 'manga' | 'al
 export default function AdminPage() {
   const [token, setToken] = useState<string>(() => savedToken());
   const [signInError, setSignInError] = useState('');
-  const [tab, setTab] = useState<Tab>('reports');
+  const [tab, setTab] = useState<Tab>(() => (typeof location !== 'undefined' && tabFromHash(location.hash)) || 'reports');
   const [lookupId, setLookupId] = useState('');
   const [confirm, setConfirmState] = useState<{ spec: ConfirmSpec; key: number } | null>(null);
   const asked = useRef(0);

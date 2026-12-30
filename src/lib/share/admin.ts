@@ -4,7 +4,7 @@
  * when "Remember on this tab" is on (a new key; never localStorage, never the URL).
  */
 
-import type { MessageKind } from '../messageKinds';
+import { isMessageKind, type MessageKind } from '../messageKinds';
 import type { CountEvent } from '../useKinds';
 
 export const ADMIN_TOKEN_KEY = 'piano2vision-admin-token';
@@ -157,10 +157,22 @@ export const adminApi = (token: string) => ({
 
 export type AdminApi = ReturnType<typeof adminApi>;
 
+/** English names, for the owner (admin page, alert emails). */
+export const LANGUAGE_NAMES: Record<string, string> = { en: 'English', ja: 'Japanese', es: 'Spanish', de: 'German', fr: 'French', pt: 'Portuguese', ko: 'Korean' };
+
+/** The owner reads English: a message opened in Google Translate. */
+export const translateUrl = (m: { lang: string; text: string }): string => `https://translate.google.com/?sl=${encodeURIComponent(m.lang)}&tl=en&op=translate&text=${encodeURIComponent(m.text)}`;
+
 /** The share id in a pasted link (…/s/AbCd1234) or on its own. */
 export function shareIdFrom(s: string): string | null {
   const m = /(?:^|\/s\/)([0-9A-Za-z]{8})(?=$|[/?#\s])/.exec(s.trim());
   return m ? m[1] : null;
+}
+
+/** The tab an alert email about a review or a manga recommendation links to (#tab=…). */
+export function tabFromHash(hash: string): MessageKind | null {
+  const m = /(?:^#|&)tab=(\w+)(?:&|$)/.exec(hash);
+  return m && isMessageKind(m[1]) ? m[1] : null;
 }
 
 /** The report ref in the page's hash (#ref=…). */
