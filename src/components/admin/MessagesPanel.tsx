@@ -3,18 +3,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { Languages, Loader2, Trash2 } from 'lucide-react';
 import { Badge, Button, cn } from '../ui';
 import type { MessageKind } from '../../lib/messageKinds';
-import type { AdminApi, Message } from '../../lib/share/admin';
+import { LANGUAGE_NAMES, translateUrl, type AdminApi, type Message } from '../../lib/share/admin';
 
-const LANGUAGE: Record<string, string> = { en: 'English', ja: 'Japanese', es: 'Spanish', de: 'German', fr: 'French', pt: 'Portuguese', ko: 'Korean' };
 const TITLE: Record<MessageKind, string> = { review: 'Reviews', manga: 'Manga recommendations' };
 const EMPTY: Record<MessageKind, string> = {
   review: 'None yet. Visitors are asked after their second song.',
   manga: 'None yet. Visitors on the Japanese and Korean pages are asked.',
 };
 const big = 'h-11 px-4 text-[15px]';
-
-/** the owner reads English: one tap opens the text in Google Translate */
-const translateUrl = (m: Message): string => `https://translate.google.com/?sl=${encodeURIComponent(m.lang)}&tl=en&op=translate&text=${encodeURIComponent(m.text)}`;
 
 export function MessagesPanel({ kind, api, onDelete }: { kind: MessageKind; api: AdminApi; onDelete: (m: Message, done: () => void) => void }) {
   const [list, setList] = useState<Message[] | null>(null);
@@ -47,7 +43,7 @@ export function MessagesPanel({ kind, api, onDelete }: { kind: MessageKind; api:
       {list?.map((m) => (
         <article key={m.ref} className="panel flex flex-col gap-3 p-4" data-testid="message-card">
           <div className="flex items-center gap-2">
-            <Badge>{LANGUAGE[m.lang] ?? m.lang}</Badge>
+            <Badge>{LANGUAGE_NAMES[m.lang] ?? m.lang}</Badge>
             <span className="ml-auto text-[13px] text-ink-400">{new Date(m.at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}</span>
           </div>
           <p lang={m.lang} className="text-[16px] leading-relaxed break-words whitespace-pre-wrap text-ink-50">

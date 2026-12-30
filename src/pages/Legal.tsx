@@ -141,7 +141,7 @@ function Privacy() {
           <li id="messages">
             <b>Reviews and manga recommendations, only if you send one.</b> We may ask what you think of the site and, on the Japanese and Korean pages, for manga
             recommendations for the person who runs it. If you send one, we store what you wrote, the language of the page and the time, on Netlify, and nothing else: no
-            name, no IP address and nothing about your songs. Only the site’s owner reads it, sometimes with Google Translate. It is deleted after a year at the latest.
+            name, no IP address and nothing about your songs. Only the site’s owner reads it, sometimes with Google Translate. A copy is emailed to the owner through our email provider, ImprovMX. On the site it is deleted after a year at the latest.
           </li>
           {SITE_PROCESSING_HOST ? (
             <li>

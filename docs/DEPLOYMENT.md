@@ -116,7 +116,7 @@ Read them at **`/admin` → Usage** (needs `ADMIN_TOKEN`, below), or with `GET /
 
 ## Reviews and manga recommendations
 
-After two songs of their own, visitors are asked for a review, and on the Japanese and Korean pages for a manga recommendation: a button on the card of a running import and a one-time reminder open a small text box (`src/components/layout/TellBox.tsx`). It sends which of the two it is, the text and the language to `POST /api/message` (`netlify/functions/message.ts`, `netlify/share/messages.ts`). Read them at **`/admin` → Reviews** and **Manga** (needs `ADMIN_TOKEN`, below): **Translate** opens one in Google Translate, **Delete** removes it. There is nothing to set up: they are in the same Blobs store, under `msg/`, with the time and nothing about the sender. At most 1,000 characters (manga: 300), 5 a minute per connection and 1,000 of each kept at once; the daily cleanup deletes them after a year. The Privacy page ("Reviews and manga recommendations") says exactly this, so change both together.
+After two songs of their own, visitors are asked for a review, and on the Japanese and Korean pages for a manga recommendation: a button on the card of a running import and a one-time reminder open a small text box (`src/components/layout/TellBox.tsx`). It sends which of the two it is, the text and the language to `POST /api/message` (`netlify/functions/message.ts`, `netlify/share/messages.ts`). Read them at **`/admin` → Reviews** and **Manga** (needs `ADMIN_TOKEN`, below): **Translate** opens one in Google Translate, **Delete** removes it. There is nothing to set up: they are in the same Blobs store, under `msg/`, with the time and nothing about the sender. At most 1,000 characters (manga: 300), 5 a minute per connection and 1,000 of each kept at once; the daily cleanup deletes them after a year. With [email alerts](#email-alerts-improvmx) set up, each one is also emailed to you, up to 20 a day; they have their own count, so a flood of them never uses up the alerts for copyright notices. The Privacy page ("Reviews and manga recommendations") says exactly this, so change both together.
 
 ## Share links
 
@@ -140,7 +140,7 @@ Environment variables (*Site configuration → Environment variables*, scope *Fu
 | `ADMIN_TOKEN` | The owner's secret for `/api/share-admin`, 16+ characters (`openssl rand -hex 24`). Unset: admin answers 404. Never put it in a `VITE_` variable or the app. |
 | `SHARE_DAILY_LIMIT`, `REPORT_DAILY_LIMIT` | Optional: links (default 20) and reports (default 10) per hashed IP per day. |
 | `EXTRA_ALLOWED_ORIGINS` | Also needed for a custom domain that isn't the site's main `URL`. |
-| `ALERT_SMTP_USER`, `ALERT_SMTP_PASS`, `ALERT_EMAIL_TO` (and optional `ALERT_SMTP_HOST`, `ALERT_SMTP_PORT`, `ALERT_EMAIL_FROM`, `ALERT_DAILY_LIMIT`) | Email alerts for reports, below. |
+| `ALERT_SMTP_USER`, `ALERT_SMTP_PASS`, `ALERT_EMAIL_TO` (and optional `ALERT_SMTP_HOST`, `ALERT_SMTP_PORT`, `ALERT_EMAIL_FROM`, `ALERT_DAILY_LIMIT`) | Email alerts for reports, reviews and manga recommendations, below. |
 
 ### Email alerts (ImprovMX)
 
@@ -156,7 +156,7 @@ Each new report or copyright notice can send you a plain-text email (kind, reaso
    | `ALERT_EMAIL_TO` | the inbox that should get the alerts |
    | `ALERT_EMAIL_FROM` | optional sender address; default `ALERT_SMTP_USER` |
    | `ALERT_SMTP_HOST`, `ALERT_SMTP_PORT` | optional; default `smtp.improvmx.com` and `587` (STARTTLS); `465` uses TLS from the start |
-   | `ALERT_DAILY_LIMIT` | optional; alert emails per UTC day for the whole site (default 30). Past it you get one "more reports today" email, then none until the next day |
+   | `ALERT_DAILY_LIMIT` | optional; alert emails about reports and notices per UTC day for the whole site (default 30). Past it you get one "more reports today" email, then none until the next day |
 
    Then redeploy.
 3. Add the SPF, DKIM and DMARC records that ImprovMX shows for your domain (its *DNS settings* check), so the alerts don't land in spam.

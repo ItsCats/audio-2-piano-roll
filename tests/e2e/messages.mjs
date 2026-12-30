@@ -151,6 +151,12 @@ try {
   await cards.first().getByText('I like the falling notes.').waitFor();
   ok((await cards.count()) === 1 && !(await cards.getByRole('link', { name: 'Translate' }).count()), 'the review is under Reviews, with nothing to translate');
   await shot(page, 'review-admin.png');
+  const mail = await open();
+  await mail.page.goto(`${url}/admin#tab=manga`);
+  await mail.page.getByLabel('Admin token').fill(process.env.ADMIN_TOKEN);
+  await mail.page.getByRole('button', { name: 'Sign in' }).click();
+  ok(await mail.page.getByTestId('message-card').first().waitFor().then(() => true, () => false), 'the link in an alert email opens that tab');
+  await mail.ctx.close();
   await ctx.close();
   ok(!errors.length, 'no page errors', errors);
 } finally {
