@@ -157,8 +157,7 @@ const stageBox = async (page) => (await page.locator('[role="application"]').bou
 
 async function chooseHighAccuracy(page) {
   await page.getByRole('radio', { name: 'Piano solo' }).click().catch(async () => page.getByText('Piano solo', { exact: true }).click());
-  const box = page.getByRole('checkbox', { name: /High-accuracy piano model/ });
-  if (!(await box.isChecked())) await box.check();
+  await page.getByRole('radio', { name: 'High accuracy' }).first().click();
 }
 
 async function tapStage(page, dev, n, gapMs) {
@@ -328,7 +327,7 @@ async function scenario(dev) {
   await page.getByRole('button', { name: 'All games' }).click();
   await page.getByRole('button', { name: /^Guitar/ }).click();
   await page.getByRole('button', { name: 'Strum G', exact: true }).click();
-  const gtrFiles = await waitFor(async () => (await page.evaluate(() => performance.getEntriesByType('resource').filter((r) => r.name.includes('/samples/guitar/clean/')).length)) >= 48, 15000);
+  const gtrFiles = await waitFor(async () => (await page.evaluate(() => performance.getEntriesByType('resource').filter((r) => r.name.includes('/samples/guitar/strings/')).length)) >= 48, 15000);
   await page.getByRole('radio', { name: 'Distorted' }).click();
   await page.getByRole('button', { name: 'Strum E', exact: true }).click();
   const noScroll = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);

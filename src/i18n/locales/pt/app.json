@@ -1995,5 +1995,10 @@
  "hard": "difícil",
  "notes": "notas",
  "marks": "marcações",
- "measures": "compassos"
+ "measures": "compassos",
+ "Just guitar": "Só guitarra",
+ "Tab notes": "Tablatura",
+ "The real guitar from your recording, with the drums, bass and singing taken out. Other instruments can still be in it.": "A guitarra real da sua gravação, sem a bateria, o baixo e a voz. Outros instrumentos ainda podem aparecer.",
+ "Sound like the recording": "Soar como a gravação",
+ "Matches the tone to the guitar in your song": "Ajusta o timbre ao da guitarra da sua música"
 }

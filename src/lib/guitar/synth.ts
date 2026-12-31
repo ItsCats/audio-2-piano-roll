@@ -1,13 +1,14 @@
 /**
- * The guitar's playback voice, in one of four sounds (the part's `sound`): acoustic, clean, crunch and
- * distorted, each its own set of recorded notes (samples.ts). The electric sets were recorded through an amp,
- * so they only get gentle compression and a room here. Until the recordings have loaded (the first second or
- * two), or when they can't, our own strings (pluck.ts) play: the electric ones through a simulated amp.
- * A note transcribed from a recording is played as it was played there (GuitarNote.how): its level follows the
- * recording's fade, its pitch the recorded vibrato, bends and slides, and a note that was hammered on, pulled
- * off or slid to goes on from the string already ringing instead of being picked again.
+ * The guitar's playback voice, in one of four sounds (the part's `sound`). The electric ones (clean, crunch,
+ * distorted) play each string's own recordings, made straight from the guitar, all together into one amp (amp.ts);
+ * the acoustic one plays recorded notes with gentle compression and a room. Until the recordings have loaded (the
+ * first second or two), or when they can't, our own strings (pluck.ts) play through the same amp.
+ * A note transcribed from a recording is played as it was played there (GuitarNote.how): its pitch follows the
+ * recorded vibrato, bends and slides (and the acoustic one's level the recording's fade; an electric string keeps its
+ * own), and a note that was hammered on, pulled off or slid to goes on from the string already ringing instead of being
+ * picked again.
  * A new note on a string stops the note still ringing on that string (one string plays one note), a note's
- * end damps it; the volume comes after the tone, so the simulated amp's drive doesn't change with it. The
+ * end damps it; the volume comes after the tone, so the amp's drive doesn't change with it. The
  * output is delayed by the piano engine's 12 ms so the player's visual-latency compensation fits it too.
  * Works in an OfflineAudioContext as well.
  */
@@ -15,31 +16,24 @@ import { renderElectric, renderPluck } from './pluck';
 import type { PlayerVoice } from '../audio/player';
 import type { GuitarSound, NoteHow } from './types';
 import { CENTS_STEP, ENV_STEP } from './transcribe/expression';
-import { loadGuitarSamples, pickSample, type GuitarSampleNote, type LoadedGuitarSample } from './samples';
+import { buildAmp } from './amp';
+import { loadGuitarSamples, pickSample, pickString, type GuitarSampleNote, type GuitarStringNote, type LoadedGuitarSample } from './samples';
 import { isPhoneOrTablet, pageDeviceInfo } from '../transcription/backendChoice';
 
 const LATENCY = 0.012;
 /** time constant of the damping when a note ends (s) */
 const DAMP = 0.035;
+/** a fretting finger lifts off an electric string faster than an acoustic body stops ringing (s) */
+const DAMP_ELECTRIC = 0.018;
 /** pitches (per string) whose rendered sound is kept (a guitar part rarely uses more than ~40) */
 const MAX_BUFFERS = 48;
 /** an electric note's rendered length (s): it rings longer than an acoustic one */
 const ELECTRIC_SECONDS = 4.5;
+/** the bands (Hz) of the equalizer that matches a recording's guitar (tone.ts), an octave apart */
+export const TONE_BANDS = [95, 190, 380, 760, 1520, 3040, 6080] as const;
 const STANDARD_OPEN = [64, 59, 55, 50, 45, 40];
-
-/** soft clipping, a little uneven (as a valve stage is), for the WaveShaper: tanh(drive · x) after the pre-gain */
-function clipCurve(bias: number): Float32Array<ArrayBuffer> {
-  const n = 4096;
-  const c = new Float32Array(n);
-  const k = 8;
-  const off = Math.tanh(bias);
-  const norm = Math.max(Math.tanh(k + bias) - off, off - Math.tanh(-k + bias));
-  for (let i = 0; i < n; i++) {
-    const x = (i / (n - 1)) * 2 - 1;
-    c[i] = (Math.tanh(k * x + bias) - off) / norm;
-  }
-  return c;
-}
+/** our own strings into the amp at the recordings' level (their RMS at the pick against ours) */
+const PLUCK_LEVEL = 0.42;
 
 /** A short, soft room (a deterministic decaying noise burst), the same every time. */
 function roomImpulse(ctx: BaseAudioContext, seconds: number, seed: number): AudioBuffer {
@@ -70,11 +64,15 @@ interface Chain {
   nodes: AudioNode[];
 }
 
-/** Level of each set of recordings, so the four sounds play equally loud (-19.5 LUFS on a test solo, measured in Chromium). */
-const SAMPLE_LEVEL: Record<GuitarSound, number> = { acoustic: 0.82, clean: 0.7, crunch: 0.68, distorted: 0.65 };
+/** The acoustic recordings' level, so the four sounds play about equally loud (measured on test solos in Chromium). */
+const ACOUSTIC_LEVEL = 1.2;
+/** takes back the gain the browser's compressor adds by itself */
+const ELECTRIC_LEVEL = 0.95;
+/** the electric sounds' room: quiet and short */
+const ROOM_ELECTRIC = 0.045;
 
-/** The recordings' path: gentle compression (a phrase holds together) and a room. */
-function sampleChain(ctx: BaseAudioContext, sound: GuitarSound, from: AudioNode, to: AudioNode, nodes: AudioNode[], room: (wet: number, seconds: number) => { conv: ConvolverNode; g: GainNode }): void {
+/** The acoustic recordings' path: gentle compression (a phrase holds together) and a room. */
+function sampleChain(ctx: BaseAudioContext, from: AudioNode, to: AudioNode, nodes: AudioNode[], room: (wet: number, seconds: number) => { conv: ConvolverNode; g: GainNode }): void {
   const low = biquad(ctx, 'highpass', 65, 0.7);
   const comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -20;
@@ -82,10 +80,10 @@ function sampleChain(ctx: BaseAudioContext, sound: GuitarSound, from: AudioNode,
   comp.attack.value = 0.012;
   comp.release.value = 0.22;
   comp.knee.value = 12;
-  const level = gainNode(ctx, SAMPLE_LEVEL[sound]);
+  const level = gainNode(ctx, ACOUSTIC_LEVEL);
   nodes.push(low, comp, level);
   series([from, low, comp, level, to]);
-  const r = room(sound === 'distorted' ? 0.1 : 0.12, sound === 'acoustic' ? 0.9 : 1.2);
+  const r = room(0.12, 0.9);
   series([level, r.conv, r.g, to]);
 }
 
@@ -110,10 +108,7 @@ function series(nodes: AudioNode[]): AudioNode[] {
   return nodes;
 }
 
-/**
- * The tone of each sound, after the strings and before the volume. The output levels are set so the
- * four sounds play about equally loud (measured on a test phrase in Chromium).
- */
+/** The tone of each sound, after the strings and before the volume. */
 function buildChain(ctx: BaseAudioContext, sound: GuitarSound): Chain {
   const nodes: AudioNode[] = [];
   const input = gainNode(ctx, 1);
@@ -127,8 +122,8 @@ function buildChain(ctx: BaseAudioContext, sound: GuitarSound): Chain {
     nodes.push(conv, g);
     return { conv, g };
   };
-  sampleChain(ctx, sound, sampleInput, output, nodes, room);
   if (sound === 'acoustic') {
+    sampleChain(ctx, sampleInput, output, nodes, room);
     // a little body: a soft high cut, like a guitar's own tone (the original voice), and a small room
     const tone = biquad(ctx, 'lowpass', 5200, 0.5);
     const body = biquad(ctx, 'peaking', 110, 1.2, 2.5);
@@ -138,60 +133,29 @@ function buildChain(ctx: BaseAudioContext, sound: GuitarSound): Chain {
     series([body, r.conv, r.g, output]);
     return { input, sampleInput, output, nodes };
   }
-  // the pickup and the cable: a resonant low-pass (a bridge humbucker's few-kHz peak)
-  const pickup = biquad(ctx, 'lowpass', sound === 'clean' ? 4200 : 3600, 1.8);
-  const lowCut = biquad(ctx, 'highpass', 70, 0.7);
-  nodes.push(pickup, lowCut);
-  if (sound === 'clean') {
-    // a clean amp: a little warmth and sparkle, gentle compression, a room
-    const warm = biquad(ctx, 'peaking', 220, 0.9, 1.5);
-    const sparkle = biquad(ctx, 'highshelf', 3000, 0.7, 2);
-    const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -20;
-    comp.ratio.value = 3;
-    comp.attack.value = 0.01;
-    comp.release.value = 0.2;
-    comp.knee.value = 10;
-    const level = gainNode(ctx, 0.75);
-    nodes.push(warm, sparkle, comp, level);
-    series([input, pickup, lowCut, warm, sparkle, comp, level, output]);
-    const r = room(0.14, 1.1);
-    series([level, r.conv, r.g, output]);
-    return { input, sampleInput, output, nodes };
-  }
-  const hot = sound === 'distorted';
-  // before the clipping: tighter lows and, for the distorted sound, a mid boost (as a drive pedal does)
-  const tight = biquad(ctx, 'highpass', hot ? 160 : 110, 0.7);
-  const mid = biquad(ctx, 'peaking', hot ? 850 : 700, 0.8, hot ? 7 : 3);
-  // tanh(drive · x): crunch breaks up on the attack and cleans up as the note fades; distorted stays saturated
-  const drive = hot ? 26 : 3.2;
-  const pre = gainNode(ctx, drive / 8);
-  const shaper = ctx.createWaveShaper();
-  shaper.curve = clipCurve(hot ? 0.25 : 0.15);
-  shaper.oversample = '4x';
-  // the speaker cabinet: steep high cut, a little low thump, the fizz notched down
-  const cab1 = biquad(ctx, 'lowpass', hot ? 4300 : 4800, 0.9);
-  const cab2 = biquad(ctx, 'lowpass', hot ? 6000 : 6500, 0.6);
-  const thump = biquad(ctx, 'peaking', 120, 1, hot ? 3 : 2);
-  const fizz = biquad(ctx, 'peaking', 3200, 2, hot ? -4 : -2);
-  const cabLow = biquad(ctx, 'highpass', 80, 0.7);
-  const level = gainNode(ctx, hot ? 0.15 : 0.27);
-  nodes.push(tight, mid, pre, shaper, cab1, cab2, thump, fizz, cabLow, level);
-  series([input, pickup, lowCut, tight, mid, pre, shaper, cab1, cab2, thump, fizz, cabLow, level, output]);
-  const r = room(hot ? 0.12 : 0.13, 1.2);
-  series([level, r.conv, r.g, output]);
-  if (hot) {
-    // a soft echo, as lead players use
-    const echo = ctx.createDelay(1);
-    echo.delayTime.value = 0.34;
-    const fb = gainNode(ctx, 0.28);
-    const dark = biquad(ctx, 'lowpass', 2800, 0.7);
-    const wet = gainNode(ctx, 0.16);
-    nodes.push(echo, fb, dark, wet);
-    series([level, echo, dark, wet, output]);
-    series([dark, fb, echo]);
-  }
+  const amp = buildAmp(ctx, sound);
+  // our own strings are louder than the recorded ones
+  const own = gainNode(ctx, PLUCK_LEVEL);
+  nodes.push(own, ...amp.nodes);
+  series([input, own, amp.input]);
+  sampleInput.connect(amp.input);
+  amp.output.connect(output);
+  const r = room(ROOM_ELECTRIC, 0.5);
+  series([amp.output, r.conv, r.g, output]);
   return { input, sampleInput, output, nodes };
+}
+
+/** A hard-picked electric note can peak far above the rest: caught after the equalizer, so it never clips. */
+function peakCatcher(ctx: BaseAudioContext): { input: AudioNode; output: AudioNode } {
+  const c = ctx.createDynamicsCompressor();
+  c.threshold.value = -9;
+  c.ratio.value = 10;
+  c.knee.value = 6;
+  c.attack.value = 0.002;
+  c.release.value = 0.12;
+  const level = gainNode(ctx, ELECTRIC_LEVEL);
+  c.connect(level);
+  return { input: c, output: level };
 }
 
 /** how far the follow-the-recording gain may go from the recorded note's own fade (dB) */
@@ -232,6 +196,8 @@ const gainOf = (velocity: number): number => {
   const v = Math.max(0.05, Math.min(1, velocity));
   return 0.25 + 0.75 * v * v;
 };
+/** into an amp a softly played string is up to 11 dB quieter (and distorts less) */
+const electricGainOf = (velocity: number): number => 10 ** ((-11 + 11 * Math.max(0.05, Math.min(1, velocity))) / 20);
 
 /** A note as the synth needs it: the tab's note, or only its string and pitch (free play). */
 export interface SynthNote {
@@ -268,9 +234,13 @@ export class GuitarSynth implements PlayerVoice {
   private readonly out: GainNode;
   private readonly delay: DelayNode;
   private chain: Chain | null = null;
+  /** after the amp: the equalizer that matches the recording's guitar (setTone), flat until then */
+  private readonly eq: BiquadFilterNode[];
+  private readonly eqLevel: GainNode;
+  private readonly catcher: { input: AudioNode; output: AudioNode };
   private sound: GuitarSound = 'clean';
   /** the recordings of the current sound once loaded (null: our own strings play) */
-  private samples: { notes: GuitarSampleNote[]; byFile: Map<string, LoadedGuitarSample> } | null = null;
+  private samples: { notes: (GuitarSampleNote | GuitarStringNote)[]; byFile: Map<string, LoadedGuitarSample> } | null = null;
   private disposed = false;
   private loadGen = 0;
   /** the sound whose recordings are loaded or loading */
@@ -311,6 +281,15 @@ export class GuitarSynth implements PlayerVoice {
     this.out.gain.value = volume;
     this.delay = ctx.createDelay(0.1);
     this.delay.delayTime.value = LATENCY;
+    this.eq = TONE_BANDS.map((f) => {
+      const b = biquad(ctx, 'peaking', f, 1.41);
+      b.gain.value = 0;
+      return b;
+    });
+    this.eqLevel = gainNode(ctx, 1);
+    series([...this.eq, this.eqLevel]);
+    this.catcher = peakCatcher(ctx);
+    this.catcher.output.connect(this.out);
     this.out.connect(this.delay).connect(destination);
     this.sound = sound;
     this.connectChain();
@@ -346,7 +325,21 @@ export class GuitarSynth implements PlayerVoice {
     }
     this.chain = buildChain(this.ctx, this.sound);
     this.strings.connect(this.chain.input);
-    this.chain.output.connect(this.out);
+    this.chain.output.connect(this.eq[0]);
+    this.eqLevel.disconnect();
+    this.eqLevel.connect(this.electric ? this.catcher.input : this.out);
+  }
+
+  /** Seven band gains and a level (dB; tone.ts), or null for the sound's own tone. */
+  setTone(tone: readonly number[] | null): void {
+    const t = this.ctx.currentTime;
+    this.eq.forEach((b, i) => b.gain.setTargetAtTime(tone?.[i] ?? 0, t, 0.03));
+    this.eqLevel.gain.setTargetAtTime(10 ** ((tone?.[this.eq.length] ?? 0) / 20), t, 0.03);
+  }
+
+  /** The recordings have loaded (otherwise our own strings play). */
+  get hasRecordings(): boolean {
+    return !!this.samples;
   }
 
   /** The guitar's sound. Notes already ringing stop (they were rendered for the old sound). */
@@ -355,10 +348,13 @@ export class GuitarSynth implements PlayerVoice {
     const wasElectric = this.sound !== 'acoustic';
     this.sound = sound;
     this.allNotesOff();
+    this.turns.clear();
     // the electric sounds share their strings; only the acoustic one renders its own
     if (wasElectric !== (sound !== 'acoustic')) this.buffers.clear();
     this.connectChain();
-    this.loadSamples();
+    // clean, crunch and distorted play the same recordings
+    if (wasElectric && this.electric && this.samples && this.loadedFor) this.loadedFor = sound;
+    else this.loadSamples();
     this.warm();
   }
 
@@ -442,7 +438,11 @@ export class GuitarSynth implements PlayerVoice {
     return b;
   }
 
-  private stop(v: Voice, when: number, tau = DAMP): void {
+  private get electric(): boolean {
+    return this.sound !== 'acoustic';
+  }
+
+  private stop(v: Voice, when: number, tau = this.electric ? DAMP_ELECTRIC : DAMP): void {
     const t = Math.max(when, this.ctx.currentTime);
     try {
       hold(v.gain.gain, t);
@@ -473,9 +473,11 @@ export class GuitarSynth implements PlayerVoice {
     for (const v of [...this.voices]) if (v.string === string) this.stop(v, time, 0.012);
     const src = this.ctx.createBufferSource();
     const gain = this.ctx.createGain();
-    const turn = this.turns.get(midi) ?? 0;
-    this.turns.set(midi, turn + 1);
-    const pick = this.samples && this.chain ? pickSample(this.samples.notes, midi, velocity, turn) : null;
+    // (the acoustic takes turn by pitch, the electric ones by string and pitch)
+    const turnKey = this.electric ? midi * 8 + Math.max(0, Math.min(7, string)) : midi;
+    const turn = this.turns.get(turnKey) ?? 0;
+    this.turns.set(turnKey, turn + 1);
+    const pick = !this.samples || !this.chain ? null : this.electric ? pickString(this.samples.notes as GuitarStringNote[], string, midi, turn) : pickSample(this.samples.notes as GuitarSampleNote[], midi, velocity, turn);
     const rec = pick && this.samples!.byFile.get(pick.note.file);
     let offset = 0;
     if (rec && pick) {
@@ -487,8 +489,9 @@ export class GuitarSynth implements PlayerVoice {
       src.buffer = this.buffer(midi, string > 0 ? string : 0);
       src.connect(gain).connect(this.strings);
     }
-    let level = how?.env ? (this.levels.get(src.buffer!) ?? null) : null;
-    if (how?.env && !level) this.levels.set(src.buffer!, (level = ownLevel(src.buffer!, offset)));
+    const follows = !!how?.env && !this.electric;
+    let level = follows ? (this.levels.get(src.buffer!) ?? null) : null;
+    if (follows && !level) this.levels.set(src.buffer!, (level = ownLevel(src.buffer!, offset)));
     const v: Voice = { src, gain, string, midi, tag, root: midi, rate: src.playbackRate.value, last: src.playbackRate.value, begun: start, level };
     src.onended = () => {
       this.voices.delete(v);
@@ -512,7 +515,7 @@ export class GuitarSynth implements PlayerVoice {
       hold(g, t0);
       hold(p, t0);
     }
-    const loud = gainOf(velocity);
+    const loud = this.electric ? electricGainOf(velocity) : gainOf(velocity);
     const base = v.rate * 2 ** ((midi - v.root) / 12);
     // level: the recording's fade, over the sound's own
     const level = v.level;
@@ -520,7 +523,7 @@ export class GuitarSynth implements PlayerVoice {
       const own = level ? level[Math.min(level.length - 1, Math.max(0, Math.floor(((t - v.begun) * base) / ENV_STEP)))] : 0;
       return loud * 10 ** (Math.max(FOLLOW_MIN, Math.min(FOLLOW_MAX, db - own)) / 20);
     };
-    const env = how?.env;
+    const env = this.electric ? undefined : how?.env;
     if (glide) g.linearRampToValueAtTime(env ? at(t0 + glide, env[0]) : loud, t0 + glide);
     else g.setValueAtTime(loud, t0);
     if (env && level) for (let k = 1; k < env.length; k++) g.linearRampToValueAtTime(at(t0 + k * ENV_STEP * x, env[k]), t0 + k * ENV_STEP * x);
@@ -560,7 +563,7 @@ export class GuitarSynth implements PlayerVoice {
 
   /** Everything stops now, notes with a later end already scheduled too (pause, seek, loop). */
   allNotesOff(time: number = this.ctx.currentTime, fast = true): void {
-    for (const v of [...this.live]) this.stop(v, time, fast ? 0.01 : DAMP);
+    for (const v of [...this.live]) this.stop(v, time, fast ? 0.01 : undefined);
   }
 
   /** A guitar has no sustain pedal. */
@@ -574,6 +577,7 @@ export class GuitarSynth implements PlayerVoice {
     this.strings.disconnect();
     for (const n of this.chain?.nodes ?? []) n.disconnect();
     this.chain = null;
+    for (const n of [...this.eq, this.eqLevel, this.catcher.output]) n.disconnect();
     this.out.disconnect();
     this.delay.disconnect();
     this.buffers.clear();

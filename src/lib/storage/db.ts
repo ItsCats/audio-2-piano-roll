@@ -257,10 +257,22 @@ export async function deleteSong(id: string): Promise<void> {
     tx.objectStore('songs').delete(otherKey(id)),
     tx.objectStore('summaries').delete(id),
     tx.objectStore('audio').delete(id),
+    tx.objectStore('audio').delete(guitarKey(id)),
     tx.objectStore('posteriors').delete(id),
     tx.objectStore('handcam').delete(id),
     tx.done,
   ]);
+}
+
+/** a full song's guitar on its own (the drums, bass and singing taken out) is kept beside the recording */
+const guitarKey = (id: string) => `${id}:guitar`;
+
+export async function saveGuitarTrack(id: string, blob: Blob): Promise<void> {
+  await (await db()).put('audio', { blob, name: 'guitar.wav', type: blob.type }, guitarKey(id));
+}
+/** The guitar on its own, for songs imported as a full song (undefined: none was kept). */
+export async function getGuitarTrack(id: string): Promise<Blob | undefined> {
+  return (await (await db()).get('audio', guitarKey(id)))?.blob;
 }
 
 export async function saveAudio(id: string, blob: Blob, name: string): Promise<void> {
@@ -435,6 +447,8 @@ export interface StoredSong {
   song: Song;
   other?: StoredOther;
   audio?: { blob: Blob; name: string; type: string };
+  /** the guitar on its own (saveGuitarTrack) */
+  guitarTrack?: { blob: Blob; name: string; type: string };
   hands?: StoredHandVideo;
 }
 
@@ -442,9 +456,9 @@ export async function getStoredSong(id: string): Promise<StoredSong | undefined>
   const d = await db();
   const tx = d.transaction(['songs', 'audio', 'handcam']);
   const songs = tx.objectStore('songs');
-  const [song, other, audio, hands] = await Promise.all([songs.get(id), songs.get(otherKey(id)) as Promise<StoredOther | undefined>, tx.objectStore('audio').get(id), tx.objectStore('handcam').get(id)]);
+  const [song, other, audio, guitarTrack, hands] = await Promise.all([songs.get(id), songs.get(otherKey(id)) as Promise<StoredOther | undefined>, tx.objectStore('audio').get(id), tx.objectStore('audio').get(guitarKey(id)), tx.objectStore('handcam').get(id)]);
   await tx.done;
-  return song && { song, ...(other ? { other } : {}), ...(audio ? { audio } : {}), ...(hands ? { hands } : {}) };
+  return song && { song, ...(other ? { other } : {}), ...(audio ? { audio } : {}), ...(guitarTrack ? { guitarTrack } : {}), ...(hands ? { hands } : {}) };
 }
 
 /** Adds a song with all its parts, or nothing at all. False: a song with its id is already here (it is not touched). */
@@ -460,6 +474,7 @@ export async function addStoredSong(s: StoredSong): Promise<boolean> {
   const writes: Promise<unknown>[] = [songs.put(s.song), tx.objectStore('summaries').put(summarize(s.song))];
   if (s.other) writes.push(songs.put({ ...s.other, id: otherKey(id) }));
   if (s.audio) writes.push(tx.objectStore('audio').put(s.audio, id));
+  if (s.guitarTrack) writes.push(tx.objectStore('audio').put(s.guitarTrack, guitarKey(id)));
   if (s.hands) writes.push(tx.objectStore('handcam').put(s.hands, id));
   await Promise.all([...writes, tx.done]);
   return true;

@@ -108,6 +108,7 @@ describe('Guitar view prefs', () => {
     // the look and what plays: older records have neither; anything unknown is the default
     expect(DEFAULT_GUITAR_PREFS).toMatchObject({ look: 'neck', source: 'original' });
     expect(parseGuitarPrefs('{"look": "tab", "source": "both"}')).toMatchObject({ look: 'tab', source: 'both' });
+    expect(parseGuitarPrefs('{"source": "track"}').source).toBe('track');
     expect(parseGuitarPrefs('{"look": "3d", "source": 7}')).toMatchObject({ look: 'neck', source: 'original' });
   });
 });

@@ -80,8 +80,8 @@ function Privacy() {
 
       <Part title="What stays on your device">
         <p>
-          The songs you import, your microphone recordings, sheet music files and photos, your library, your edits and your settings are processed
-          and saved in this browser on this device (in the browser’s own storage, called IndexedDB and local storage).{' '}
+          The songs you import (and, for guitar tabs of a full song, the guitar on its own), your microphone recordings, sheet music files and photos, your
+          library, your edits and your settings are processed and saved in this browser on this device (in the browser’s own storage, called IndexedDB and local storage).{' '}
           {SITE_PROCESSING_HOST ? 'They are not uploaded to us, except audio sent to our processing server (see below).' : 'They are not uploaded to us.'}{' '}
           The one exception is a song you choose to share with a link (see <a href="#share-links" className="text-accent-400 underline-offset-2 hover:underline">Share links</a>).
         </p>

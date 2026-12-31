@@ -101,6 +101,8 @@ export interface GuitarPart {
   edited?: boolean;
   /** the playback sound (absent: clean electric) */
   sound?: GuitarSound;
+  /** per sound: the equalizer that matches it to the recording's guitar (tone.ts) */
+  tone?: Partial<Record<GuitarSound, number[]>>;
   createdAt: number;
 }
 

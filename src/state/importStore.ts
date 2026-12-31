@@ -15,6 +15,7 @@ import {
   getSong,
   newId,
   saveAudio,
+  saveGuitarTrack,
   savePending,
   savePosteriors,
   saveSong,
@@ -1906,6 +1907,8 @@ export const useImport = create<ImportState>((set, get) => {
           song.hasAudio = false;
           toast.warn('Original audio not stored', `Browser storage is full or unavailable (${(err as Error).message}). The tab is still saved.`);
         }
+        // the guitar on its own, to listen to (a full song): nice to have, so a full storage only leaves it out
+        if (result.track && song.hasAudio) await saveGuitarTrack(song.id, result.track).catch(() => undefined);
         // its first open in the Studio shows the Guitar view
         useGuitarUi.getState().markOpenOnce(song.id);
         return await finish(ctx, song);

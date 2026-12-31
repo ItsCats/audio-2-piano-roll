@@ -24,7 +24,7 @@ const ok = (c, msg, d) => {
   if (!c) failed++;
 };
 // names, units, codes and sample values that are the same in every language
-const SAME = /Piano2Vision|2Vision|MusicXML|MuseScore|Synthesia|YouTube|GitHub|MIDI|MP3|MP4|WAV|WebM|PDF|BPM|FPS|AGPL|Bach|Prelude|Chrome|Safari|Netlify|Cloudflare|https?:\S+|\S+@\S+|\bCtrl\b|\bEsc\b|Alt\+\S+|Shift\+\S+|\bMIT(?:-CMU)?\b|\bISC\b|[A-Z][\w-]*-\d[\w.]*(?:-\w+)?|MIT-CMU|Slakh2100|AnthemScore|SCNet|homr|Inter|Cinzel|TensorFlow\.js|three\.js|alphaTab|@tonejs\/midi|\bidb\b|OpenSheetMusicDisplay|svg2pdf\.js|fflate|yt-dlp|FFmpeg|python-multipart|Demucs|mir_eval & librosa|[\d.]+\/min|#[0-9a-f]{6}|日本語|Español|Deutsch|Français|Português|English/g;
+const SAME = /Piano2Vision|A?GPL-[\d.]+(?:-or-later|-only)?|2Vision|MusicXML|MuseScore|Synthesia|YouTube|GitHub|MIDI|MP3|MP4|WAV|WebM|PDF|BPM|FPS|AGPL|Bach|Prelude|Chrome|Safari|Netlify|Cloudflare|https?:\S+|\S+@\S+|\bCtrl\b|\bEsc\b|Alt\+\S+|Shift\+\S+|\bMIT(?:-CMU)?\b|\bISC\b|[A-Z][\w-]*-\d[\w.]*(?:-\w+)?|MIT-CMU|Slakh2100|AnthemScore|SCNet|homr|Inter|Cinzel|TensorFlow\.js|three\.js|alphaTab|@tonejs\/midi|\bidb\b|OpenSheetMusicDisplay|svg2pdf\.js|fflate|yt-dlp|FFmpeg|python-multipart|Demucs|mir_eval & librosa|[\d.]+\/min|#[0-9a-f]{6}|日本語|Español|Deutsch|Français|Português|English/g;
 const left = new Map();
 /** every visible text and label outside brackets */
 const read = async (page, where) => {

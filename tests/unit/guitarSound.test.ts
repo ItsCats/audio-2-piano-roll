@@ -12,7 +12,9 @@ import { renderElectric } from '../../src/lib/guitar/pluck';
 import { GUITAR_SOUND_OPTIONS } from '../../src/lib/guitar/soundNames';
 import { GUITAR_SOUNDS, type GuitarPart } from '../../src/lib/guitar/types';
 import { existsSync, readFileSync } from 'node:fs';
-import { lightTakes, pickSample, type GuitarSampleManifest, type GuitarSampleNote } from '../../src/lib/guitar/samples';
+import { AMP_DATA, AMP_RATE } from '../../src/lib/guitar/ampData';
+import { bendAt, decodeFloats, tapsAtRate } from '../../src/lib/guitar/amp';
+import { lightStrings, lightTakes, pickSample, pickString, stringFor, type GuitarSampleManifest, type GuitarSampleNote } from '../../src/lib/guitar/samples';
 
 const raw = [
   { pitch: 52, start: 0.1, end: 0.6, velocity: 0.8, string: 5, fret: 7, conf: 0.9 },
@@ -133,17 +135,64 @@ describe('the recordings', () => {
     expect(pickSample(notes, 52, 0.3)!.note.file).toBe('52-h1');
   });
 
-  it('every sound has its files, in tune, close enough together for any guitar note', () => {
-    expect(Object.keys(manifest.sounds).sort()).toEqual([...GUITAR_SOUNDS].sort());
-    for (const s of GUITAR_SOUNDS) {
-      const { notes } = manifest.sounds[s];
-      for (const n of notes) {
-        expect(existsSync(`public/samples/guitar/${n.file}`)).toBe(true);
-        expect(Math.abs(n.cents)).toBeLessThan(30);
-      }
-      for (const list of [notes, lightTakes(notes)])
-        for (let midi = 40; midi <= 88; midi++) expect(Math.abs(pickSample(list, midi, 0.9)!.note.midi - midi)).toBeLessThanOrEqual(3);
-      expect(lightTakes(notes).length).toBeLessThanOrEqual(notes.length);
+  it('every set has its files, in tune, close enough together for any guitar note', () => {
+    const { notes } = manifest.sounds.acoustic;
+    for (const n of [...notes, ...manifest.strings.notes]) {
+      expect(existsSync(`public/samples/guitar/${n.file}`)).toBe(true);
+      expect(Math.abs(n.cents)).toBeLessThan(30);
     }
+    for (const list of [notes, lightTakes(notes)])
+      for (let midi = 40; midi <= 88; midi++) expect(Math.abs(pickSample(list, midi, 0.9)!.note.midi - midi)).toBeLessThanOrEqual(3);
+    expect(lightTakes(notes).length).toBeLessThanOrEqual(notes.length);
+  });
+
+  it('the electric guitar has every fret of every string and plays the one the tab says', () => {
+    const { notes } = manifest.strings;
+    expect(notes.length).toBe(6 * 23);
+    const at = (string: number | undefined, midi: number, turn = 0, list = notes) => {
+      const p = pickString(list, string, midi, turn)!;
+      return [p.note.string, p.note.fret, Math.round(semitones(p.rate) + p.note.cents / 100) + 0];
+    };
+    // E4: open on string 1, fret 5 on string 2, fret 9 on string 3
+    expect([at(1, 64), at(2, 64), at(3, 64)]).toEqual([[1, 0, 0], [2, 5, 0], [3, 9, 0]]);
+    // played again: a neighbor's recording, retuned; an open string stays open
+    expect([0, 1, 2, 3, 4, 5].map((t) => at(2, 64, t)[1])).toEqual([5, 6, 4, 5, 7, 5]);
+    expect([0, 1, 2].map((t) => at(1, 64, t)[1])).toEqual([0, 0, 0]);
+    // drop D, a note past the last fret, a note without a string
+    expect(at(6, 38)).toEqual([6, 0, -2]);
+    expect(at(1, 90)).toEqual([1, 22, 4]);
+    expect([stringFor(64), stringFor(63), stringFor(41), stringFor(38), stringFor(60, 5), stringFor(60, 7)]).toEqual([1, 2, 6, 6, 5, 2]);
+    // phones: half the files, never more than a fret away
+    const light = lightStrings(notes);
+    expect(light.length).toBe(6 * 12);
+    for (let f = 1; f <= 22; f++) for (let t = 0; t < 5; t++) expect(Math.abs(at(4, 50 + f, t, light)[2])).toBeLessThanOrEqual(3);
+    expect(pickString([], 1, 64)).toBeNull();
+  });
+});
+
+describe('the amp', () => {
+  it('its numbers decode, and a filter keeps its loudness at another sample rate', () => {
+    expect(Object.keys(AMP_DATA).sort()).toEqual(GUITAR_SOUNDS.filter((s) => s !== 'acoustic').sort());
+    const h = decodeFloats(AMP_DATA.distorted.post.v, AMP_DATA.distorted.post.k);
+    expect(h.length).toBe(2048);
+    // how loud 700 Hz comes through
+    const through = (taps: Float32Array, rate: number) => {
+      let re = 0;
+      let im = 0;
+      taps.forEach((v, i) => {
+        re += v * Math.cos((2 * Math.PI * 700 * i) / rate);
+        im += v * Math.sin((2 * Math.PI * 700 * i) / rate);
+      });
+      return Math.hypot(re, im);
+    };
+    for (const rate of [44100, 96000]) expect(through(tapsAtRate(h, AMP_RATE, rate), rate) / through(h, AMP_RATE)).toBeCloseTo(1, 2);
+  });
+
+  it('a bend is a smooth curve that levels off', () => {
+    const line = Float32Array.from({ length: 41 }, (_, i) => i / 20 - 1);
+    expect(bendAt(line, 0)).toBeCloseTo(0, 6);
+    expect(bendAt(line, 0.5)).toBeCloseTo(Math.tanh(0.5), 2);
+    expect(bendAt(line, 50)).toBeCloseTo(1, 6);
+    expect(bendAt(line, -50)).toBeCloseTo(-1, 6);
   });
 });

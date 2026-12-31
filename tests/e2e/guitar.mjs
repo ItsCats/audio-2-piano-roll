@@ -256,11 +256,11 @@ try {
   const lv1 = await levels();
   ok(lv1.original > 0.5 && lv1.guitar === 0 && lv1.onClock, 'Guitar view: the recording plays, on the notes’ own clock', lv1);
   ok(guitarRecs.length === 0, 'Guitar sound: nothing is downloaded while the recording plays', guitarRecs.length);
-  await page.getByTestId('guitar-source').getByRole('radio', { name: 'Guitar' }).click();
+  await page.getByTestId('guitar-source').getByRole('radio', { name: 'Tab notes' }).click();
   await sleep(500);
   const lv2 = await levels();
   ok(lv2.original < 0.05 && lv2.guitar > 0.5, 'Guitar view: the switch plays the guitar sound instead', lv2);
-  for (let i = 0; i < 60 && guitarRecs.filter((u) => u.includes('/crunch/')).length < 82; i++) await sleep(500);
+  for (let i = 0; i < 60 && guitarRecs.filter((u) => u.includes('/strings/')).length < 138; i++) await sleep(500);
   // (the short riff may have ended while the sounds loaded)
   await page.evaluate(() => {
     const p = window.__pv.getPlayer();
@@ -272,10 +272,9 @@ try {
   await sleep(500);
   const snd = await page.evaluate(() => ({ part: window.__studio.getState().song.guitar.parts[0].sound, voice: window.__pv.getPlayer().altVoice?.getSound?.(), playing: window.__pv.getPlayer().isPlaying }));
   ok(snd.part === 'distorted' && snd.voice === 'distorted' && snd.playing, 'Guitar panel: the sound choice changes the part and the playback sound', snd);
-  // each sound plays its own recordings
-  for (let i = 0; i < 60 && guitarRecs.filter((u) => u.includes('/distorted/')).length < 82; i++) await sleep(500);
-  const recs = Object.fromEntries(['acoustic', 'clean', 'crunch', 'distorted'].map((k) => [k, guitarRecs.filter((u) => u.includes(`/${k}/`)).length]));
-  ok(recs.crunch === 82 && recs.distorted === 82 && recs.acoustic === 0 && recs.clean === 0, 'Guitar sound: loads the picked sounds’ recordings only', recs);
+  // the electric sounds share one set of strings: another one downloads nothing
+  const recs = Object.fromEntries(['acoustic', 'strings'].map((k) => [k, guitarRecs.filter((u) => u.includes(`/${k}/`)).length]));
+  ok(recs.strings === 138 && recs.acoustic === 0, 'Guitar sound: loads the electric guitar’s strings once, for every electric sound', recs);
   await page.locator('aside [role="tab"]', { hasText: 'Guitar' }).click();
   // a hand muted earlier (piano practice) never silences the guitar
   const muted = await page.evaluate(() => {

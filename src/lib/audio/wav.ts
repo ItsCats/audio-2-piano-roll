@@ -21,6 +21,14 @@ export class WavWriter {
     this.frames += n;
   }
 
+  /** One channel straight from samples (a WavWriter with one channel). */
+  appendMono(samples: Float32Array, gain = 1): void {
+    const out = new Int16Array(samples.length);
+    for (let i = 0; i < out.length; i++) out[i] = Math.max(-1, Math.min(1, samples[i] * gain)) * 0x7fff;
+    this.parts.push(out.buffer);
+    this.frames += out.length;
+  }
+
   finish(): Blob {
     const header = new ArrayBuffer(44);
     const v = new DataView(header);

@@ -5,7 +5,7 @@
  * string for the same pitch, or delete it). Loaded with the Guitar code only when a song has a guitar part.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Guitar, Headphones, X, Trash2 } from 'lucide-react';
+import { Guitar, Headphones, ListMusic, X, Trash2 } from 'lucide-react';
 import { CleanTabRenderer, type GuitarRenderer } from '../../../lib/render/guitar/cleanTab';
 import { NeckRenderer } from '../../../lib/render/guitar/neckView';
 import { activePart } from '../../../lib/guitar/sanitize';
@@ -89,9 +89,11 @@ function FixSheet({ part, note, onClose }: { part: GuitarPart; note: GuitarNote;
   );
 }
 
-/** On the stage, for songs with their recording: hear the recording or the tab's notes ("Both" is in the Sound tab). */
-function SourceSwitch({ paper }: { paper: boolean }) {
-  const { source, set } = useGuitarUi();
+/** On the stage, for songs with their recording: hear it, its guitar on its own, or the tab's notes ("Both" is in the Sound tab). */
+function SourceSwitch({ paper, songId }: { paper: boolean; songId: string }) {
+  const { source: chosen, set, trackOf } = useGuitarUi();
+  const hasTrack = trackOf === songId;
+  const source = chosen === 'track' && !hasTrack ? 'original' : chosen;
   return (
     <div
       role="radiogroup"
@@ -103,23 +105,26 @@ function SourceSwitch({ paper }: { paper: boolean }) {
       {(
         [
           ['original', 'Original', Headphones],
-          ['guitar', 'Guitar', Guitar],
+          ['track', 'Just guitar', Guitar],
+          ['guitar', 'Tab notes', ListMusic],
         ] as const
-      ).map(([value, label, Icon]) => {
-        const on = source === value || source === 'both';
-        return (
-          <button
-            key={value}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            onClick={() => set({ source: value })}
-            className={cn('focus-ring flex h-10 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold', on ? 'bg-[#ffb22e] text-[#2a1400]' : 'text-[#e6d8f5] hover:text-white')}
-          >
-            <Icon size={15} /> {label}
-          </button>
-        );
-      })}
+      )
+        .filter(([value]) => value !== 'track' || hasTrack)
+        .map(([value, label, Icon]) => {
+          const on = source === value || (source === 'both' && value !== 'track');
+          return (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => set({ source: value })}
+              className={cn('focus-ring flex h-10 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold', on ? 'bg-[#ffb22e] text-[#2a1400]' : 'text-[#e6d8f5] hover:text-white')}
+            >
+              <Icon size={15} /> {label}
+            </button>
+          );
+        })}
     </div>
   );
 }
@@ -300,7 +305,7 @@ export function GuitarView() {
         role="img"
       />
       <p ref={nowRef} className="sr-only" aria-live="polite" data-testid="guitar-now" />
-      {song?.hasAudio && !sel && <SourceSwitch paper={look === 'tab'} />}
+      {song?.hasAudio && !sel && <SourceSwitch paper={look === 'tab'} songId={song.id} />}
       {part && sel && <FixSheet key={sel.id} part={part} note={sel} onClose={() => select(null)} />}
     </div>
   );

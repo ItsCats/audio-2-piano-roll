@@ -24,15 +24,18 @@ covered by Piano2Vision's AGPL-3.0 license; each keeps its own license, listed b
 | Source | https://freepats.zenvoid.org/Piano/acoustic-grand-piano.html (section "Upright Piano KW") |
 | Changes | Only the louder of its 2 velocity layers kept; leading silence trimmed, tails shortened with a fade-out, converted to stereo VBR MP3. (CC0 requires no attribution; it is given anyway.) |
 
-## `guitar/clean`, `guitar/crunch`, `guitar/distorted`: FSBS Electric Guitar
+## `guitar/strings`: EGFxSet, clean Stratocaster
 
 | | |
 |---|---|
-| Work | FSBS Electric Guitar: Clean #1 (2026-08-07), Distorted #1 and Distorted #2 (2022-09-11), a Fender electric guitar through an amplifier and effects |
-| Author | FreePats project (freepats.zenvoid.org) |
-| License | Creative Commons CC0 1.0 Universal public domain dedication, https://creativecommons.org/publicdomain/zero/1.0/ |
-| Source | https://freepats.zenvoid.org/ElectricGuitar/ |
-| Changes | Up to three hard and two soft takes of each recorded pitch kept, one channel, trimmed, faded, loudness matched within a set, converted to 44.1 kHz mono VBR MP3. The crunch and distorted notes also fade and darken as they ring. (CC0 requires no attribution; it is given anyway.) |
+| Work | EGFxSet, folder `Clean/Middle-Neck`: every string and fret (0 to 22) of a Stratocaster recorded straight from the guitar, no amplifier |
+| Author | Hegel Pedroza, Gerardo Meza, Iran R. Roman |
+| License | Creative Commons Attribution 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/ |
+| Source | https://zenodo.org/records/7044411 |
+| Changes | Modified: hum and hiss removed, trimmed, faded, loudness matched, converted to 44.1 kHz mono VBR MP3. The authors have not endorsed these changes or Piano2Vision. |
+
+The app plays all strings together into one amp, whose numbers (`src/lib/guitar/ampData.ts`) come from other sources:
+see `tools/guitar-amp/README.md`.
 
 ## `guitar/acoustic`: MuseScore_General, "Steel Guitar"
 
@@ -44,5 +47,5 @@ covered by Piano2Vision's AGPL-3.0 license; each keeps its own license, listed b
 | Source | https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/ |
 | Changes | Every second pitch played alone at two strengths, trimmed, faded, loudness-matched, converted to 44.1 kHz mono VBR MP3. |
 
-`guitar/manifest.json` lists every note with its pitch, take and measured tuning error (the player corrects it). Built by
-`scripts/build-guitar-samples.py`.
+`guitar/manifest.json` lists every note with its pitch and measured tuning error (the player corrects it). Built by
+`scripts/build-guitar-strings.py` (the electric strings) and `scripts/build-guitar-samples.py` (the acoustic guitar).
