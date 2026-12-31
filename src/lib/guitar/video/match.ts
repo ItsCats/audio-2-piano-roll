@@ -263,7 +263,33 @@ export function fitTab(sheet: Sheet, starts: PitchStarts, open: readonly number[
       settle();
     } else tuned = was;
   }
-  return { open: tuned, columns: r.tab.columns, times: r.times, heard: r.heard, score: r.heard.reduce((a, b) => a + b, 0) / r.heard.length, other };
+  const columns = settleDoubts(e, r.tab.columns, r.times, tuned);
+  return { open: tuned, columns, times: r.times, heard: r.heard, score: r.heard.reduce((a, b) => a + b, 0) / r.heard.length, other };
+}
+
+/** how much the sound counts against the picture when a number could be two */
+const EAR = 0.8;
+
+/** A number that could be two: the one that is heard there, unless the picture is much surer of the other. */
+function settleDoubts(e: PitchStarts, cols: readonly Column[], times: readonly number[], open: readonly number[]): Column[] {
+  const near = (i: number, pitch: number) => {
+    const f = Math.round(times[i] / e.hop);
+    const b = pitch - e.low;
+    let v = 0;
+    if (b >= 0 && b < e.bins) for (let d = -4; d <= 4; d++) if (f + d >= 0 && f + d < e.frames) v = Math.max(v, e.data[(f + d) * e.bins + b]);
+    return v;
+  };
+  return cols.map((c, i) => ({
+    ...c,
+    notes: c.notes.map((n) => {
+      if (!n.or || n.string >= open.length || n.fret === MUTED || n.or[0] === MUTED) return n;
+      const [fret, sure] = n.or;
+      const other = open[n.string] + fret;
+      // (a pitch another string plays here proves nothing)
+      if (c.notes.some((m) => m !== n && m.fret !== MUTED && m.string < open.length && open[m.string] + m.fret === other)) return n;
+      return sure + EAR * near(i, other) > n.sure + EAR * near(i, open[n.string] + n.fret) + 0.05 ? { ...n, fret, sure: n.sure, or: [n.fret, n.sure] as [number, number] } : n;
+    }),
+  }));
 }
 
 /** The part of the tab with the most columns in a row, at most `n`. */

@@ -124,14 +124,37 @@ function settle(T: Float32Array, y0: number, s: number, n: number): [number, num
   return good.length >= 3 ? line(good) : f;
 }
 
+/** As findStaves, looking first where the staves were before (much less to go through). */
+export function findAgain(g: Gray, before: readonly Stave[], opts: FindOptions = {}): Stave[] {
+  if (!before.length) return findStaves(g, opts);
+  const s = Math.max(...before.map((o) => o.s));
+  const a = Math.max(0, Math.floor(Math.min(...before.map((o) => o.y0)) - 5 * s));
+  const b = Math.min(g.h, Math.ceil(Math.max(...before.map((o) => o.y0 + (o.n - 1) * o.s)) + 5 * s));
+  if (b - a > 0.8 * g.h) return findStaves(g, opts);
+  const found = findStaves({ w: g.w, h: b - a, data: g.data.subarray(a * g.w, b * g.w) }, opts).map((o) => ({ ...o, y0: o.y0 + a }));
+  return found.length >= before.length ? found : findStaves(g, opts);
+}
+
+export interface FindOptions {
+  /** only staves like this one (its line distance, dark or light) */
+  like?: Pick<Stave, 's' | 'light'> | null;
+  /** staves of any line distance in one frame (a tab, and the strings of a guitar) */
+  any?: boolean;
+}
+
+/** the least score of a stave */
+const WANT = 0.25;
+const MANY = 4;
+
 /** Every stave of the frame, top to bottom (all with the same line distance). */
-export function findStaves(g: Gray, want = 0.25, many = 4): Stave[] {
+export function findStaves(g: Gray, { like = null, any = false }: FindOptions = {}): Stave[] {
   const h = g.h;
   const maps = lineBlocks(g);
   const v = new Float32Array(BLOCKS);
   const cand: { sc: number; y0: number; s: number; q: 0 | 1 }[] = [];
   const row = new Float32Array(BLOCKS);
   for (const q of [0, 1] as const) {
+    if (like && like.light !== (q === 1)) continue;
     const B = maps[q];
     // a row's strength: its stronger half of blocks
     const T = new Float32Array(h);
@@ -150,22 +173,22 @@ export function findStaves(g: Gray, want = 0.25, many = 4): Stave[] {
       for (let j = i + 1; j < P.length; j++)
         for (let gap = 5; gap >= 1; gap--) {
           const s = (P[j] - P[i]) / gap;
-          if (s < SMALLEST || s > h / 7) continue;
+          if (s < SMALLEST || s > h / 6 || (like && Math.abs(s - like.s) > 0.12 * like.s)) continue;
           for (let o = 0; o < 6 - gap; o++) {
             const y0 = P[i] - o * s;
             const key = Math.round(y0) * 4096 + Math.round(s * 4);
             if (seen.has(key) || y0 < 3 || y0 + 5 * s >= h - 3) continue;
             seen.add(key);
             const sc = judge(B, h, y0, s, 6, v);
-            if (sc > want * 0.6) cand.push({ sc: sc * (1 + 0.001 * gap), y0, s, q });
+            if (sc > WANT * 0.6) cand.push({ sc: sc * (1 + 0.001 * gap), y0, s, q });
           }
         }
   }
   cand.sort((a, b) => b.sc - a.sc);
   const out: Stave[] = [];
   for (const c of cand) {
-    if (!out.length && c.sc < want) break;
-    if (out.length && (out[0].light !== (c.q === 1) || Math.abs(c.s - out[0].s) > 0.05 * c.s || c.sc < 0.55 * out[0].score)) continue;
+    if (c.sc < WANT && (any || !out.length)) break;
+    if (!any && out.length && (out[0].light !== (c.q === 1) || Math.abs(c.s - out[0].s) > 0.05 * c.s || c.sc < 0.55 * out[0].score)) continue;
     if (out.some((o) => c.y0 < o.y0 + 5.8 * o.s && c.y0 + 5.8 * c.s > o.y0)) continue;
     const B = maps[c.q];
     const T = new Float32Array(h);
@@ -181,7 +204,7 @@ export function findStaves(g: Gray, want = 0.25, many = 4): Stave[] {
       }
     if (a < 0) continue;
     out.push({ y0, s, n: 6, score, cols: [a, b], light: c.q === 1 });
-    if (out.length >= many) break;
+    if (out.length >= MANY) break;
   }
   for (const o of out) countLines(o, maps[o.light ? 1 : 0], h);
   return out.sort((a, b) => a.y0 - b.y0);

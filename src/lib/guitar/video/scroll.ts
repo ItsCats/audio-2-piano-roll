@@ -74,7 +74,7 @@ export class ScrollReader {
     if (!this.stave) return;
     // still there? looked at now and then
     if (this.frames.length && this.moves.length % 20 === 19) {
-      const s = findStaves(g)[0];
+      const s = findStaves(g, { like: this.stave })[0];
       const ok = s && Math.abs(s.s - this.stave.s) < 0.06 * s.s && Math.abs(s.y0 - this.stave.y0) < 0.35 * s.s;
       this.lost = ok ? 0 : this.lost + 1;
       if (this.lost >= 2) {

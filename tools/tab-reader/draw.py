@@ -27,7 +27,7 @@ def bg(rng,h,w,dark):
     z=rng.standard_normal((max(2,h//int(rng.integers(12,60))+2),max(2,w//int(rng.integers(12,80))+2))); z=np.asarray(Image.fromarray(z.astype(np.float32)).resize((w,h),Image.BICUBIC)); amp=rng.uniform(4,28 if r<.85 else 55); 
     return np.clip(base+z*amp,0,255).astype(np.float32)
 def draw(rng,fonts):
-    n=int(rng.choice([6,6,6,6,6,6,4,5,7,8])); s=float(np.exp(rng.uniform(np.log(9),np.log(46)))); ss=2 if s<26 else 1; u=s*ss; up=rng.uniform(1.6,3.2); H=int((n-1+up+rng.uniform(1.6,3))*u); w=int((W/SP+3)*u); y0=up*u
+    n=int(rng.choice([6,6,6,6,6,6,4,5,7,8])); s=float(rng.uniform(9,17) if rng.random()<.3 else np.exp(rng.uniform(np.log(9),np.log(46)))); ss=2 if s<26 else 1; u=s*ss; up=rng.uniform(1.6,3.2); H=int((n-1+up+rng.uniform(1.6,3))*u); w=int((W/SP+3)*u); y0=up*u
     dark=rng.random()<.55; I=Image.fromarray(bg(rng,H,w,dark)); d=ImageDraw.Draw(I); hi=(lambda a,b:rng.uniform(a,b)) ; ink=hi(170,255) if dark else hi(0,95); lin=(ink*rng.uniform(.25,1)+(20 if dark else 235)*(1-0)) if False else None
     B=float(np.mean(I)); lin=B+(ink-B)*rng.uniform(.18,1); lw=max(1,int(round(u*rng.uniform(.02,.11)))); ys=[y0+k*u for k in range(n)]
     x_l,x_r=(rng.uniform(0,3)*u,w-rng.uniform(0,3)*u) if rng.random()<.5 else (0,w)

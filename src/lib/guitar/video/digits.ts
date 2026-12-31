@@ -32,6 +32,8 @@ export interface ReadNumber {
   sure: number;
   /** in parentheses: held over from the note before, or a ghost note */
   tied: boolean;
+  /** it could also be this number, this sure (a blurry 8 looks like a 6): the sound may decide (match.ts) */
+  or?: [number, number];
 }
 
 /** One string's band as the network wants it: what stands out from its surroundings, at an even strength. */
@@ -52,8 +54,11 @@ export function band(pic: Gray, string: number): Float32Array {
   return cut;
 }
 
+/** a second number at least this likely is kept */
+const DOUBT = 0.04;
+
 /** The numbers in one string's answers: P [CLASSES][columns] as probabilities. */
-export function peaks(P: Float32Array, cols: number, thr = 0.5): { col: number; cls: number; sure: number }[] {
+export function peaks(P: Float32Array, cols: number, thr = 0.5): { col: number; cls: number; sure: number; or?: [number, number] }[] {
   const q = new Float32Array(cols);
   for (let j = 0; j < cols; j++) q[j] = 1 - P[j];
   const m = new Float32Array(cols);
@@ -62,7 +67,7 @@ export function peaks(P: Float32Array, cols: number, thr = 0.5): { col: number; 
     .filter((j) => m[j] >= thr)
     .sort((a, b) => m[b] - m[a]);
   const used = new Uint8Array(cols);
-  const out: { col: number; cls: number; sure: number }[] = [];
+  const out: { col: number; cls: number; sure: number; or?: [number, number] }[] = [];
   for (const j of order) {
     let taken = false;
     for (let k = Math.max(0, j - 2); k <= Math.min(cols - 1, j + 2); k++) if (used[k]) taken = true;
@@ -71,15 +76,22 @@ export function peaks(P: Float32Array, cols: number, thr = 0.5): { col: number; 
     const b = Math.min(cols - 1, j + 1);
     let cls = 1;
     let top = 0;
+    let next = 0;
+    let nextCls = 0;
     for (let c = 1; c < CLASSES; c++) {
       let s = 0;
       for (let k = a; k <= b; k++) s += P[c * cols + k];
       if (s > top) {
+        next = top;
+        nextCls = cls;
         top = s;
         cls = c;
+      } else if (s > next) {
+        next = s;
+        nextCls = c;
       }
     }
-    if (top < thr) continue;
+    if (top + next < thr) continue;
     let sx = 0;
     let sq = 0;
     for (let k = a; k <= b; k++) {
@@ -87,7 +99,7 @@ export function peaks(P: Float32Array, cols: number, thr = 0.5): { col: number; 
       sq += q[k];
       used[k] = 1;
     }
-    out.push({ col: sx / (sq + 1e-9), cls: cls - 1, sure: Math.min(1, top) });
+    out.push({ col: sx / (sq + 1e-9), cls: cls - 1, sure: Math.min(1, top), ...(next > DOUBT && nextCls ? { or: [nextCls - 1, next] as [number, number] } : {}) });
   }
   return out.sort((a, b) => a.col - b.col);
 }
@@ -127,7 +139,7 @@ export async function readNumbers(pic: Gray, strings: number, run: RunDigits, on
     if (from + width >= cols * STEP) break;
   }
   bands.forEach((_, i) => {
-    for (const p of peaks(P[i], cols)) out.push({ string: i, x: p.col * STEP + STEP / 2, fret: p.cls, sure: p.sure, tied: T[i][Math.max(0, Math.min(cols - 1, Math.round(p.col)))] > 0.5 });
+    for (const p of peaks(P[i], cols)) out.push({ string: i, x: p.col * STEP + STEP / 2, fret: p.cls, sure: p.sure, ...(p.or ? { or: p.or } : {}), tied: T[i][Math.max(0, Math.min(cols - 1, Math.round(p.col)))] > 0.5 });
   });
   return out.sort((a, b) => a.x - b.x || a.string - b.string);
 }

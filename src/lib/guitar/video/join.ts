@@ -46,6 +46,7 @@ export interface ColumnNote {
   fret: number;
   sure: number;
   tied: boolean;
+  or?: [number, number];
 }
 
 /** notes that start together */
@@ -77,7 +78,7 @@ export function columnsOf(numbers: readonly ReadNumber[], lo: number, hi: number
   const out: Column[] = [];
   for (const n of [...numbers].sort((a, b) => a.x - b.x)) {
     const c = out[out.length - 1];
-    const note: ColumnNote = { string: n.string, fret: n.fret, sure: n.sure, tied: n.tied };
+    const note: ColumnNote = { string: n.string, fret: n.fret, sure: n.sure, tied: n.tied, ...(n.or ? { or: n.or } : {}) };
     if (c && n.x - c.x <= TOGETHER && !c.notes.some((k) => k.string === n.string)) c.notes.push(note);
     else out.push({ x: n.x, notes: [note], lo, hi });
   }

@@ -34,47 +34,70 @@ const SPOTS = 12;
 /** a tab has at least this many numbers; fewer is something else with six lines (the strings of a guitar) */
 export const LEAST_NUMBERS = 8;
 
-/** A few looks spread over the video. */
-export async function scout(src: FrameSource): Promise<{ found: number; looks: number; moving: boolean; stave: Stave | null }> {
+export interface Scouted {
+  /** looks that had such a stave, of how many */
+  found: number;
+  looks: number;
+  /** the tab moves on all the time */
+  moving: boolean;
+  stave: Stave;
+}
+
+/**
+ * A few looks spread over the video. A picture can have several groups of lines (a tab, the strings of a guitar):
+ * the group with the most numbers on it is the tab. Null: none has any.
+ */
+export async function scout(src: FrameSource, run: RunDigits): Promise<Scouted | null> {
   const n = Math.max(3, Math.min(SPOTS, Math.floor(src.duration / 3)));
   const times: number[] = [];
   for (let i = 0; i < n; i++) {
     const t = ((i + 0.5) / n) * Math.max(0, src.duration - 0.4);
     times.push(t, t + 0.3);
   }
-  let first: { g: Gray; t: number } | null = null;
-  const staves: Stave[] = [];
-  let moves = 0;
-  let judged = 0;
+  /** groups of staves with one line distance: where they were seen, and a moment later */
+  const groups: { s: number; light: boolean; seen: { stave: Stave; a: Gray; b: Gray | null }[] }[] = [];
+  let last: { t: number; g: Gray; staves: Stave[] } | null = null;
   for await (const f of src.frames(times)) {
-    if (!first || f.t - first.t > 0.6) {
-      first = f;
-      const s = findStaves(f.g)[0];
-      if (s) staves.push(s);
-      else first = { ...f, t: -10 };
+    if (last && f.t - last.t < 0.6) {
+      for (const k of groups) for (const x of k.seen) if (x.a === last.g && f.g.w === last.g.w && f.g.h === last.g.h) x.b = f.g;
+      last = null;
       continue;
     }
-    if (first.t < 0) {
-      first = null;
-      continue;
+    last = { t: f.t, g: f.g, staves: findStaves(f.g, { any: true }) };
+    for (const stave of last.staves) {
+      let k = groups.find((q) => q.light === stave.light && Math.abs(q.s - stave.s) < 0.07 * stave.s);
+      if (!k) groups.push((k = { s: stave.s, light: stave.light, seen: [] }));
+      k.seen.push({ stave, a: f.g, b: null });
     }
-    const s = staves[staves.length - 1];
-    if (f.g.w === first.g.w && f.g.h === first.g.h) {
-      judged++;
-      const look = (g: Gray) => marks(half(cutStrip(g, s)));
-      if (alike([look(first.g)], [look(f.g)]) < 0.6) moves++;
-    }
-    first = null;
   }
-  const mid = (f: (s: Stave) => number) => medianOf(Float32Array.from(staves, f));
-  const stave = staves.length ? { ...staves[0], y0: mid((s) => s.y0), s: mid((s) => s.s), n: Math.round(mid((s) => s.n)) } : null;
-  return { found: staves.length, looks: n, moving: judged > 0 && moves >= 0.6 * judged, stave };
+  let best: { numbers: number; k: (typeof groups)[number] } | null = null;
+  for (const k of groups) {
+    const looks = new Set(k.seen.map((x) => x.a)).size;
+    // (one look with six lines in a long video is chance)
+    if (looks < Math.max(1, Math.min(2, n / 5))) continue;
+    let numbers = 0;
+    const some = k.seen.length > 4 ? k.seen.filter((_, i) => i % Math.ceil(k.seen.length / 4) === 0) : k.seen;
+    for (const x of some) numbers += (await readNumbers(cutStrip(x.a, x.stave), Math.min(8, x.stave.n), run)).filter((q) => q.sure > 0.8).length;
+    numbers *= k.seen.length / some.length;
+    if (numbers >= 3 && (!best || numbers > best.numbers)) best = { numbers, k };
+  }
+  if (!best) return null;
+  const { seen } = best.k;
+  const look = (g: Gray, s: Stave) => marks(half(cutStrip(g, s)));
+  const pairs = seen.filter((x) => x.b);
+  const moves = pairs.filter((x) => alike([look(x.a, x.stave)], [look(x.b!, x.stave)]) < 0.6).length;
+  const mid = (f: (s: Stave) => number) => medianOf(Float32Array.from(seen, (x) => f(x.stave)));
+  return {
+    found: new Set(seen.map((x) => x.a)).size,
+    looks: n,
+    moving: pairs.length > 0 && moves >= 0.6 * pairs.length,
+    stave: { ...seen[0].stave, y0: mid((s) => s.y0), s: mid((s) => s.s), n: Math.round(mid((s) => s.n)) },
+  };
 }
 
 export async function readTab(src: FrameSource, run: RunDigits, onProgress: (f: number) => void = () => {}): Promise<TabRead | null> {
-  const s = await scout(src);
-  // (one look with six lines in a long video is chance)
-  if (!s.stave || s.found < Math.max(1, Math.min(2, s.looks / 5))) return null;
+  const s = await scout(src, run);
+  if (!s) return null;
   onProgress(0.05);
   const times = Array.from({ length: Math.max(1, Math.floor(src.duration * FPS)) }, (_, i) => i / FPS);
   const go = async (push: (g: Gray, t: number) => void) => {
@@ -94,7 +117,7 @@ export async function readTab(src: FrameSource, run: RunDigits, onProgress: (f: 
       return { sheet: { pages: [pageOf(p, nums)], scroll: { edge: p.edge ?? [], view: r.view } }, kind: 'scroll', pages: 1, numbers: nums.length, shown: [[p.t0, p.t1]] };
     }
   }
-  const r = new PageReader(FPS);
+  const r = new PageReader(FPS, s.stave);
   await go((g, t) => r.push(g, t));
   const pages = r.finish(src.duration);
   const kept: SheetPage[] = [];

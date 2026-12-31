@@ -37,6 +37,12 @@ captures and cabinet impulse responses used to process training audio; none of t
 `NOTICE-day14.txt` / `NOTICE-day15.txt` / `NOTICE-day16.txt` (the SCNet separation model and the synthesized band behind
 the day-16 model's full-song-like training clips) and `NOTICE-day19.txt` (the real bands behind the full-song model's clips).
 
+## The tab reader's number network
+
+`tab-digits.onnx` (float weights) is not a guitar model and not under the license above: it reads the fret numbers of
+a tab shown in a video (`src/lib/guitar/video/`, docs/TRANSCRIPTION.md 3f). It is our own, trained only on tabs we drew ourselves
+(`tools/tab-reader`), and has the same license as the site's code (AGPL-3.0).
+
 ## Adding or replacing a model
 
 ```bash

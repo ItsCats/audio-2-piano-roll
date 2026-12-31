@@ -4,10 +4,10 @@
  *   node tests/e2e/guitar-video-tab.mjs [--port 5394] [--shots DIR]
  *
  * The videos are made in the browser from our own test riff (tests/e2e/tabVideo.ts):
- *  - pages with a playing line that runs late, light on dark over a moving picture, tuned half a step down:
+ *  - pages with a playing line that runs late, light on dark over a moving picture with a guitar neck in it, tuned half a step down:
  *    strings, frets and times are right and the tuning is found by listening;
  *  - a scrolling tab, dark on light, standard tuning;
- *  - a video without a tab: the notes come from the sound, as before, and the song says so;
+ *  - a video without a tab, only a guitar neck: the notes come from the sound, as before, and the song says so;
  *  - the switch "Read the tab shown in a video" turned off.
  */
 import fs from 'node:fs';
@@ -87,7 +87,7 @@ const score = (notes, down) => {
 try {
   await page.goto(`${base}/import`);
   {
-    const r = await importVideo('pages.webm', await make({ kind: 'pages', down: 1 }));
+    const r = await importVideo('pages.webm', await make({ kind: 'pages', down: 1, neck: true }));
     const s = score(r.part.notes, 1);
     ok(r.part.source.tab === 'video' && s.found >= 0.95 && s.extra <= 1, 'pages with a playing line: strings, frets and times are right', { ...s, source: r.part.source });
     ok(r.part.tuning.join() === '63,58,54,49,44,39' && r.part.capo === 0, 'the tuning (half a step down) is found by listening', r.part.tuning);
@@ -102,7 +102,7 @@ try {
     ok(r.part.tuning.join() === '64,59,55,50,45,40', 'standard tuning', r.part.tuning);
   }
   {
-    const r = await importVideo('plain.webm', await make({ kind: 'none' }));
+    const r = await importVideo('plain.webm', await make({ kind: 'none', neck: true }));
     ok(r.part.source.tab === undefined && r.part.notes.length > 20 && r.warnings.some((w) => /^No tab was found/.test(w)), 'a video without a tab: from the sound, and the song says so', { notes: r.part.notes.length, warnings: r.warnings });
   }
   {

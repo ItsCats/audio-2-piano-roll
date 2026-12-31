@@ -310,6 +310,19 @@ describe('lining the tab up with the sound', () => {
     const once = fitTab({ pages: [{ ...p, t1: mid }, { ...p, t0: mid + 0.1 }] }, heard(riff.map(([t, s, f]) => [t, STANDARD[s] + f]), long + 1))!;
     expect(once.columns).toHaveLength(8);
   });
+  it('a blurry number that could be two is the one that is heard', () => {
+    const pages = pagesOf(T, true);
+    // read as the wrong number, but the right one was close
+    const n = pages[1].numbers[3];
+    const right = n.fret;
+    pages[1].numbers[3] = { ...n, fret: right + 2, sure: 0.55, or: [right, 0.4] };
+    // read right, with a doubt the sound doesn't share
+    const m = pages[2].numbers[2];
+    pages[2].numbers[2] = { ...m, sure: 0.6, or: [m.fret + 3, 0.35] };
+    const f = fitTab({ pages }, heard(T.map(([t, s, x]) => [t, STANDARD[s] + x]), end))!;
+    expect(f.columns[11].notes[0].fret).toBe(right);
+    expect(f.columns[18].notes[0].fret).toBe(m.fret);
+  });
   it('a scrolling tab: finds where on the picture the notes sound', () => {
     const X = T.map(([t]) => 200 + t * 120);
     const sheet = { pages: [sheetPage(0, end, T.map(([, s, f], i) => num(s, X[i], f)))], scroll: { edge: Array.from({ length: Math.ceil(end * 10) }, (_, i): [number, number] => [i / 10, i * 12]), view: 640 } };
@@ -351,7 +364,12 @@ describe('numbers from the network’s answers', () => {
     say(6, 12, 0.6);
     say(14, 0, 0.8);
     say(18, 3, 0.2);
-    expect(peaks(P, cols).map((x) => [Math.round(x.col), x.cls])).toEqual([[5, 12], [14, 0]]);
+    // an 8 or a 6
+    P[9] = 0.05;
+    P[(8 + 1) * cols + 9] = 0.55;
+    P[(6 + 1) * cols + 9] = 0.4;
+    expect(peaks(P, cols).find((x) => x.cls === 8)?.or?.[0]).toBe(6);
+    expect(peaks(P, cols).map((x) => [Math.round(x.col), x.cls])).toEqual([[5, 12], [9, 8], [14, 0]]);
   });
 });
 

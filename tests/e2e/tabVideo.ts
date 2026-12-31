@@ -12,6 +12,8 @@ export interface TabVideoLook {
   down?: number;
   dark?: boolean;
   font?: string;
+  /** a guitar neck in the picture too: six more straight lines, and frets */
+  neck?: boolean;
 }
 
 const W = 960;
@@ -20,7 +22,7 @@ const S = 22;
 const TOP = 390;
 const FPS = 20;
 
-export async function makeTabVideo({ kind, down = 0, dark = true, font = '600 20px sans-serif' }: TabVideoLook): Promise<Uint8Array> {
+export async function makeTabVideo({ kind, down = 0, dark = true, font = '600 20px sans-serif', neck = false }: TabVideoLook): Promise<Uint8Array> {
   const canvas = new OffscreenCanvas(W, H);
   const c = canvas.getContext('2d')!;
   const target = new BufferTarget();
@@ -52,6 +54,13 @@ export async function makeTabVideo({ kind, down = 0, dark = true, font = '600 20
       c.beginPath();
       c.arc(150 + i * 170 + 60 * Math.sin(t * 1.3 + i), 260 + 150 * Math.cos(t * 0.9 + i * 2), 60, 0, 7);
       c.fill();
+    }
+    if (neck) {
+      c.fillStyle = '#4b2f1f';
+      c.fillRect(0, 60, W, 6 * 27);
+      c.fillStyle = '#d8d8d8';
+      for (let x = 70; x < W; x += 95) c.fillRect(x, 60, 3, 6 * 27);
+      for (let k = 0; k < 6; k++) c.fillRect(0, 73 + k * 27, W, 2);
     }
     if (kind === 'none') return;
     c.fillStyle = back;

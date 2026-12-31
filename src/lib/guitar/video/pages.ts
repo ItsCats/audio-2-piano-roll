@@ -4,7 +4,7 @@
  * in one by one; only the current page's strips are kept.
  */
 import { alike, boxBlur, marks, medianOf, medianPicture, type Gray } from './gray';
-import { findStaves, type Stave } from './stave';
+import { findAgain, findStaves, type Stave } from './stave';
 import { PAD, SP, cutStrip, half } from './strip';
 
 export interface TabPage {
@@ -52,9 +52,17 @@ export class PageReader {
   private every = 1;
   private t0 = 0;
   private tick = 0;
+  /** where the tab was last */
+  private place: Stave[] = [];
 
-  /** @param fps frames per second that are pushed */
-  constructor(private fps = 10) {}
+  /**
+   * @param fps frames per second that are pushed
+   * @param like what the tab's lines look like (the picture may show other lines too)
+   */
+  constructor(
+    private fps = 10,
+    private like: Pick<Stave, 's' | 'light'> | null = null,
+  ) {}
 
   push(g: Gray, t: number): void {
     if (!this.rows) {
@@ -73,7 +81,7 @@ export class PageReader {
     }
     // the first look may have been at a page still fading in
     if (this.frames === 5) {
-      const again = findStaves(g);
+      const again = findAgain(g, this.place, { like: this.like });
       const a = again[0];
       const b = this.rows[0].stave;
       if (a && (again.length !== this.rows.length || Math.abs(a.s - b.s) > 0.04 * b.s || Math.abs(a.y0 - b.y0) > 0.2 * b.s)) {
@@ -92,11 +100,12 @@ export class PageReader {
     return this.pages;
   }
 
-  private start(g: Gray, t: number, found = findStaves(g)): void {
+  private start(g: Gray, t: number, found = findAgain(g, this.place, { like: this.like })): void {
     if (!found.length) {
       this.rows = null;
       return;
     }
+    this.place = found;
     this.rows = found.map((stave) => ({ stave, whole: [], small: [] }));
     this.times = [];
     this.ago = [];

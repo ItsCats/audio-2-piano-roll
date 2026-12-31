@@ -7,11 +7,39 @@ export interface Gray {
   data: Float32Array | Uint8Array;
 }
 
-/** The median of the first `n` values of `a` (which is reordered). */
+/** The median of the first `n` values of `a` (which is reordered). Quickselect: much faster than sorting. */
 export function medianOf(a: Float32Array, n = a.length): number {
   if (!n) return 0;
-  const v = a.subarray(0, n).sort();
-  return n % 2 ? v[n >> 1] : (v[(n >> 1) - 1] + v[n >> 1]) / 2;
+  const k = n >> 1;
+  let lo = 0;
+  let hi = n - 1;
+  while (lo < hi) {
+    // the middle of three as the pivot
+    const m = (lo + hi) >> 1;
+    const x = a[lo];
+    const y = a[m];
+    const z = a[hi];
+    const p = x < y ? (y < z ? y : x < z ? z : x) : x < z ? x : y < z ? z : y;
+    let i = lo;
+    let j = hi;
+    while (i <= j) {
+      while (a[i] < p) i++;
+      while (a[j] > p) j--;
+      if (i <= j) {
+        const t = a[i];
+        a[i++] = a[j];
+        a[j--] = t;
+      }
+    }
+    if (k <= j) hi = j;
+    else if (k >= i) lo = i;
+    else break;
+  }
+  if (n % 2) return a[k];
+  // everything before k is at most a[k]: the largest of it is the other middle value
+  let below = -Infinity;
+  for (let i = 0; i < k; i++) if (a[i] > below) below = a[i];
+  return (below + a[k]) / 2;
 }
 
 /** Mean over a (2r+1)² square around every pixel, the border repeated. */
@@ -76,10 +104,11 @@ export function marks(small: Gray): Gray {
     for (let y = 0; y < h; y++) d[y * w + x] -= m;
   }
   // the strongest pixels say what counts as faint
-  const top: number[] = [];
-  for (let i = 0; i < d.length; i += 3) top.push(Math.abs(d[i]));
-  top.sort((a, b) => b - a);
-  const least = Math.max(4, 0.35 * (top[Math.floor(top.length * 0.004)] ?? 0));
+  const count = new Uint32Array(512);
+  for (let i = 0; i < d.length; i++) count[Math.min(511, Math.round(Math.abs(d[i])))]++;
+  let strong = 511;
+  for (let left = d.length * 0.004 - count[511]; strong > 0 && left > 0; left -= count[strong]) strong--;
+  const least = Math.max(4, 0.35 * strong);
   for (let i = 0; i < d.length; i++) if (d[i] < least && d[i] > -least) d[i] = 0;
   return g;
 }
