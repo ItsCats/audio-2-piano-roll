@@ -42,3 +42,32 @@ On held-out bands and soundfonts and Guitar-TECHS player 3 (never trained on), p
 - guitar alone: notes and string+fret not more than 0.010 lower.
 
 EGSet12, GuitarSet players 04/05, Guitar-TECHS player 3 and the owner's recordings are never trained on.
+
+## Day 18 result (2026-12-30)
+No candidate passed the written rule, so no model shipped. On the 42 check pieces behind real bands (notes F1 / written
+notes that are right), each model at its best threshold there:
+
+| | in bands | pop | rock | guitar alone: notes, string+fret |
+|---|---|---|---|---|
+| website's model (d2_swa) | 0.569 / 50% | 0.556 | 0.583 | 0.778, 0.594 |
+| e1, real bands in 45% of the clips | 0.650 / 62% | 0.665 | 0.637 | 0.759, 0.564 |
+| e2, 30% | 0.636 / 59% | 0.650 | 0.623 | 0.755, 0.550 |
+| w1, half d2_swa, half e1 | 0.610 / 54% | 0.613 | 0.606 | 0.771, 0.583 |
+
+Every condition about bands held for all three. All three missed the guitar-alone condition (at most 0.010 lost): e1 by
+-0.019 / -0.030, w1 by -0.011 on string+fret.
+
+## Final test of e1 (rule written 2026-12-30, before e1 was run on any of these songs)
+This is a NEW rule, and it drops the guitar-alone condition that e1 missed. Reason: the site would run e1 only for a full
+song with "Lead guitar" chosen; guitar alone and "All guitars" keep d2_swa, so e1's loss there reaches nobody. Because the
+rule changed after a miss, it is judged on songs no Day 18 model was trained, chosen or scored on.
+
+- Songs: the 12 solos of EGSet12 (real players, CC BY 4.0), first 30 s, each behind one pop and one rock band from Lakh
+  MIDI songs that are not in Day 18's training songs, soft and loud as in Day 18's check, through the site's separation.
+- One candidate, e1, at note threshold 0.8 (Day 18's choice). It is compared with d2_swa at 0.6 (the site today) and at
+  0.85 (its best in bands on Day 18). Same decoding as the site.
+- SHIP e1 as "Lead guitar" only if ALL hold, against BOTH d2_swa settings: notes F1 over all mixes higher with the 95%
+  range (resampling the 12 solos) above 0; higher in pop and in rock separately; string+fret F1 not lower; share of the
+  solo's notes found not more than 0.03 lower.
+- Otherwise e1 does not ship, and a next training round follows. Guitar alone is reported, not deciding.
+
