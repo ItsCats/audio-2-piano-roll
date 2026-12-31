@@ -6,7 +6,7 @@
  * when a guitar import starts.
  */
 import { useMemo } from 'react';
-import { Segmented, Select } from '../ui';
+import { Segmented, Select, Toggle } from '../ui';
 import { GUITAR_PREF_DEFAULT, useImport, type GuitarInputChoice, type GuitarSlotChoice } from '../../state/importStore';
 import { GUITAR_SOUND_OPTIONS, type GuitarSound } from '../../lib/guitar/soundNames';
 import { guitarModelEstimate } from '../../lib/guitar/transcribe/slots';
@@ -53,7 +53,7 @@ export function InstrumentChoice() {
 }
 
 export function GuitarImportOptions() {
-  const { input, model, sound, tuning, capo, set } = useGuitarChoice();
+  const { input, model, sound, tuning, capo, readTab, set } = useGuitarChoice();
   const tuningId = TUNING_PRESETS.some((p) => p.id === tuning) ? tuning! : 'standard';
   const capoFret = capo && capo > 0 && capo <= MAX_CAPO ? capo : 0;
   const soundInfo = GUITAR_SOUND_OPTIONS.find((o) => o.value === sound) ?? GUITAR_SOUND_OPTIONS[1];
@@ -81,6 +81,14 @@ export function GuitarImportOptions() {
         </p>
         {input === 'mix' && !sep.ok && <p className="text-[12px] text-warn">{sep.reason ?? 'This browser can’t remove the singing and drums, so the whole song will be used.'}</p>}
         {input === 'mix' && sep.ok && !sep.recommended && <p className="text-[12px] text-warn">Removing the singing and drums takes a lot of memory and may be slow on this device.</p>}
+      </div>
+      <div data-testid="guitar-read-tab">
+        <Toggle
+          label="Read the tab shown in a video"
+          hint="If you pick a video that shows a tab, the strings and frets are read from the picture. The times come from the sound."
+          checked={readTab !== false}
+          onChange={(v) => set({ readTab: v })}
+        />
       </div>
       <div className="flex flex-col gap-2" data-testid="guitar-tuning-choice">
         <span className="text-[12.5px] font-medium text-ink-200">How is the guitar tuned?</span>

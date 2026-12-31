@@ -11,6 +11,8 @@ import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { runGuitarPipeline } from './pipeline';
 import { CQT_BINS } from './cqt';
 import { measureExpression } from './expression';
+import { pitchStarts } from './starts';
+import { fitTab } from '../video/match';
 import { guitarDownloadFailed, type GuitarProgressMessage, type GuitarRunRequest, type GuitarWorkerResponse } from './protocol';
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -156,6 +158,7 @@ async function run(req: GuitarRunRequest): Promise<void> {
     r.tuning?.cents ?? 0,
   );
   const notes = r.notes.map((n, i) => ({ ...n, how: how[i] }));
+  const fit = req.tab ? fitTab(req.tab, pitchStarts(r.probs, Math.pow(2, (r.tuningCorrection - 100 * r.shift) / 1200), r.shift), req.open, req.openPicked) : undefined;
   const threads = sessionThreads;
   if (req.release) {
     await session?.release().catch(() => undefined);
@@ -166,6 +169,7 @@ async function run(req: GuitarRunRequest): Promise<void> {
     type: 'result',
     jobId,
     notes,
+    ...(fit !== undefined ? { fit } : {}),
     frames: r.probs.frames,
     ms: performance.now() - t0,
     stats: { fromCache, reusedSession: reused, loadMs, createMs, featureMs: r.featureMs, inferMs: r.inferMs, decodeMs: r.decodeMs, windows: r.windows, threads, classes, tuningCents: r.tuning ? Math.round(r.tuning.cents * 10) / 10 : null, tuningFix: Math.round(r.tuningCorrection * 10) / 10, lowNotes: { share: Math.round(r.lowNotes.share * 1000) / 1000, midi: r.lowNotes.midi }, band: { low: Number.isFinite(r.band.low) ? Math.round(r.band.low * 10) / 10 : -99, likely: r.band.likely } },

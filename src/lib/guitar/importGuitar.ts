@@ -16,11 +16,12 @@ import { newId } from '../storage/db';
 import type { Song, SongSource, TranscriptionInfo } from '../music/types';
 import type { GuitarNote, GuitarPart, GuitarSound, NoteHow } from './types';
 import type { NoteExpression } from './transcribe/expression';
-import { STANDARD_TUNING } from './tuning';
+import { STANDARD_TUNING, tuningPreset } from './tuning';
 import { WavWriter } from '../audio/wav';
-import { assignFingers } from './fingering';
+import { assignFingering, assignFingers } from './fingering';
 import { guitarToPiano } from './convert';
-import { GUITAR_SAMPLE_RATE, retuneNotes, retunePlan, runGuitarModel, type GuitarModelSlot, type RawGuitarNote } from './transcribe';
+import { GUITAR_SAMPLE_RATE, retuneNotes, retunePlan, isIdentityPlan, runGuitarModel, type GuitarModelSlot, type RawGuitarNote } from './transcribe';
+import type { TabRead } from './video';
 
 export type GuitarInput = 'guitar' | 'mix';
 
@@ -34,6 +35,8 @@ export interface GuitarImportOptions {
   /** the guitar's tuning (string 1 first; absent: standard) and capo (absent: none) */
   tuning?: readonly number[];
   capo?: number;
+  /** the recording is a video: read the tab it shows, if any (lib/guitar/video) */
+  readTab?: boolean;
 }
 
 export interface GuitarImportResult {
@@ -55,6 +58,8 @@ export interface GuitarImportResult {
   track?: Blob;
   /** a "Guitar only" recording that sounds like a full band (bass or drums): the tab suggests "Full song" */
   band: boolean;
+  /** the strings and frets come from the tab in the video: how many notes */
+  fromTab?: number;
 }
 
 export const BAND_WARNING =
@@ -150,6 +155,19 @@ export function monoWav(audio: Float32Array, sampleRate: number): Blob {
   return w.finish();
 }
 
+/** What the song says after a tab was read from its video. */
+export function tabReadNote(tuning: readonly number[], capo: number): string {
+  const name = tuningPreset(tuning)?.name;
+  if (!name) return 'The strings and frets were read from the tab in the video. The guitar sounds like it is in a special tuning, so check the tuning in the Guitar view.';
+  return capo
+    ? `The strings and frets were read from the tab in the video. Tuning found by listening: ${name}, with a capo on fret ${capo}.`
+    : `The strings and frets were read from the tab in the video. Tuning found by listening: ${name}.`;
+}
+export const TAB_OTHER_SONG = 'The video shows a tab, but it doesn’t match what the guitar plays, so the notes were found by listening.';
+export const TAB_NONE = 'No tab was found in the video’s picture, so the notes were found by listening.';
+export const TAB_FAILED = 'The video’s picture could not be read, so the notes were found by listening.';
+export const TAB_CANNOT_DECODE = 'This browser can’t open the video’s picture, so a tab shown in it could not be read. The notes were found by listening.';
+
 export async function transcribeGuitar(blob: Blob, opts: GuitarImportOptions): Promise<GuitarImportResult> {
   const { signal, onProgress } = opts;
   const t0 = performance.now();
@@ -163,6 +181,17 @@ export async function transcribeGuitar(blob: Blob, opts: GuitarImportOptions): P
     throw new Error(`This recording is ${Math.round(duration / 60)} minutes long. On this device the guitar model takes up to ${GUITAR_CONSTRAINED_MAX_SECONDS / 60} minutes: trim it first, or use a computer.`);
   }
   let audio: Float32Array = mixToMono(buf);
+  // a video that shows a tab: the numbers are read from the picture (the times come from the sound, below)
+  let read: TabRead | null = null;
+  if (opts.readTab) {
+    const { readVideoTab } = await import('./video');
+    const v = await readVideoTab(blob, (f) => onProgress({ stage: 'decoding', progress: f, detail: f <= 0.05 ? 'Looking for a tab in the video' : 'Reading the tab in the video' }), signal);
+    read = v.read;
+    if (v.why === 'cannot-decode') warnings.push(TAB_CANNOT_DECODE);
+    else if (v.why === 'failed') warnings.push(TAB_FAILED);
+    // (a video file with only sound in it: nothing to say)
+    else if (!v.read && !v.why) warnings.push(TAB_NONE);
+  }
   let separation: GuitarImportResult['separation'];
   let track: Blob | undefined;
   if (opts.input === 'mix') {
@@ -206,16 +235,32 @@ export async function transcribeGuitar(blob: Blob, opts: GuitarImportOptions): P
       else onProgress({ stage: 'analyzing', progress: 1, detail: 'Finding guitar notes' });
     },
     signal,
-    { transfer: true, shift: plan.shift, song: opts.input === 'mix' },
+    { transfer: true, shift: plan.shift, song: opts.input === 'mix', ...(read ? { tab: read.sheet, open: plan.tuning.map((m) => m + plan.capo), openPicked: !isIdentityPlan(plan) } : {}) },
   );
-  const notes = notesFromModel(retuneNotes(res.notes, plan));
+  let notes = notesFromModel(retuneNotes(res.notes, plan));
+  let tuning = [...plan.tuning];
+  let capo = plan.capo;
+  let fromTab = 0;
+  if (read) {
+    const { fitIsGood, notesFromTab, tuningOf } = await import('./video');
+    const fit = res.fit;
+    if (fit && fitIsGood(fit)) {
+      const t = tuningOf(fit.open, plan.capo);
+      const got = notesFromTab(fit, read.shown, notes, duration);
+      fromTab = got.fromTab;
+      tuning = t.tuning;
+      capo = t.capo;
+      notes = placed(got.notes, tuning, capo);
+      warnings.push(tabReadNote(tuning, capo));
+    } else warnings.push(TAB_OTHER_SONG);
+  }
   if (!notes.length) throw new Error(GUITAR_NO_NOTES);
   // a standard-tuned tab of a recording with notes under the low E: the guitar was probably tuned down
   // a bass guitar also plays under the low E: with a band, only the band tip
   const band = opts.input === 'guitar' && !!res.stats.band?.likely;
   if (band) warnings.push(BAND_WARNING);
   const low = res.stats.lowNotes;
-  const lowNote = !band && plan.shift === 0 && !plan.capo && low && low.share >= LOW_NOTE_SHARE && low.midi !== null && opts.input === 'guitar' ? low.midi : null;
+  const lowNote = !fromTab && !band && plan.shift === 0 && !plan.capo && low && low.share >= LOW_NOTE_SHARE && low.midi !== null && opts.input === 'guitar' ? low.midi : null;
   if (lowNote !== null) warnings.push(lowNoteWarning(lowNote));
   return {
     notes,
@@ -227,11 +272,29 @@ export async function transcribeGuitar(blob: Blob, opts: GuitarImportOptions): P
     ...(track ? { track } : {}),
     ms: performance.now() - t0,
     modelMs: performance.now() - tm,
-    tuning: [...plan.tuning],
-    capo: plan.capo,
+    tuning,
+    capo,
     lowNote,
     band,
+    ...(fromTab ? { fromTab } : {}),
   };
+}
+
+/**
+ * Notes in the tab's tuning: the ones the model heard where no tab was shown keep their pitch and get a
+ * string and fret that fit this tuning.
+ */
+function placed(notes: readonly Omit<GuitarNote, 'id' | 'finger'>[], tuning: readonly number[], capo: number): GuitarNote[] {
+  const right = (n: Omit<GuitarNote, 'id' | 'finger'>) => n.string <= tuning.length && tuning[n.string - 1] + capo + n.fret === n.midi;
+  const all = notes.map((n) => (right(n) ? { ...n, fixed: true as const } : { ...n, fixed: undefined }));
+  const at = all.every((n) => n.fixed) ? null : assignFingering(all, tuning, capo);
+  const out: GuitarNote[] = [];
+  all.forEach((n, i) => {
+    const { fixed, ...m } = n;
+    if (fixed) out.push({ ...m, id: out.length + 1 });
+    else if (at?.[i]) out.push({ ...m, id: out.length + 1, string: at[i]!.string, fret: at[i]!.fret });
+  });
+  return assignFingers(out);
 }
 
 /** The Song for a guitar import: piano notes from the guitar notes, the guitar part in Song.guitar. */
@@ -243,7 +306,7 @@ export function songFromGuitar(r: GuitarImportResult, meta: { title: string; art
     name: 'Guitar',
     tuning: [...(r.tuning ?? STANDARD_TUNING)],
     capo: r.capo ?? 0,
-    source: { kind: 'transcribed', input: r.input === 'mix' ? 'mix-other' : 'guitar', model: meta.slot, modelId: r.modelId },
+    source: { kind: 'transcribed', input: r.input === 'mix' ? 'mix-other' : 'guitar', model: meta.slot, modelId: r.modelId, ...(r.fromTab ? { tab: 'video' as const } : {}) },
     estimated: true,
     notes: r.notes,
     ...(meta.sound ? { sound: meta.sound } : {}),

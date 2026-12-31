@@ -701,5 +701,16 @@
  "singing separated (fast)": "노래 분리(빠름)",
  "basic model": "기본 모델",
  "band model": "밴드 모델",
- "high-accuracy piano model": "고정밀 피아노 모델"
+ "high-accuracy piano model": "고정밀 피아노 모델",
+ "The strings and frets were read from the tab in the video. The guitar sounds like it is in a special tuning, so check the tuning in the Guitar view.": "줄과 프렛은 동영상의 타브 악보에서 읽었습니다. 기타가 특수 튜닝인 것 같으니 기타 보기에서 튜닝을 확인하세요.",
+ "The strings and frets were read from the tab in the video. Tuning found by listening: {0}, with a capo on fret {1}.": "줄과 프렛은 동영상의 타브 악보에서 읽었습니다. 소리로 찾은 튜닝: {0}, 카포 {1}프렛.",
+ "The strings and frets were read from the tab in the video. Tuning found by listening: {0}.": "줄과 프렛은 동영상의 타브 악보에서 읽었습니다. 소리로 찾은 튜닝: {0}.",
+ "The video shows a tab, but it doesn’t match what the guitar plays, so the notes were found by listening.": "동영상에 타브 악보가 나오지만 기타 연주와 맞지 않아서, 음은 소리를 듣고 찾았습니다.",
+ "This browser can’t open the video’s picture, so a tab shown in it could not be read. The notes were found by listening.": "이 브라우저에서는 동영상 화면을 열 수 없어 화면에 나오는 타브 악보를 읽지 못했습니다. 음은 소리를 듣고 찾았습니다.",
+ "Looking for a tab in the video": "동영상에서 타브 악보를 찾는 중",
+ "Reading the tab in the video": "동영상의 타브 악보를 읽는 중",
+ "This browser can’t read pictures from the video.": "이 브라우저에서는 동영상의 화면을 읽을 수 없습니다.",
+ "Could not download the number reader (HTTP {0}).": "숫자 인식 모델을 다운로드하지 못했습니다(HTTP {0}).",
+ "No tab was found in the video’s picture, so the notes were found by listening.": "동영상 화면에서 타브 악보를 찾지 못해서, 음은 소리를 듣고 찾았습니다.",
+ "The video’s picture could not be read, so the notes were found by listening.": "동영상 화면을 읽을 수 없어서, 음은 소리를 듣고 찾았습니다."
 }

@@ -33,6 +33,7 @@ export function partSourceText(part: GuitarPart): string {
   const s = part.source;
   if (s.kind === 'from-piano') return `Made from the piano notes (${say(s.level)}).`;
   if (s.kind === 'tab-file') return `The tab from your ${FORMAT_NAMES[s.format] ?? 'tab'} file, with its own strings and frets.`;
+  if (s.tab === 'video') return 'Strings and frets read from the tab in your video; the times come from the sound.';
   return s.input === 'mix-other'
     ? `Heard by the ${s.model === 'high' ? 'high-accuracy' : 'normal'} guitar model in the song, after removing singing, drums and bass.`
     : `Heard by the ${s.model === 'high' ? 'high-accuracy' : 'normal'} guitar model in a guitar-only recording.`;
@@ -101,7 +102,13 @@ export function GuitarPanel() {
         <p className="text-[12.5px] text-ink-200" data-testid="guitar-tuning">
           {tuningText(part)}
         </p>
-        {transcribed && <p className="text-[11.5px] text-ink-400">Set on the Import page before the recording is transcribed.</p>}
+        {transcribed && (
+          <p className="text-[11.5px] text-ink-400">
+            {part.source.kind === 'transcribed' && part.source.tab === 'video'
+              ? 'Found by listening. Not right? Pick the tuning on the Import page and import the video again.'
+              : 'Set on the Import page before the recording is transcribed.'}
+          </p>
+        )}
       </Section>
       <Section title="Show">
         <Segmented<GuitarLook>

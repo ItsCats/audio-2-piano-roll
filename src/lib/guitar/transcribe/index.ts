@@ -11,6 +11,8 @@ import { isMemoryConstrained, pageDeviceInfo } from '../../transcription/backend
 import { modelFor, type GuitarModelSlot } from './models';
 export { guitarModelEstimate, GUITAR_SECONDS_PER_MINUTE } from './slots';
 import type { RawGuitarNote } from './decode';
+import type { Sheet } from '../video/join';
+import type { TabFit } from '../video/match';
 import type { GuitarRunRequest, GuitarRunStats, GuitarStage, GuitarWorkerResponse } from './protocol';
 
 /** the guitar model's input rate (cqt.ts CQT_SR) */
@@ -34,6 +36,8 @@ export interface GuitarModelResult {
   modelId: string;
   ms: number;
   stats: GuitarRunStats;
+  /** `opts.tab` lined up with the recording */
+  fit?: TabFit | null;
 }
 
 const abortError = () => new DOMException('Guitar transcription canceled', 'AbortError');
@@ -93,7 +97,7 @@ export function runGuitarModel(
   slot: GuitarModelSlot,
   onProgress?: (e: GuitarProgress) => void,
   signal?: AbortSignal,
-  opts: { threads?: number; release?: boolean; transfer?: boolean; shift?: number; song?: boolean } = {},
+  opts: { threads?: number; release?: boolean; transfer?: boolean; shift?: number; song?: boolean; tab?: Sheet; open?: number[]; openPicked?: boolean } = {},
 ): Promise<GuitarModelResult> {
   if (signal?.aborted) return Promise.reject(abortError());
   const t0 = performance.now();
@@ -136,7 +140,7 @@ export function runGuitarModel(
         reject(new Error(m.message));
       } else {
         finish(true);
-        resolve({ notes: m.notes, modelId: id, ms: performance.now() - t0, stats: m.stats });
+        resolve({ notes: m.notes, modelId: id, ms: performance.now() - t0, stats: m.stats, ...(m.fit !== undefined ? { fit: m.fit } : {}) });
       }
     };
     worker.onerror = (e) => {
@@ -160,6 +164,7 @@ export function runGuitarModel(
       threads,
       release,
       ...(opts.shift ? { shift: opts.shift } : {}),
+      ...(opts.tab ? { tab: opts.tab, open: opts.open, openPicked: opts.openPicked } : {}),
     };
     worker.postMessage(req, [data.buffer]);
   });

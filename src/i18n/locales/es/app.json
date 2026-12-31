@@ -2004,5 +2004,11 @@
  "Do you like Piano2Vision?": "¿Te gusta Piano2Vision?",
  "It’s free and open source. If you use GitHub, a star helps other people find it.": "Es gratis y de código abierto. Si usas GitHub, una estrella ayuda a que otras personas lo encuentren.",
  "Star on GitHub": "Dar una estrella en GitHub",
- "Piano2Vision is free and open source. If you use GitHub, a star helps other people find it.": "Piano2Vision es gratis y de código abierto. Si usas GitHub, una estrella ayuda a que otras personas lo encuentren."
+ "Piano2Vision is free and open source. If you use GitHub, a star helps other people find it.": "Piano2Vision es gratis y de código abierto. Si usas GitHub, una estrella ayuda a que otras personas lo encuentren.",
+ "Read the tab shown in a video": "Leer la tablatura que aparece en un vídeo",
+ "If you pick a video that shows a tab, the strings and frets are read from the picture. The times come from the sound.": "Si eliges un vídeo que muestra una tablatura, las cuerdas y los trastes se leen de la imagen. Los tiempos salen del sonido.",
+ "Strings and frets read from the tab in your video; the times come from the sound.": "Cuerdas y trastes leídos de la tablatura de tu vídeo; los tiempos salen del sonido.",
+ "Found by listening. Not right? Pick the tuning on the Import page and import the video again.": "Se encontró escuchando. ¿No es correcta? Elige la afinación en la página Importar e importa el vídeo otra vez.",
+ "Read from the tab in the video": "Leída de la tablatura del vídeo",
+ "The strings and frets were read from the picture, the times and the tuning were found by listening. A number can be misread. Switch between Original and Guitar to compare, then tap a note to fix it. <0>How accurate is it?</0>": "Las cuerdas y los trastes se leyeron de la imagen; los tiempos y la afinación se encontraron escuchando. Algún número puede estar mal leído. Cambia entre Original y Guitarra para comparar y toca una nota para corregirla. <0>¿Qué precisión tiene?</0>"
 }

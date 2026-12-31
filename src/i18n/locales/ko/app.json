@@ -2004,5 +2004,11 @@
  "Do you like Piano2Vision?": "Piano2Vision이 마음에 드나요?",
  "It’s free and open source. If you use GitHub, a star helps other people find it.": "무료 오픈 소스입니다. GitHub를 사용한다면 스타를 눌러 주세요. 다른 사람들이 찾는 데 도움이 됩니다.",
  "Star on GitHub": "GitHub에서 스타 주기",
- "Piano2Vision is free and open source. If you use GitHub, a star helps other people find it.": "Piano2Vision은 무료 오픈 소스입니다. GitHub를 사용한다면 스타를 눌러 주세요. 다른 사람들이 찾는 데 도움이 됩니다."
+ "Piano2Vision is free and open source. If you use GitHub, a star helps other people find it.": "Piano2Vision은 무료 오픈 소스입니다. GitHub를 사용한다면 스타를 눌러 주세요. 다른 사람들이 찾는 데 도움이 됩니다.",
+ "Read the tab shown in a video": "동영상에 보이는 타브 악보 읽기",
+ "If you pick a video that shows a tab, the strings and frets are read from the picture. The times come from the sound.": "타브 악보가 나오는 동영상을 고르면 줄과 프렛을 화면에서 읽습니다. 타이밍은 소리에서 가져옵니다.",
+ "Strings and frets read from the tab in your video; the times come from the sound.": "줄과 프렛은 동영상의 타브 악보에서 읽었고, 타이밍은 소리에서 가져왔습니다.",
+ "Found by listening. Not right? Pick the tuning on the Import page and import the video again.": "소리를 듣고 찾은 튜닝입니다. 맞지 않나요? 가져오기 페이지에서 튜닝을 고르고 동영상을 다시 가져오세요.",
+ "Read from the tab in the video": "동영상의 타브 악보에서 읽음",
+ "The strings and frets were read from the picture, the times and the tuning were found by listening. A number can be misread. Switch between Original and Guitar to compare, then tap a note to fix it. <0>How accurate is it?</0>": "줄과 프렛은 화면에서 읽었고, 타이밍과 튜닝은 소리를 듣고 찾았습니다. 숫자를 잘못 읽을 수 있습니다. 원본과 기타를 바꿔 가며 비교한 다음, 음을 탭해서 고치세요. <0>얼마나 정확한가요?</0>"
 }

@@ -1,6 +1,8 @@
 /** Messages between src/lib/guitar/transcribe/index.ts and worker.ts. Pure: no DOM, no onnxruntime. */
 import type { DecodeParams, RawGuitarNote } from './decode';
 import type { RescueSettings } from './rescue';
+import type { Sheet } from '../video/join';
+import type { TabFit } from '../video/match';
 
 export interface GuitarRunRequest {
   type: 'run';
@@ -27,6 +29,12 @@ export interface GuitarRunRequest {
   threads: number;
   /** release the onnxruntime session afterwards */
   release?: boolean;
+  /** a tab read from the video's picture: lined up with what the model hears (video/match.ts) */
+  tab?: Sheet;
+  /** its open strings as picked by the user (string 1 first, capo added; default standard) */
+  open?: number[];
+  /** the user picked them (video/match.ts fitTab) */
+  openPicked?: boolean;
 }
 
 export type GuitarStage = 'loading-model' | 'features' | 'analyzing' | 'notes';
@@ -70,6 +78,8 @@ export interface GuitarResultMessage {
   type: 'result';
   jobId: number;
   notes: RawGuitarNote[];
+  /** the request's tab: every column's time, and the tuning */
+  fit?: TabFit | null;
   frames: number;
   ms: number;
   stats: GuitarRunStats;

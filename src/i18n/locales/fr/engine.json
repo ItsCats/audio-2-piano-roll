@@ -701,5 +701,16 @@
  "singing separated (fast)": "chant séparé (rapide)",
  "basic model": "modèle de base",
  "band model": "modèle groupe",
- "high-accuracy piano model": "modèle piano haute précision"
+ "high-accuracy piano model": "modèle piano haute précision",
+ "The strings and frets were read from the tab in the video. The guitar sounds like it is in a special tuning, so check the tuning in the Guitar view.": "Les cordes et les cases ont été lues sur la tablature de la vidéo. La guitare semble avoir un accordage spécial : vérifie l’accordage dans la vue Guitare.",
+ "The strings and frets were read from the tab in the video. Tuning found by listening: {0}, with a capo on fret {1}.": "Les cordes et les cases ont été lues sur la tablature de la vidéo. Accordage trouvé à l’écoute : {0}, avec un capo à la case {1}.",
+ "The strings and frets were read from the tab in the video. Tuning found by listening: {0}.": "Les cordes et les cases ont été lues sur la tablature de la vidéo. Accordage trouvé à l’écoute : {0}.",
+ "The video shows a tab, but it doesn’t match what the guitar plays, so the notes were found by listening.": "La vidéo montre une tablature, mais elle ne correspond pas à ce que joue la guitare : les notes ont donc été trouvées à l’écoute.",
+ "This browser can’t open the video’s picture, so a tab shown in it could not be read. The notes were found by listening.": "Ce navigateur ne peut pas ouvrir l’image de la vidéo, donc une tablature affichée n’a pas pu être lue. Les notes ont été trouvées à l’écoute.",
+ "Looking for a tab in the video": "Recherche d’une tablature dans la vidéo",
+ "Reading the tab in the video": "Lecture de la tablature de la vidéo",
+ "This browser can’t read pictures from the video.": "Ce navigateur ne peut pas lire d’images dans la vidéo.",
+ "Could not download the number reader (HTTP {0}).": "Impossible de télécharger le lecteur de chiffres (HTTP {0}).",
+ "No tab was found in the video’s picture, so the notes were found by listening.": "Aucune tablature n’a été trouvée sur l’image de la vidéo ; les notes ont donc été trouvées à l’écoute.",
+ "The video’s picture could not be read, so the notes were found by listening.": "L’image de la vidéo n’a pas pu être lue ; les notes ont donc été trouvées à l’écoute."
 }

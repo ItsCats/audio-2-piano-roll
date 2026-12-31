@@ -701,5 +701,16 @@
  "singing separated (fast)": "canto separado (rápido)",
  "basic model": "modelo básico",
  "band model": "modelo de banda",
- "high-accuracy piano model": "modelo de piano de alta precisão"
+ "high-accuracy piano model": "modelo de piano de alta precisão",
+ "The strings and frets were read from the tab in the video. The guitar sounds like it is in a special tuning, so check the tuning in the Guitar view.": "As cordas e as casas foram lidas da tablatura do vídeo. A guitarra parece estar em uma afinação especial, então confira a afinação na visão Guitarra.",
+ "The strings and frets were read from the tab in the video. Tuning found by listening: {0}, with a capo on fret {1}.": "As cordas e as casas foram lidas da tablatura do vídeo. Afinação encontrada pela escuta: {0}, com capotraste na casa {1}.",
+ "The strings and frets were read from the tab in the video. Tuning found by listening: {0}.": "As cordas e as casas foram lidas da tablatura do vídeo. Afinação encontrada pela escuta: {0}.",
+ "The video shows a tab, but it doesn’t match what the guitar plays, so the notes were found by listening.": "O vídeo mostra uma tablatura, mas ela não combina com o que a guitarra toca, então as notas foram encontradas pela escuta.",
+ "This browser can’t open the video’s picture, so a tab shown in it could not be read. The notes were found by listening.": "Este navegador não consegue abrir a imagem do vídeo, então uma tablatura mostrada nele não pôde ser lida. As notas foram encontradas pela escuta.",
+ "Looking for a tab in the video": "Procurando uma tablatura no vídeo",
+ "Reading the tab in the video": "Lendo a tablatura do vídeo",
+ "This browser can’t read pictures from the video.": "Este navegador não consegue ler imagens do vídeo.",
+ "Could not download the number reader (HTTP {0}).": "Não foi possível baixar o leitor de números (HTTP {0}).",
+ "No tab was found in the video’s picture, so the notes were found by listening.": "Nenhuma tablatura foi encontrada na imagem do vídeo, então as notas foram encontradas pela escuta.",
+ "The video’s picture could not be read, so the notes were found by listening.": "Não foi possível ler a imagem do vídeo, então as notas foram encontradas pela escuta."
 }

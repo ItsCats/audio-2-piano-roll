@@ -2004,5 +2004,11 @@
  "Do you like Piano2Vision?": "Piano2Visionは気に入りましたか？",
  "It’s free and open source. If you use GitHub, a star helps other people find it.": "無料のオープンソースです。GitHubを使っているなら、スターを付けてもらえると、ほかの人が見つけやすくなります。",
  "Star on GitHub": "GitHubでスターを付ける",
- "Piano2Vision is free and open source. If you use GitHub, a star helps other people find it.": "Piano2Visionは無料のオープンソースです。GitHubを使っているなら、スターを付けてもらえると、ほかの人が見つけやすくなります。"
+ "Piano2Vision is free and open source. If you use GitHub, a star helps other people find it.": "Piano2Visionは無料のオープンソースです。GitHubを使っているなら、スターを付けてもらえると、ほかの人が見つけやすくなります。",
+ "Read the tab shown in a video": "動画に映っているTAB譜を読み取る",
+ "If you pick a video that shows a tab, the strings and frets are read from the picture. The times come from the sound.": "TAB譜が映っている動画を選ぶと、弦とフレットを映像から読み取ります。タイミングは音から取ります。",
+ "Strings and frets read from the tab in your video; the times come from the sound.": "弦とフレットは動画のTAB譜から読み取り、タイミングは音から取りました。",
+ "Found by listening. Not right? Pick the tuning on the Import page and import the video again.": "音を聞いて見つけたチューニングです。違う場合は、インポートページでチューニングを選んで、動画をもう一度インポートしてください。",
+ "Read from the tab in the video": "動画のTAB譜から読み取り",
+ "The strings and frets were read from the picture, the times and the tuning were found by listening. A number can be misread. Switch between Original and Guitar to compare, then tap a note to fix it. <0>How accurate is it?</0>": "弦とフレットは映像から読み取り、タイミングとチューニングは音から見つけました。数字を読み間違えることもあります。「元の録音」と「ギター」を切り替えて聞き比べ、違う音はタップして直してください。<0>どのくらい正確？</0>"
 }

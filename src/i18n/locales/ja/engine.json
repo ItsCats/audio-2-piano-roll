@@ -701,5 +701,16 @@
  "singing separated (fast)": "歌を分離（高速）",
  "basic model": "基本モデル",
  "band model": "バンドモデル",
- "high-accuracy piano model": "高精度ピアノモデル"
+ "high-accuracy piano model": "高精度ピアノモデル",
+ "The strings and frets were read from the tab in the video. The guitar sounds like it is in a special tuning, so check the tuning in the Guitar view.": "弦とフレットは動画のTAB譜から読み取りました。特殊なチューニングのようなので、ギター表示でチューニングを確認してください。",
+ "The strings and frets were read from the tab in the video. Tuning found by listening: {0}, with a capo on fret {1}.": "弦とフレットは動画のTAB譜から読み取りました。音から見つけたチューニング：{0}、カポ{1}フレット。",
+ "The strings and frets were read from the tab in the video. Tuning found by listening: {0}.": "弦とフレットは動画のTAB譜から読み取りました。音から見つけたチューニング：{0}。",
+ "The video shows a tab, but it doesn’t match what the guitar plays, so the notes were found by listening.": "動画にTAB譜が映っていますが、ギターの演奏と合わないため、音を聞いて音符を見つけました。",
+ "This browser can’t open the video’s picture, so a tab shown in it could not be read. The notes were found by listening.": "このブラウザでは動画の映像を開けないため、映っているTAB譜を読み取れませんでした。音を聞いて音符を見つけました。",
+ "Looking for a tab in the video": "動画にTAB譜があるか調べています",
+ "Reading the tab in the video": "動画のTAB譜を読み取っています",
+ "This browser can’t read pictures from the video.": "このブラウザでは動画から画像を読み取れません。",
+ "Could not download the number reader (HTTP {0}).": "数字の読み取りモデルをダウンロードできませんでした（HTTP {0}）。",
+ "No tab was found in the video’s picture, so the notes were found by listening.": "動画の映像にTAB譜が見つからなかったため、音を聞いて音符を見つけました。",
+ "The video’s picture could not be read, so the notes were found by listening.": "動画の映像を読み取れなかったため、音を聞いて音符を見つけました。"
 }
