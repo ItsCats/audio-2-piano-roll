@@ -25,7 +25,7 @@ export function guitarTimeText(seconds: number): string {
   return `about ${Math.floor(halves / 2)}${halves % 2 ? '½' : ''} minutes`;
 }
 
-const estimate = (slot: GuitarSlotChoice) => guitarModelEstimate(slot, wasmThreads(4), isPhoneOrTablet(pageDeviceInfo() ?? { ua: '' }));
+const estimate = (slot: GuitarSlotChoice, input: GuitarInputChoice) => guitarModelEstimate(slot, wasmThreads(4), isPhoneOrTablet(pageDeviceInfo() ?? { ua: '' }), input === 'mix');
 
 export function useGuitarChoice() {
   const pref = useImport((s) => s.prefs.guitar) ?? GUITAR_PREF_DEFAULT;
@@ -58,8 +58,8 @@ export function GuitarImportOptions() {
   const capoFret = capo && capo > 0 && capo <= MAX_CAPO ? capo : 0;
   const soundInfo = GUITAR_SOUND_OPTIONS.find((o) => o.value === sound) ?? GUITAR_SOUND_OPTIONS[1];
   const sep = useMemo(() => separationSupport(), []);
-  const normal = estimate('normal');
-  const high = estimate('high');
+  const normal = estimate('normal', input);
+  const high = estimate('high', input);
   const chosen = model === 'high' ? high : normal;
   return (
     <div className="flex flex-col gap-4" data-testid="guitar-options">

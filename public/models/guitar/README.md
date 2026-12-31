@@ -23,10 +23,11 @@ ONNX Runtime Web (WebAssembly), only when you import a song with the Guitar opti
 |---|---|---|---|---|
 | `guitar-normal` | "Normal" | 5,816,566 bytes (1 piece) | `ae9c83665ca06bd72a15d6b766940fc63477cb81845d5b338e8271015e05d66b` | Guitab "small" size with a 24-fret head (25 classes), taught by the High accuracy model (day 12); note threshold `onset` 0.55; note lengths with Guitab's default `frame` 0.6, `legato` 8, `reattack` 0.75, kept on purpose (tuned ones found fewer notes with the small model on real songs) |
 | `guitar-high` | "High accuracy" | 23,392,598 bytes (3 pieces) | `018fa9b1bee9b41c11bbde0dcdada407be8538969d61b15328238152bb81264b` | Guitab "mid" size with a 24-fret head (25 classes: silent + frets 0..23), trained further with generated "drone lead" clips (high lead notes over ringing open strings), then with a pitch-axis branch (a part that listens one semitone at a time) and higher harmonics (day 12), then on day 16 ("d2_swa", arm 2) with 15% full-song-like clips: training recordings behind a synthesized band, through the SCNet separation the website uses for "Full song"; `onset` 0.6 (its best note threshold with the website's loudness leveling and rescue), Guitab's default note lengths (`frame` 0.6, `legato` 8, `reattack` 0.75), and the pitch rescue re-tuned for it on day 16 (`rescue` in the manifest) |
+| `guitar-song` | "High accuracy" on a full song | 23,392,598 bytes (3 pieces) | `515dd80b53cf520d83ccd6881bc96bc370bf1785c74688bd5c100288e1483cfa` | every weight half `guitar-high` and half a model trained further from it on days 18 and 19 with 45% clips behind real bands (`NOTICE-day19.txt`): writes fewer notes of the other instruments, hears a guitar on its own a little less well, so "Guitar only" keeps `guitar-high`; `onset` 0.55, the rest as `guitar-high`. In its final test (40 recordings no model was made, chosen or scored with, behind 160 bands, the site's separation): notes F1 0.544 against 0.495 for `guitar-high`, right notes 45% against 40%, found 68% against 66%, string+fret F1 0.450 against 0.403 (`docs/superpowers/specs/2026-12-29-lead-guitar-model-design.md`) |
 
-Both: 25 classes per string (silent + frets 0..23), int8 weights
+All: 25 classes per string (silent + frets 0..23), int8 weights
 (decoded notes 98% identical to the full-precision version on check clips). The settings were chosen on check sets, never on test songs. `GUITAR_MODEL_SLOTS` in
-`src/lib/guitar/transcribe/slots.ts` says which file each option uses.
+`src/lib/guitar/transcribe/slots.ts` says which file each option uses (`GUITAR_SONG_MODELS`: for a full song).
 
 The training notices that must stay with the weights are next to them: `NOTICE-gen.txt`, `NOTICE-gen10.txt` and
 `NOTICE-day11.txt` (generated clips made from EGFxSet and EG-IPT notes; the High accuracy model's "drone lead" clips
@@ -34,7 +35,7 @@ are described in `NOTICE-day11.txt`), `NOTICE-guitar-techs.txt` (Guitar-TECHS), 
 captures and cabinet impulse responses used to process training audio; none of them is contained in the weights),
 `NOTICE-day12.txt` / `NOTICE-day13.txt` (the Oslo recordings, used only as a check, and training days 12-13), and
 `NOTICE-day14.txt` / `NOTICE-day15.txt` / `NOTICE-day16.txt` (the SCNet separation model and the synthesized band behind
-the day-16 model's full-song-like training clips).
+the day-16 model's full-song-like training clips) and `NOTICE-day19.txt` (the real bands behind the full-song model's clips).
 
 ## Adding or replacing a model
 

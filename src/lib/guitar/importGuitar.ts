@@ -206,7 +206,7 @@ export async function transcribeGuitar(blob: Blob, opts: GuitarImportOptions): P
       else onProgress({ stage: 'analyzing', progress: 1, detail: 'Finding guitar notes' });
     },
     signal,
-    { transfer: true, shift: plan.shift },
+    { transfer: true, shift: plan.shift, song: opts.input === 'mix' },
   );
   const notes = notesFromModel(retuneNotes(res.notes, plan));
   if (!notes.length) throw new Error(GUITAR_NO_NOTES);

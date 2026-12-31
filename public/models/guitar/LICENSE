@@ -67,6 +67,9 @@ Training data (not included in these files)
   ("SCNet: Sparse Compression Network for Music Source Separation", Tong et al., ICASSP 2024; MIT License,
   Copyright (c) 2024 starrytong). SCNet's weights are not contained in these files. NOTICE-day14.txt (the SCNet
   license text), NOTICE-day15.txt and NOTICE-day16.txt.
+- Days 18 and 19 (the full-song model since 2026-12-31): the same recordings behind song accompaniments from the Lakh MIDI
+  Dataset (Colin Raffel, CC BY 4.0, https://colinraffel.com/projects/lmd/) played by the MuseScore_General SoundFont (MIT),
+  through SCNet. NOTICE-day19.txt.
 
 Amp captures from the Neural Amp Modeler community (GPL v3) and guitarix cabinet impulse responses
 (GPL-2.0-or-later) were used only to process training audio; no part of them is in these files

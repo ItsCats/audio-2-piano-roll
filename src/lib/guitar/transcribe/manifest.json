@@ -43,5 +43,36 @@
     "decoding": {
       "onset": 0.55
     }
+  },
+  "guitar-song": {
+    "file": "guitar-song.onnx",
+    "bytes": 23392598,
+    "sha256": "515dd80b53cf520d83ccd6881bc96bc370bf1785c74688bd5c100288e1483cfa",
+    "parts": [
+      "models/guitar/guitar-song.part1.bin",
+      "models/guitar/guitar-song.part2.bin",
+      "models/guitar/guitar-song.part3.bin"
+    ],
+    "frets": 24,
+    "tabClasses": 25,
+    "window": 432,
+    "decoding": {
+      "onset": 0.55,
+      "frame": 0.6,
+      "legato": 8,
+      "reattack": 0.75
+    },
+    "rescue": {
+      "thr": 0.8,
+      "min_pitch": 55,
+      "block": "sounding",
+      "place": "posterior",
+      "near_frames": 3,
+      "fret_frames": 4,
+      "frame_thr": 0.5,
+      "min_frames": 3,
+      "max_frames": 430,
+      "pitch_lo": 40
+    }
   }
 }

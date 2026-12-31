@@ -182,3 +182,19 @@ SHIP h1 only if ALL hold against d2_swa at 0.6:
 4. string+fret F1 over all mixes not lower;
 5. notes F1 over all mixes higher than d2_swa's at its best threshold on these mixes (0.5, 0.6, 0.7, 0.8, 0.85).
 The same guitars alone are reported, not deciding. If it fails, h1 does not ship, and these recordings are used up too.
+
+
+## Final test result of h1 (2026-12-31): h1 ships for full songs
+All nine conditions hold on the 40 recordings (160 mixes). The file that ships (8-bit weights; 94% of its notes are identical to
+the full-precision model's) was then put through the same test by itself and holds them too; its numbers:
+
+| | all: notes F1 / found / right / string+fret F1 | pop | rock | G, player 05 | T, real electric on a real amp |
+|---|---|---|---|---|---|
+| d2_swa at 0.6 (the site) | 0.495 / 66% / 40% / 0.403 | 0.552 | 0.446 | 0.616 | 0.269 |
+| h1 at 0.55, 8-bit | 0.544 / 68% / 45% / 0.450 | 0.603 | 0.493 | 0.662 | 0.303 |
+
+h1 minus d2_swa: notes F1 +0.049 [0.037, 0.060], found +0.019 [0.007, 0.029], string+fret +0.048 [0.029, 0.066]; d2_swa at its
+best threshold here (0.8) reaches 0.505. Better on 37 of 40. T is low for both because those recordings are exercises with few
+notes behind busy bands. Alone: G 0.891 against 0.895, T 0.906 against 0.916, so "Guitar only" keeps d2_swa.
+
+Shipped as `guitar-song` (High accuracy + Full song). S, C, E, G and T are used up as final tests.

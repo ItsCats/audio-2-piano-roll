@@ -30,7 +30,7 @@ import { cqtFeature, CQT_BINS, CQT_FPS } from '../../src/lib/guitar/transcribe/c
 import { runGuitarPipeline } from '../../src/lib/guitar/transcribe/pipeline';
 import { decodeParams, FPS } from '../../src/lib/guitar/transcribe/decode';
 import { rescueSettings } from '../../src/lib/guitar/transcribe/rescue';
-import { GUITAR_MODELS, GUITAR_MODEL_SLOTS } from '../../src/lib/guitar/transcribe/models';
+import { GUITAR_MODELS, GUITAR_MODEL_SLOTS, GUITAR_SONG_MODELS } from '../../src/lib/guitar/transcribe/models';
 import { existsSync } from 'node:fs';
 import type { RawGuitarNote } from '../../src/lib/guitar/transcribe/decode';
 
@@ -50,7 +50,7 @@ interface Ref {
   loudness?: string;
 }
 
-const modelIds = [...new Set(Object.values(GUITAR_MODEL_SLOTS))];
+const modelIds = [...new Set([...Object.values(GUITAR_MODEL_SLOTS), ...Object.values(GUITAR_SONG_MODELS)])];
 const goldenPath = (id: string) => join(__dirname, `__golden__/guitar-parity-${id}.json`);
 
 /** Pairs every JS note with an unused Python note on the same string and fret, onset within `tol` frames. */
