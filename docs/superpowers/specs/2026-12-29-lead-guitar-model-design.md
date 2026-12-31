@@ -71,3 +71,25 @@ rule changed after a miss, it is judged on songs no Day 18 model was trained, ch
   solo's notes found not more than 0.03 lower.
 - Otherwise e1 does not ship, and a next training round follows. Guitar alone is reported, not deciding.
 
+
+## Final test result (2026-12-31): e1 does not ship
+12 solos x pop / rock x soft / loud = 48 mixes. Bands from Lakh MIDI songs; every song with any file version among Day 18's
+training songs was left out. The site's own model file against e1's export.
+
+| | notes F1 | pop | rock | solo's notes found | written notes right | string+fret F1 | guitar alone F1 |
+|---|---|---|---|---|---|---|---|
+| d2_swa at 0.6 (the site) | 0.603 | 0.621 | 0.585 | 71% | 52% | 0.437 | 0.847 |
+| d2_swa at 0.85 | 0.577 | 0.598 | 0.558 | 58% | 58% | 0.413 | 0.799 |
+| e1 at 0.8 | 0.594 | 0.619 | 0.571 | 54% | 66% | 0.401 | 0.790 |
+
+e1 minus d2_swa: -0.008 [-0.092, +0.078] at 0.6, +0.017 [-0.033, +0.069] at 0.85. String+fret and notes found also miss.
+
+A first run was thrown away: a loader made for 22 kHz files read only 13.8 s of these 48 kHz files while the answer key covered
+30 s (d2_swa found 37% of the notes with no band, which cannot be right). Only the loading was changed. The verdict was the
+same in both runs. Day 18's own check used 22 kHz files and was not affected.
+
+Why (looked at afterwards, not a test): against the site's model e1 is better on 9 of the 12 solos and worse on 01, 02 and 06.
+Those have many notes in chords (06: all of them), and e1 leaves them out (06: 24% found, the site's model 54%). In the Day 18
+clips the band often had a second guitar playing chords that must not be written, so e1 probably learned "chords are not the
+lead". A next round needs clips where the guitar in front plays chords, double stops and riffs itself, more clips than
+645, a lower threshold in the search, and other songs for its final test, because EGSet12 has now been looked at.
