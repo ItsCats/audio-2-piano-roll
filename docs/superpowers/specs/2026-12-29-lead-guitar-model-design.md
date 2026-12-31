@@ -108,7 +108,7 @@ test. So f1 needs one too.
 f1 would read every "Full song" guitar import at High accuracy, solo or chords; "Guitar only" keeps d2_swa.
 
 Recordings, each behind one pop and one rock band from Lakh MIDI songs that are in no training or check list, soft and loud,
-through the site's separation, first 30 s (96 + 64 + 48 mixes or fewer, all of them counted):
+through the site's separation, first 30 s (80 + 80 + 48 = 208 mixes, all of them counted):
 - S: GuitarSet player 05, the 20 solos of progressions 1 and 2, each through one amp (captures no training used where there are
   any; half driven, half clean). No model was ever trained, chosen or scored on them (early tests used progression 3 only).
 - C: the 20 accompaniments of the same songs, the same way.
