@@ -13,6 +13,7 @@ import { CONTACT_EMAIL } from '../../lib/site';
 import { useLibrary } from '../../state/libraryStore';
 import { Button, Modal } from '../ui';
 import { useReminder } from './reminder';
+import { rememberStarAsked, starAsked, StarLine } from './StarAsk';
 
 /** songs of their own (not the demo) before asking for a review */
 export const SONGS_BEFORE_ASKING = 2;
@@ -126,6 +127,8 @@ export function TellBox({ kind }: { kind: MessageKind }) {
   const sent = useTell((s) => s.sent[kind]);
   const [text, setText] = useState('');
   const [state, setState] = useState<'write' | 'sending' | 'failed'>('write');
+  // the thank-you for a review also asks for a star, if that was never asked
+  const [star, setStar] = useState(false);
   useReminder(noteKey(kind), asked && !open, KINDS[kind].wait, () => ({
     title: w!.title,
     body: w!.text,
@@ -160,6 +163,10 @@ export function TellBox({ kind }: { kind: MessageKind }) {
     } catch {
       /* storage blocked: asked again on the next visit */
     }
+    if (kind === 'review' && !starAsked()) {
+      setStar(true);
+      rememberStarAsked();
+    }
     setState('write');
     useTell.setState((s) => ({ sent: { ...s.sent, [kind]: true } }));
   };
@@ -170,6 +177,7 @@ export function TellBox({ kind }: { kind: MessageKind }) {
           <p className="flex items-center gap-2 text-[15px] text-ink-50" role="status">
             <CheckCircle2 size={18} className="shrink-0 text-ok" /> {w.thanks}
           </p>
+          {star && <StarLine />}
           <Button className="h-11 self-end px-5" onClick={close}>
             {w.close}
           </Button>
