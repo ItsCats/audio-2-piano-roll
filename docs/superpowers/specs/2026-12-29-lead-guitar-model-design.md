@@ -93,3 +93,33 @@ Those have many notes in chords (06: all of them), and e1 leaves them out (06: 2
 clips the band often had a second guitar playing chords that must not be written, so e1 probably learned "chords are not the
 lead". A next round needs clips where the guitar in front plays chords, double stops and riffs itself, more clips than
 645, a lower threshold in the search, and other songs for its final test, because EGSet12 has now been looked at.
+
+
+## Day 19 result (2026-12-31)
+Clips where the guitar in front also plays chords, double stops and riffs (2,087 new ones). All three candidates passed the
+written checks; f1 (note threshold 0.5) gained most. Behind real bands, all check pieces: notes F1 0.608 against 0.532 for the
+website's model, notes found 0.63, chord notes found 0.580 against 0.517. Guitar alone is worse (notes 0.762 against 0.778,
+string+fret 0.559 against 0.594), so guitar alone keeps d2_swa.
+
+By the rule's own words the pass means little: Day 18's e1, scored beside them, passes the same checks, and e1 failed the final
+test. So f1 needs one too.
+
+## Final test of f1 (rule written 2026-12-31, before f1 was run on any of these recordings)
+f1 would read every "Full song" guitar import at High accuracy, solo or chords; "Guitar only" keeps d2_swa.
+
+Recordings, each behind one pop and one rock band from Lakh MIDI songs that are in no training or check list, soft and loud,
+through the site's separation, first 30 s (96 + 64 + 48 mixes or fewer, all of them counted):
+- S: GuitarSet player 05, the 20 solos of progressions 1 and 2, each through one amp (captures no training used where there are
+  any; half driven, half clean). No model was ever trained, chosen or scored on them (early tests used progression 3 only).
+- C: the 20 accompaniments of the same songs, the same way.
+- E: EGSet12, the 12 solos where e1 failed. Looked at when Day 19's clips were planned, not used to choose f1.
+
+Compared: f1 at 0.5 (Day 19's choice) against d2_swa at 0.6 (the site today). The site's own decoding.
+SHIP f1 only if ALL hold:
+1. notes F1 over all mixes higher, the 95% range (resampling the pieces) above 0; and higher in pop and in rock;
+2. notes F1 in S and in E not lower, in C at most 0.010 lower;
+3. the share of the guitar's notes found at most 0.03 lower in each of S, C and E;
+4. string+fret F1 over all mixes not lower;
+5. it is not only a stricter setting: notes F1 over all mixes higher than d2_swa's at its best threshold on these very mixes
+   (0.5, 0.6, 0.7, 0.8 or 0.85).
+Otherwise f1 does not ship. e1 at 0.5 and 0.8 is reported beside it, not deciding.
