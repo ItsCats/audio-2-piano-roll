@@ -25,6 +25,8 @@ export function tuningOf(open: readonly number[], capo = 0): { tuning: number[];
   return { tuning: open.map((x) => x - c), capo: c };
 }
 
+/** without a tab for less than this (s): nothing is missing there */
+const ASIDE = 3;
 /** the model's note and the tab's are the same: this close (s) */
 const SAME_NOTE = 0.1;
 
@@ -48,6 +50,8 @@ export function notesFromTab(
     const next = fit.times.slice(i + 1).find((x) => x > t + 0.03) ?? t + 0.6;
     for (const n of c.notes) {
       if (n.string >= fit.open.length || n.fret === MUTED || n.fret > MAX_FRET) continue;
+      // hard to read, and nobody plays it: a time signature, or something in the picture
+      if (n.sure < 0.8 && fit.heard[i] < 0.05) continue;
       const string = n.string + 1;
       const before = lastOn.get(string);
       // held over from the note before
@@ -75,8 +79,8 @@ export function notesFromTab(
     }
   });
   const fromTab = out.length;
-  // only where no tab was on the screen: what the model heard (an empty tab means the guitar rests)
-  const covered = (t: number) => shown.some(([a, b]) => t >= a - 0.5 && t <= b + 0.5);
+  // only where no tab was on the screen for a while: what the model heard (an empty tab means the guitar rests)
+  const covered = (t: number) => shown.some(([a, b]) => t >= a - ASIDE && t <= b + ASIDE);
   for (let k = 0; k < model.length; k++) {
     if (used.has(k) || covered(model[k].start)) continue;
     const { id: _i, finger: _f, ...m } = model[k];

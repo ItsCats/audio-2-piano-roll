@@ -350,13 +350,18 @@ describe('from the tab to guitar notes', () => {
   it('string and fret from the picture, how it sounded from the model', () => {
     const fit = { columns: [col(0, [[1, 8]]), col(50, [[1, 8, true]]), col(100, [[2, MUTED], [3, 5]]), col(150, [[1, 10]])], times: [1, 2, 3, 4], heard: [1, 1, 1, 1], open: STANDARD };
     // the model heard the first note, on another string
-    const r = notesFromTab(fit, [[0, 10]], [model(1.03, 3, 12), model(6, 1, 3), model(12, 1, 5)], 20);
+    const r = notesFromTab(fit, [[0, 10]], [model(1.03, 3, 12), model(6, 1, 3), model(11, 1, 3), model(14, 1, 5)], 20);
     expect(r.matched).toBe(1);
-    expect(r.notes.map((n) => [n.string, n.fret, Math.round(n.start * 100) / 100])).toEqual([[2, 8, 1.03], [4, 5, 3], [2, 10, 4], [1, 5, 12]]);
-    // held over by the tie, with its bend; the muted string is left out, and what the model heard while the tab showed nothing
+    expect(r.notes.map((n) => [n.string, n.fret, Math.round(n.start * 100) / 100])).toEqual([[2, 8, 1.03], [4, 5, 3], [2, 10, 4], [1, 5, 14]]);
+    // held over by the tie, with its bend; the muted string is left out, and what the model heard while the tab showed nothing (or had only just gone)
     expect(r.notes[0].dur).toBeGreaterThan(1.9);
     expect(r.notes[0].bend?.amount).toBe(2);
     expect(r.fromTab).toBe(3);
+  });
+  it('leaves out what is hard to read and never heard, not what is only one of the two', () => {
+    const unsure = (x: number) => ({ x, lo: 0, hi: 9, notes: [{ string: 2, fret: 4, sure: 0.6, tied: false }] });
+    const r = notesFromTab({ columns: [unsure(0), unsure(50), col(100, [[2, 7]])], times: [1, 2, 3], heard: [0, 0.6, 0], open: STANDARD }, [[0, 5]], [], 9);
+    expect(r.notes.map((n) => n.start)).toEqual([2, 3]);
   });
   it('one string plays one note at a time', () => {
     const r = notesFromTab({ columns: [col(0, [[0, 3]]), col(50, [[0, 5]])], times: [1, 1.2], heard: [1, 1], open: STANDARD }, [[0, 5]], [model(1, 1, 3, 2)], 5);
