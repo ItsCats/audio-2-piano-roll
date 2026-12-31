@@ -1,4 +1,9 @@
 {
+ "This isn’t a Piano2Vision backup.": "Piano2Vision 백업 파일이 아닙니다.",
+ "This backup is from a newer version of Piano2Vision. Reload the page, then try again.": "이 백업은 더 새로운 버전의 Piano2Vision에서 만들어졌습니다. 페이지를 새로고침한 뒤 다시 시도하세요.",
+ "This backup would be larger than 4 GB.": "이 백업은 4GB보다 커집니다.",
+ "This file is damaged or incomplete.": "파일이 손상되었거나 완전하지 않습니다.",
+ "This backup was packed again by another program. Use the file as it was saved.": "이 백업은 다른 프로그램으로 다시 압축되었습니다. 저장된 그대로의 파일을 사용하세요.",
  "The video for this song is no longer saved. Add it again.": "이 곡의 영상이 더 이상 저장되어 있지 않습니다. 다시 추가하세요.",
  "The sheet-music reader can’t run in this browser.": "이 브라우저에서는 악보 인식기를 실행할 수 없습니다.",
  "This PDF has {0} pages. The first {1} are read here; you can pick other pages on the Import page.": "이 PDF는 {0}페이지입니다. 여기서는 처음 {1}페이지를 읽습니다. 다른 페이지는 가져오기 페이지에서 고를 수 있습니다.",

@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Search, Star, Trash2, Upload, LayoutGrid, List, FileJson, Library as LibraryIcon } from 'lucide-react';
+import { Archive, Search, Star, Trash2, Upload, LayoutGrid, List, FileJson, Library as LibraryIcon } from 'lucide-react';
 import { useLibrary } from '../state/libraryStore';
 import { Badge, Button, EmptyState, IconButton, Segmented, Select, cn } from '../components/ui';
+import { BackupDialog } from '../components/library/BackupDialog';
 import { ReanalyzingBadge, SongCard, sourceIcon, sourceLabel } from '../components/SongCard';
 import { formatTime } from '../lib/music/theory';
 import type { SongSummary } from '../lib/music/types';
@@ -20,6 +21,7 @@ export default function LibraryPage() {
   const [sort, setSort] = useState<Sort>('recent');
   const [filter, setFilter] = useState<Filter>('all');
   const [view, setView] = useState<'grid' | 'list'>('grid');
+  const [backup, setBackup] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
 
@@ -57,13 +59,17 @@ export default function LibraryPage() {
 
   return (
     <div className="h-full overflow-y-auto">
+      {backup && <BackupDialog onClose={() => setBackup(false)} />}
       <div className="mx-auto flex max-w-6xl flex-col gap-5 px-5 py-8 md:px-10">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h1 className="text-[26px] font-semibold tracking-tight text-ink-50">My Library</h1>
             <p className="mt-1 text-[13.5px] text-ink-300">{songs.length} {songs.length === 1 ? 'song' : 'songs'} on this device</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Button variant="ghost" icon={<Archive size={15} />} onClick={() => setBackup(true)}>
+              Back up
+            </Button>
             <Button variant="ghost" icon={<FileJson size={15} />} onClick={() => fileRef.current?.click()}>
               Import project
             </Button>

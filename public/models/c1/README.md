@@ -11,8 +11,8 @@ shared with the piano models), `src/lib/transcription/pipeline.ts` (where it run
 |---|---|
 | File | `band-cover.fp16.onnx` |
 | Size | 6,086,775 bytes |
-| SHA-256 | `d4853984941a35bcbea59a8f10a56b5e63befab968eb28ce0187f57c37a263ac` |
-| Version | 2, corrected file (2026-12-30, see below); the first version 2 file (2026-12-12) had SHA-256 `7144aac62146b384c5c283d6e44e7abd4ede2efa651f81ac7ed6663846995cc6`; version 1 (2026-12-10) had SHA-256 `a21ab9530476b2ae5564912a1c1bff4fb5e6e2bde658f114f1de0723bdb02488` |
+| SHA-256 | `3d88018e268a087499b482d2e188842f0a4191bedf2d6629f1c105b0f1ccb694` |
+| Version | 3 (2026-12-30); the corrected version 2 file (2026-12-30) had SHA-256 `d4853984941a35bcbea59a8f10a56b5e63befab968eb28ce0187f57c37a263ac`; the first version 2 file (2026-12-12) had SHA-256 `7144aac62146b384c5c283d6e44e7abd4ede2efa651f81ac7ed6663846995cc6`; version 1 (2026-12-10) had SHA-256 `a21ab9530476b2ae5564912a1c1bff4fb5e6e2bde658f114f1de0723bdb02488` |
 | Numbers (weights) | ≈ 2.5 M (the same network as the band model and the Normal piano model, plus a small beat head) |
 | Input | `audio` [1, 160000] float32: 10 s of 16 kHz mono |
 | Outputs | `frame`, `onset`, `offset`, `velocity` [1, 1001, 88] at 100 frames/s, pitch 0 = MIDI 21 (as the piano models); `beat`, `downbeat` [1, 1001] (0..1) |
@@ -35,7 +35,7 @@ Version 1:
 - **Export**: PyTorch → ONNX (opset 17) with the weights stored as float16; checked to give the same answers as
   the trained network.
 
-Version 2 (this file):
+Version 2:
 
 - **Trained further from version 1** by the owner on their own GPU (about 4.6 hours, 40,853 steps; the step kept,
   22,019, was picked on check songs only). No weights of any other model, and no non-commercial data.
@@ -55,6 +55,15 @@ Version 2 (this file):
   differed from the trained network's. The weights didn't change. `tools/band-cover/rebuild.py` makes the file, and
   `tests/unit/coverParity.test.ts` now compares it with the trained network itself.
 
+Version 3 (this file):
+
+- **Halfway between two trained networks**: every weight is 0.5 × version 2 + 0.5 × "C4 arm G" (weight interpolation,
+  WiSE-FT, Wortsman et al. 2022). C4 arm G is version 2 trained further by the owner with one new kind of song: the
+  tune sung by 251 people from LibriSpeech train-clean-100 (CC BY 4.0), cut into syllables and re-pitched with the
+  WORLD vocoder. By itself C4 arm G missed its ship rule; the blend kept most of its gain and lost nothing measurable.
+- **File**: `blend.fp16.safetensors` (SHA-256 `f5f2d9d187b8f5f54839b75198a56e3f3e5b697146e71c34fb001dbceb3577b1`) put
+  into the ONNX graph with `tools/band-cover/rebuild.py`; checked against the network by `coverParity.test.ts`.
+
 ## How the app uses it
 
 1. The whole recording, at 16 kHz, in 10 s windows (the middle halves kept), as for the piano models.
@@ -66,6 +75,31 @@ Version 2 (this file):
    beat tracker, then the bar phase of 4 or 3 beats with the most downbeat activation). With fewer than 8 beats
    the app's beat tracker and barline model are used instead.
 4. If it cannot run, the older band model and Cover v2 make the song.
+
+## Measurements of version 3 (2026-12-30)
+
+100 clips of 150 s from Lakh MIDI songs no model trained on and never scored before, through the app's cover code (Hard,
+each model with its own beats, note threshold 0.3). The rule was written before the test: nothing lost beyond 0.010
+(tune on top 0.015, bar lines 0.020), at least +0.050 with new voices, recorded singers not worse. Every part held. The
+owner had also picked the blend for both of two songs without knowing which version was which.
+
+| | Version 2 | Version 3 | Difference, 95 % range |
+|---|---|---|---|
+| Tune notes in the right hand (any octave) | 0.891 | 0.894 | +0.003 [-0.001, +0.007] |
+| Tune on top | 0.800 | 0.802 | +0.002 [-0.004, +0.008] |
+| Left hand on the bass pitch class | 0.742 | 0.745 | +0.003 [-0.001, +0.007] |
+| Chord root | 0.771 | 0.772 | +0.001 [-0.004, +0.006] |
+| Pitch-class note F (80 ms) | 0.774 | 0.774 | -0.000 [-0.002, +0.002] |
+| Chord-tone F | 0.900 | 0.902 | +0.002 [+0.001, +0.003] |
+| Bar lines (beat 1 F, 70 ms) | 0.769 | 0.764 | -0.005 [-0.047, +0.035] |
+| New voices singing the tune (92 songs): Easy follows them (any octave) | 0.641 | 0.733 | +0.093 [+0.078, +0.108] |
+| New voices: Hard plays their tune (any octave) | 0.759 | 0.875 | +0.116 [+0.099, +0.132] |
+| New voices: their tune on top (Hard) | 0.386 | 0.561 | +0.175 [+0.135, +0.213] |
+| VocalSet singers: Easy follows them (pitch class) | 0.429 | 0.443 | +0.014 [+0.009, +0.018] |
+| vocadito singers (25 mixes) | 0.277 | 0.300 | |
+
+The new voices are 20 LibriSpeech readers never heard in training, re-pitched the same way as in training, so real singers
+will gain less, as the two last rows show. Bar lines changed on only 10 of the 100 songs (4 better, 6 worse).
 
 ## Measurements of version 2 (2026-12-12)
 

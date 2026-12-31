@@ -24,6 +24,7 @@ Everything runs in the browser. Audio is transcribed on the user's device by a n
 | **Practice** | Speed 0.25×–2×, A–B looping, left/right/both hands, metronome, count-in, Web MIDI + computer-keyboard input, correct / wrong / missed scoring with timing, wait-for-me mode |
 | **Editing** | Select, marquee, move (time + pitch), resize, add, delete, hand assignment, velocity, transpose, quantize, snap grid, undo/redo, regenerate levels |
 | **Export** | Video MP4 (H.264/AAC) or WebM (VP9/Opus), 720p/1080p/1440p, 30/60 fps, 16:9 / 9:16 / 1:1, YouTube Ready & social presets, saved presets, section/full song, speed, volume, fades; a video of your hands under the falling notes (notes land on your real keys) or in a corner, with automatic sync; your watermark/link and logo; MIDI; WAV; sheet music PDF (A4 / Letter, vector); MusicXML 4.0 (MuseScore, Sibelius, Finale); project file |
+| **Backup** | My Library → Back up: every song in one file, with or without the original recordings, and back again on this or another device (only adds songs, never overwrites). The `.p2v` file is an ordinary ZIP: rename it to `.zip` to look inside (`src/lib/storage/backup.ts`) |
 | **Library** | Local library with thumbnails, search, filters, sorting, favorites, project import/export |
 
 ## Quick start

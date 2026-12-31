@@ -154,7 +154,9 @@ export const BAND_CONSTRAINED_MAX_SECONDS = 10 * 60;
  * by the owner to write a piano cover you can play: the tune on top in the right hand, the bass and chords in the
  * left (public/models/c1/README.md). Version 1 (2026-12-10) was trained from scratch on Slakh2100-redux (CC BY 4.0)
  * and POP909 (MIT); version 2 (2026-12-12) is version 1 trained further with fuller answer keys (nothing above the
- * tune) and more data: Lakh MIDI (CC BY 4.0) songs and VocalSet (CC BY 4.0) singers. It hears the whole recording
+ * tune) and more data: Lakh MIDI (CC BY 4.0) songs and VocalSet (CC BY 4.0) singers; version 3 (2026-12-30) is the
+ * weights halfway between version 2 and a further training with 251 LibriSpeech (CC BY 4.0) voices re-pitched to sing
+ * the tunes, so it follows a singer better. It hears the whole recording
  * (drums and singer included): its notes are the cover (music/modelCover.ts) and its beat outputs give the beats and
  * bar lines (music/c1Beats.ts). No non-commercial data; the weights are CC BY 4.0, separate from the AGPL code.
  * Thresholds: the band model's (onset 0.3).
@@ -163,7 +165,7 @@ export const COVER_MODEL: PianoModelInfo = {
   id: 'cover',
   label: 'Band model',
   path: 'models/c1/band-cover.fp16.onnx',
-  sha256: 'd4853984941a35bcbea59a8f10a56b5e63befab968eb28ce0187f57c37a263ac',
+  sha256: '3d88018e268a087499b482d2e188842f0a4191bedf2d6629f1c105b0f1ccb694',
   bytes: 6_086_775,
   // the cache name ends with the file's hash, so version 1 in a visitor's cache is dropped (worker.ts loadModel)
   cachePrefix: 'piano2vision-band-cover-',

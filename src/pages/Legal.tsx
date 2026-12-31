@@ -87,7 +87,7 @@ function Privacy() {
         </p>
         <p>
           The note finder, which listens to the music and writes out the notes, runs inside your browser too. We can’t see your songs (except ones you share), and we can’t get them back
-          for you if they are deleted. To keep a copy or move a song to another device, use <b>Export → Project file</b>.
+          for you if they are deleted. To keep a copy or move them to another device, use <b>My Library → Back up</b>. It saves a file on your device; nothing is uploaded.
         </p>
       </Part>
 
@@ -244,7 +244,7 @@ function Privacy() {
         </List>
         <p>
           Browsers can also clear a site’s storage on their own, for example when the device is low on space, or Safari when you haven’t used the
-          site for a while. Export project files of songs you want to keep.
+          site for a while. To be safe, save a backup now and then: <b>My Library → Back up</b>.
         </p>
       </Part>
 
@@ -279,7 +279,7 @@ function Terms() {
       <Part title="A free tool, provided as is">
         <p>
           {SITE_NAME} is free. It is provided “as is”, without any warranty: it may have bugs, lose data, change or stop at any time. As far as the law
-          allows, we are not responsible for any loss that comes from using it, including lost songs or recordings. Keep project files of work you
+          allows, we are not responsible for any loss that comes from using it, including lost songs or recordings. Keep a backup of work you
           care about.
         </p>
         <p>
