@@ -14,7 +14,10 @@ import { pageOf, type Sheet, type SheetPage } from './join';
 export interface FrameSource {
   /** seconds */
   duration: number;
-  /** the frames at these times (rising), in order; a frame that can't be had is left out */
+  /**
+   * the frames shown at these times (rising), in order, each with the time it began; a frame that can't be had, or
+   * is still the one before, is left out
+   */
   frames(times: readonly number[]): AsyncIterable<{ t: number; g: Gray }>;
 }
 
@@ -28,8 +31,11 @@ export interface TabRead {
   shown: [number, number][];
 }
 
-/** frames looked at per second */
+/** frames looked at per second, and in a long video (which would take a phone minutes) */
 export const FPS = 10;
+export const FPS_LONG = 7;
+/** seconds */
+const LONG = 150;
 const SPOTS = 12;
 /** a tab has at least this many numbers; fewer is something else with six lines (the strings of a guitar) */
 export const LEAST_NUMBERS = 8;
@@ -99,7 +105,8 @@ export async function readTab(src: FrameSource, run: RunDigits, onProgress: (f: 
   const s = await scout(src, run);
   if (!s) return null;
   onProgress(0.05);
-  const times = Array.from({ length: Math.max(1, Math.floor(src.duration * FPS)) }, (_, i) => i / FPS);
+  const fps = src.duration > LONG ? FPS_LONG : FPS;
+  const times = Array.from({ length: Math.max(1, Math.floor(src.duration * fps)) }, (_, i) => i / fps);
   const go = async (push: (g: Gray, t: number) => void) => {
     let i = 0;
     for await (const f of src.frames(times)) {
@@ -117,7 +124,7 @@ export async function readTab(src: FrameSource, run: RunDigits, onProgress: (f: 
       return { sheet: { pages: [pageOf(p, nums)], scroll: { edge: p.edge ?? [], view: r.view } }, kind: 'scroll', pages: 1, numbers: nums.length, shown: [[p.t0, p.t1]] };
     }
   }
-  const r = new PageReader(FPS, s.stave);
+  const r = new PageReader(fps, s.stave);
   await go((g, t) => r.push(g, t));
   const pages = r.finish(src.duration);
   const kept: SheetPage[] = [];

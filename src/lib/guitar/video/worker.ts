@@ -44,10 +44,15 @@ async function run(req: TabVideoRequest): Promise<void> {
       duration: end,
       async *frames(times) {
         const at = times.map((t) => Math.max(first, Math.min(end - 1e-3, t)));
-        let i = 0;
+        let last = -1;
         for await (const s of sink.samplesAtTimestamps(at)) {
-          const t = times[i++];
           if (!s) continue;
+          const t = Math.max(0, s.timestamp);
+          if (t <= last) {
+            s.close();
+            continue;
+          }
+          last = t;
           s.draw(ctx, 0, 0, w, h);
           s.close();
           const p = ctx.getImageData(0, 0, w, h).data;

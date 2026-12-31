@@ -177,6 +177,19 @@ describe('a scrolling tab', { timeout: 30_000 }, () => {
     };
     for (const [x, k] of notes.slice(2, 14)) expect(bright(x * 1.25, k)).toBeGreaterThan(170);
   });
+  it('the frames of a video are not evenly spaced', () => {
+    const notes = Array.from({ length: 30 }, (_, i): [number, number, number] => [300 + i * 60, (i * 5) % 6, SHAPES[i % 6]]);
+    const look = (t: number): Look => ({ at: notes.map(([x, k, s]): [number, number, number] => [Math.round(x - t * 100), k, s]) });
+    const r = new ScrollReader(findStaves(frame(look(0)))[0]);
+    // one or two tenths of a second apart
+    let t = 0;
+    for (let i = 0; i < 70; i++) {
+      r.push(frame(look(t), i + 1), t);
+      t = Math.round((t + (i % 3 === 0 ? 0.2 : 0.1)) * 10) / 10;
+    }
+    const e = r.finish()!.edge!;
+    for (const [at, x] of e) expect(Math.abs(x - e[0][1] - (at - e[0][0]) * 125)).toBeLessThan(6);
+  });
   it('a page that stands still is not scrolling', () => {
     const g = frame({ at: [[100, 2, SHAPES[1]]] });
     const r = new ScrollReader(findStaves(g)[0]);

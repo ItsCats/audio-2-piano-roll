@@ -56,9 +56,9 @@ interface Frame {
 export class ScrollReader {
   private stave: Stave | null = null;
   private frames: Frame[] = [];
-  /** [frame's time, how far it moved since the one before, how sure] */
-  private moves: { t: number; d: number; sure: number; mean: number | null }[] = [];
-  private moving: Gray[] = [];
+  /** per frame: its time, its pace since the one before (px a second), how sure, and the exact pace over APART frames */
+  private moves: { t: number; v: number; sure: number; mean: number | null }[] = [];
+  private moving: { t: number; g: Gray }[] = [];
   /** strips that go into the long one, with their times */
   private kept: { t: number; strip: Gray }[] = [];
   private lost = 0;
@@ -116,19 +116,22 @@ export class ScrollReader {
       }
     const now: Gray = { w, h, data: out };
     const m = this.moves;
-    const [d, sure] = this.moving.length ? shiftOf(this.moving[this.moving.length - 1], now) : [0, 0];
-    m.push({ t: f[i].t, d: 2 * d, sure, mean: null });
-    // once more against a frame farther back, near where the single steps add up to
+    const { t } = f[i];
+    const last = this.moving[this.moving.length - 1];
+    const [d, sure] = last ? shiftOf(last.g, now) : [0, 0];
+    // (frames are not evenly spaced in time: a pace, not a distance)
+    m.push({ t, v: last ? (2 * d) / (t - last.t) : 0, sure, mean: null });
+    // once more against a frame farther back, near where the pace says it should be
     if (this.moving.length === APART) {
-      const steps = m.slice(-APART).map((x) => x.d / 2);
-      const about = Math.round(APART * medianOf(Float32Array.from(steps)));
+      const from = this.moving[0];
+      const about = Math.round((medianOf(Float32Array.from(m.slice(-APART), (x) => x.v)) * (t - from.t)) / 2);
       if (about > 1 && about < 0.6 * w) {
-        const [far, s2] = shiftOf(this.moving[0], now, 4, about);
-        if (s2 > 0.25 && Math.abs(far - about) < 3.5) m[m.length - 1].mean = (2 * far) / APART;
+        const [far, s2] = shiftOf(from.g, now, 4, about);
+        if (s2 > 0.25 && Math.abs(far - about) < 3.5) m[m.length - 1].mean = (2 * far) / (t - from.t);
       }
       this.moving.shift();
     }
-    this.moving.push(now);
+    this.moving.push({ t, g: now });
   }
 
   /** The long strip, or null when the tab doesn't scroll after all. */
@@ -138,11 +141,12 @@ export class ScrollReader {
     const m = this.moves;
     const n = Math.min(m.length, this.kept.length);
     if (n < 15) return null;
-    const moved = m.slice(1, n).filter((x) => Math.abs(x.d) > 1 && x.sure > 0.2);
+    const step = medianOf(Float32Array.from(m.slice(1, n), (x, i) => x.t - m[i].t));
+    const moved = m.slice(1, n).filter((x) => Math.abs(x.v * step) > 1 && x.sure > 0.2);
     if (moved.length < 0.4 * n) return null;
-    const pace = medianOf(Float32Array.from(moved, (x) => x.d));
-    const good = (d: number) => Math.abs(d - pace) < Math.max(1, 0.35 * Math.abs(pace));
-    if (m.slice(1, n).filter((x) => good(x.d)).length < 0.5 * n || pace <= 0) return null;
+    const pace = medianOf(Float32Array.from(moved, (x) => x.v));
+    const good = (v: number) => Math.abs(v - pace) < Math.max(1 / step, 0.35 * Math.abs(pace));
+    if (m.slice(1, n).filter((x) => good(x.v)).length < 0.5 * n || pace <= 0) return null;
     // the pace at every frame: the means over the stretches that cover it; without any, like its neighbours
     const pace1 = new Float32Array(n);
     for (let i = 1; i < n; i++) {
@@ -155,12 +159,12 @@ export class ScrollReader {
     // where the picture's left edge is on the long strip
     const edge = new Float32Array(n);
     for (let i = 1; i < n; i++) {
-      let d = pace1[i];
-      if (!(d > 0)) {
+      let v = pace1[i];
+      if (!(v > 0)) {
         const near = pace1.slice(Math.max(1, i - 12), i + 13).filter((x) => x > 0);
-        d = near.length ? medianOf(near) : usual;
+        v = near.length ? medianOf(near) : usual;
       }
-      edge[i] = edge[i - 1] + d;
+      edge[i] = edge[i - 1] + v * (m[i].t - m[i - 1].t);
     }
     const { w, h } = this.kept[0].strip;
     const W = Math.ceil(edge[n - 1]) + w;
