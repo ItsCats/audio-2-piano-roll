@@ -17,6 +17,7 @@ import type { Song, SongSource, TranscriptionInfo } from '../music/types';
 import type { GuitarNote, GuitarPart, GuitarSound, NoteHow } from './types';
 import type { NoteExpression } from './transcribe/expression';
 import { STANDARD_TUNING } from './tuning';
+import { WavWriter } from '../audio/wav';
 import { assignFingers } from './fingering';
 import { guitarToPiano } from './convert';
 import { GUITAR_SAMPLE_RATE, retuneNotes, retunePlan, runGuitarModel, type GuitarModelSlot, type RawGuitarNote } from './transcribe';
@@ -50,6 +51,8 @@ export interface GuitarImportResult {
   capo: number;
   /** the most common note under a standard low E the recording has, when there are clearly some (null: none) */
   lowNote: number | null;
+  /** a full song's guitar on its own (WAV): what the notes were read from */
+  track?: Blob;
   /** a "Guitar only" recording that sounds like a full band (bass or drums): the tab suggests "Full song" */
   band: boolean;
 }
@@ -138,6 +141,15 @@ export function velocityOf(db: number): number {
   return Math.round(Math.sqrt(Math.max(0.01, (gain - 0.25) / 0.75)) * 100) / 100;
 }
 
+/** The separated guitar as a file, its loudest peak brought up (a guitar deep in a mix comes out quiet), at most four times. */
+export function monoWav(audio: Float32Array, sampleRate: number): Blob {
+  let peak = 0;
+  for (let i = 0; i < audio.length; i++) peak = Math.max(peak, Math.abs(audio[i]));
+  const w = new WavWriter(sampleRate, 1);
+  w.appendMono(audio, Math.min(4, 0.89 / Math.max(peak, 1e-4)));
+  return w.finish();
+}
+
 export async function transcribeGuitar(blob: Blob, opts: GuitarImportOptions): Promise<GuitarImportResult> {
   const { signal, onProgress } = opts;
   const t0 = performance.now();
@@ -152,6 +164,7 @@ export async function transcribeGuitar(blob: Blob, opts: GuitarImportOptions): P
   }
   let audio: Float32Array = mixToMono(buf);
   let separation: GuitarImportResult['separation'];
+  let track: Blob | undefined;
   if (opts.input === 'mix') {
     const plan = separationPlan(duration, separationSupport(duration));
     if (plan.warning) warnings.push(plan.warning);
@@ -166,6 +179,7 @@ export async function transcribeGuitar(blob: Blob, opts: GuitarImportOptions): P
         const part = pianoPartStem(sep);
         if (pianoPartEmpty(part.audio, audio)) throw new Error(GUITAR_EMPTY);
         audio = part.audio;
+        track = monoWav(audio, sep.sampleRate);
         separation = { engine: sep.engine, vocals: false, singing: sep.vocalPresence.present, bassRemoved: part.bassRemoved, ms: Math.round(sep.ms), ...(sep.threads ? { threads: sep.threads } : {}) };
       } catch (err) {
         if (signal?.aborted || (err as Error)?.name === 'AbortError') throw err;
@@ -210,6 +224,7 @@ export async function transcribeGuitar(blob: Blob, opts: GuitarImportOptions): P
     input: opts.input,
     warnings,
     ...(separation ? { separation } : {}),
+    ...(track ? { track } : {}),
     ms: performance.now() - t0,
     modelMs: performance.now() - tm,
     tuning: [...plan.tuning],

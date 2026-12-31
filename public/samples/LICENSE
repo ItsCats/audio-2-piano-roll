@@ -32,17 +32,19 @@ Public Domain Dedication: https://creativecommons.org/publicdomain/zero/1.0/
 The files in upright/ use one of its two velocity layers, trimmed, faded and converted to MP3.
 
 
-guitar/clean, guitar/crunch, guitar/distorted  -  FSBS Electric Guitar
-----------------------------------------------------------------------
+guitar/strings  -  EGFxSet, clean Stratocaster
+----------------------------------------------
 
-FSBS Electric Guitar Clean #1, Distorted #1 and Distorted #2 by the FreePats project.
-Source: https://freepats.zenvoid.org/ElectricGuitar/
+EGFxSet by Hegel Pedroza, Gerardo Meza and Iran R. Roman.
+Source: https://zenodo.org/records/7044411
 
-Dedicated to the public domain under the Creative Commons CC0 1.0 Universal
-Public Domain Dedication: https://creativecommons.org/publicdomain/zero/1.0/
+Licensed under the Creative Commons Attribution 4.0 International License (CC BY 4.0).
+To view a copy of this licence, visit https://creativecommons.org/licenses/by/4.0/
+(full legal code: https://creativecommons.org/licenses/by/4.0/legalcode).
 
-The files are a selection of its takes, one channel, trimmed, faded, loudness-matched and
-converted to MP3 (the crunch and distorted ones also fade and darken as they ring).
+The files in guitar/strings/ are a modified version of its "Clean, Middle-Neck" notes: hum and
+hiss removed, trimmed, faded, loudness-matched and converted to MP3. The authors do not endorse
+Piano2Vision or these changes.
 
 
 guitar/acoustic  -  MuseScore_General.sf2, preset "Steel Guitar"

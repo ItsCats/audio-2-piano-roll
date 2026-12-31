@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { Song } from '../../src/lib/music/types';
 import { demoSong } from '../../src/lib/songs';
 import { backupFileName, makeBackup, restoreBackup } from '../../src/lib/storage/backup';
-import { addStoredSong, deleteSong, getAudioRecord, getOtherVersion, getSong, getStoredSong, listSummaries, otherKey, recordingBytes, saveAudio, saveHandVideoBlob, saveSong, type StoredOther } from '../../src/lib/storage/db';
+import { addStoredSong, deleteSong, getAudioRecord, getGuitarTrack, getOtherVersion, getSong, getStoredSong, listSummaries, otherKey, recordingBytes, saveAudio, saveGuitarTrack, saveHandVideoBlob, saveSong, type StoredOther } from '../../src/lib/storage/db';
 import { crc32, readZip, writeZip } from '../../src/lib/storage/zipStore';
 
 const bytes = (n: number, seed = 1) => Uint8Array.from({ length: n }, (_, i) => (i * 31 + seed * 7) & 255);
@@ -16,6 +16,7 @@ const all = { recordings: true, now: new Date(2026, 11, 30, 12) };
 async function library() {
   await saveSong(song('a-1', 'Näktergal 夜 / live', { hasAudio: true, hasPosteriors: true, favorite: true }));
   await saveAudio('a-1', new Blob([bytes(100_000)], { type: 'audio/mpeg' }), 'My Song.final.MP3');
+  await saveGuitarTrack('a-1', new Blob([bytes(3000, 3)], { type: 'audio/wav' }));
   await saveHandVideoBlob('a-1', new Blob([bytes(5000, 2)], { type: 'video/mp4' }), 'hands.mp4');
   const old: StoredOther = { ...song('a-1', 'old notes'), otherVersion: { role: 'older', at: 5 } };
   await deleteSong('x');
@@ -49,7 +50,7 @@ describe('library backup', () => {
   it('brings back every song with its recording, hands video and other version', async () => {
     await library();
     const before = { a: await getSong('a-1'), b: await getSong('b-2') };
-    expect(await recordingBytes()).toBe(105_000);
+    expect(await recordingBytes()).toBe(108_000);
     const seen: number[] = [];
     const { file, songs } = await makeBackup({ ...all, onProgress: (p) => seen.push(p.fraction) });
     expect(songs).toBe(2);
@@ -65,6 +66,10 @@ describe('library backup', () => {
     expect([rec.name, rec.type]).toEqual(['My Song.final.MP3', 'audio/mpeg']);
     expect(await same(rec.blob, bytes(100_000))).toBe(true);
     expect(await same((await getStoredSong('a-1'))!.hands!.blob, bytes(5000, 2))).toBe(true);
+    expect(await same(await getGuitarTrack('a-1'), bytes(3000, 3))).toBe(true);
+    await deleteSong('a-1');
+    expect(await getGuitarTrack('a-1')).toBeUndefined();
+    await restoreBackup(file);
     expect((await getOtherVersion('a-1'))).toMatchObject({ id: otherKey('a-1'), title: 'old notes', otherVersion: { role: 'older', at: 5 } });
     expect((await listSummaries()).map((s) => s.id).sort()).toEqual(['a-1', 'b-2']);
   });
@@ -86,6 +91,7 @@ describe('library backup', () => {
     await restoreBackup(file);
     expect((await getSong('a-1'))!.hasAudio).toBe(false);
     expect(await getAudioRecord('a-1')).toBeUndefined();
+    expect(await getGuitarTrack('a-1')).toBeUndefined();
   });
 
   it('a damaged recording leaves only that song out', async () => {

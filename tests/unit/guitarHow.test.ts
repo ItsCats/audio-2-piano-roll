@@ -4,6 +4,7 @@ import { CENTS_STEP, ENV_STEP, measureExpression, type HeardNote } from '../../s
 import { heardLength, notesFromModel, velocityOf } from '../../src/lib/guitar/importGuitar';
 import { needsHearing, withHeard } from '../../src/lib/guitar/hear';
 import { sanitizeGuitarData } from '../../src/lib/guitar/sanitize';
+import type { GuitarSound } from '../../src/lib/guitar/types';
 import { GuitarSynth } from '../../src/lib/guitar/synth';
 import type { GuitarPart } from '../../src/lib/guitar/types';
 
@@ -177,9 +178,9 @@ describe('the guitar sound follows it', () => {
     };
     return { sources, ctx: new Proxy(ctx, { get: (o, k) => (k in o ? (o as Record<string, unknown>)[k as string] : () => node()) }) };
   }
-  const make = (speed = 1) => {
+  const make = (speed = 1, sound: GuitarSound = 'clean') => {
     const { ctx, sources } = fake();
-    const s = new GuitarSynth(ctx as unknown as AudioContext, {} as AudioNode, 0);
+    const s = new GuitarSynth(ctx as unknown as AudioContext, {} as AudioNode, 0, sound);
     s.speed = () => speed;
     sources.length = 0;
     return { s, sources };
@@ -187,7 +188,7 @@ describe('the guitar sound follows it', () => {
 
   it('vibrato and fade in song time: at half speed they take twice as long', () => {
     for (const speed of [1, 0.5]) {
-      const { s, sources } = make(speed);
+      const { s, sources } = make(speed, 'acoustic');
       s.setStrings([{ id: 1, string: 1, midi: 64, start: 0, dur: 1, how: { env: [0, -3, -6], cents: [0, 0, 100] } }], false);
       s.noteOn(64, 0.8, 1, 1);
       const [, v, t] = sources[0].rate.filter((e) => e[0] === 'ramp').at(-1)!;
@@ -195,6 +196,14 @@ describe('the guitar sound follows it', () => {
       expect(t).toBeCloseTo(1 + (2 * CENTS_STEP) / speed);
       expect(sources[0].gain.filter((e) => e[0] === 'ramp').at(-1)![2]).toBeCloseTo(1 + (2 * ENV_STEP) / speed);
     }
+  });
+
+  it('an electric string follows the pitch but keeps its own fade', () => {
+    const { s, sources } = make();
+    s.setStrings([{ id: 1, string: 1, midi: 64, start: 0, dur: 1, how: { env: [0, -3, -6], cents: [0, 0, 100] } }], false);
+    s.noteOn(64, 0.8, 1, 1);
+    expect(1200 * Math.log2(sources[0].rate.filter((e) => e[0] === 'ramp').at(-1)![1])).toBeCloseTo(100, 0);
+    expect(sources[0].gain.filter((e) => e[0] === 'ramp')).toEqual([]);
   });
 
   it('a hammer-on goes on from the ringing string; without the note before it is played on its own', () => {

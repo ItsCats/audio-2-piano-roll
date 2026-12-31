@@ -5,7 +5,7 @@
  *   backup.json              { format, version, exportedAt, songs: [{ song, other?, recording?, hands? }] } (paths)
  *   songs/001 Title/song.json        the song as it is stored: notes, levels, edits, sheet, guitar part
  *   songs/001 Title/other.json       its other version, kept by "Analyze again"
- *   songs/001 Title/<recording>      the original audio or video, and a hands video added later (both optional)
+ *   songs/001 Title/<recording>      the original audio or video, its guitar on its own, a hands video added later (all optional)
  *
  * Not in it: settings, backgrounds, share links' delete codes, and the note finder's raw output (large; "Analyze again"
  * makes it anew from the recording). Restoring only adds songs: one that is already here is never changed.
@@ -30,6 +30,7 @@ interface Entry {
   song: string;
   other?: string;
   recording?: FileRef;
+  guitar?: FileRef;
   hands?: FileRef & { addedAt: number };
 }
 interface Manifest {
@@ -80,6 +81,11 @@ export async function makeBackup(opts: RunOptions & { recordings: boolean; now?:
     if (rec) {
       entry.recording = { path: `${dir}/recording${ending(rec.name)}`, name: rec.name, type: rec.type };
       files.push({ name: entry.recording.path, data: rec.blob });
+    }
+    const guitar = opts.recordings ? s.guitarTrack : undefined;
+    if (guitar) {
+      entry.guitar = { path: `${dir}/guitar only${ending(guitar.name)}`, name: guitar.name, type: guitar.type };
+      files.push({ name: entry.guitar.path, data: guitar.blob });
     }
     if (hands) {
       entry.hands = { path: `${dir}/hands video${ending(hands.name)}`, name: hands.name, type: hands.type, addedAt: hands.addedAt };
@@ -176,6 +182,7 @@ export async function restoreBackup(file: Blob, opts: RunOptions = {}): Promise<
       }
       const media = async (r: FileRef) => ({ blob: (await read(r.path, Infinity, step)).slice(0, undefined, str(r.type) ? r.type : ''), name: str(r.name) ? r.name : 'recording', type: str(r.type) ? r.type : '' });
       if (e.recording) rec.audio = await media(e.recording);
+      if (e.guitar) rec.guitarTrack = await media(e.guitar);
       if (e.hands) {
         const h = await media(e.hands);
         rec.hands = { ...h, size: h.blob.size, addedAt: Number(e.hands.addedAt) || Date.now() };

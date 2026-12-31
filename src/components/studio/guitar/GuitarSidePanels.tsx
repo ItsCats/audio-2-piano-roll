@@ -7,7 +7,7 @@ import { say } from '../../../i18n';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
-import { Badge, Button, Section, Segmented, Select, Slider } from '../../ui';
+import { Badge, Button, Section, Segmented, Select, Slider, Toggle } from '../../ui';
 import { useStudio } from '../../../state/studioStore';
 import { useGuitarUi, type GuitarSource } from '../../../state/guitarUi';
 import { activePart, partSound } from '../../../lib/guitar/sanitize';
@@ -26,22 +26,31 @@ export function GuitarSoundPanel() {
   const ui = useGuitarUi();
   const part = activePart(song?.guitar);
   if (!song || !part) return null;
+  const hasTrack = ui.trackOf === song.id;
+  const source = ui.source === 'track' && !hasTrack ? 'original' : ui.source;
   return (
     <div>
       {song.hasAudio && (
         <Section title="What plays">
           <Segmented<GuitarSource>
             ariaLabel="What plays"
-            value={ui.source}
+            value={source}
             onChange={(source) => ui.set({ source })}
             options={[
               { value: 'original', label: 'Original' },
-              { value: 'guitar', label: 'Guitar' },
+              ...(hasTrack ? [{ value: 'track' as const, label: 'Just guitar' }] : []),
+              { value: 'guitar', label: 'Tab notes' },
               { value: 'both', label: 'Both' },
             ]}
           />
           <p className="text-[11.5px] text-ink-400">
-            {ui.source === 'original' ? 'Your recording. It keeps its pitch when you slow it down.' : ui.source === 'guitar' ? 'Only the notes of the tab, with the sound below.' : 'The tab’s notes over your recording: a good way to hear wrong notes.'}
+            {source === 'original'
+              ? 'Your recording. It keeps its pitch when you slow it down.'
+              : source === 'track'
+                ? 'The real guitar from your recording, with the drums, bass and singing taken out. Other instruments can still be in it.'
+                : source === 'guitar'
+                  ? 'Only the notes of the tab, with the sound below.'
+                  : 'The tab’s notes over your recording: a good way to hear wrong notes.'}
           </p>
         </Section>
       )}
@@ -56,6 +65,9 @@ export function GuitarSoundPanel() {
           {(GUITAR_SOUND_OPTIONS.find((o) => o.value === partSound(part)) ?? GUITAR_SOUND_OPTIONS[1]).hint}
           {' Real recorded guitar notes.'}
         </p>
+        {song.hasAudio && part.source.kind === 'transcribed' && (hasTrack || part.source.input === 'guitar') && (
+          <Toggle label="Sound like the recording" hint="Matches the tone to the guitar in your song" checked={ui.matchTone} onChange={(matchTone) => ui.set({ matchTone })} />
+        )}
         <Slider label="Volume" value={ui.volume} min={0} max={1} step={0.05} onChange={(volume) => ui.set({ volume })} format={(v) => `${Math.round(v * 100)}%`} />
       </Section>
     </div>

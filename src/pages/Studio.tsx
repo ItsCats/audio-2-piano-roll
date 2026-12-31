@@ -51,7 +51,7 @@ import { SoundPanel } from '../components/studio/panels/SoundPanel';
 import { PracticePanel } from '../components/studio/panels/PracticePanel';
 import { ArrangementPanel } from '../components/studio/panels/ArrangementPanel';
 import { Badge, Button, EmptyState, IconButton, Modal, ProgressBar, Segmented, cn } from '../components/ui';
-import { getAudio } from '../lib/storage/db';
+import { getAudio, getGuitarTrack } from '../lib/storage/db';
 import { downloadBlob, downloadMidi, downloadMusicXml, exportProject, renderWav, safeFileName } from '../lib/export/downloads';
 import { showExportNoticeOnce } from '../lib/exportNotice';
 import { countExport } from '../lib/countUse';
@@ -398,6 +398,8 @@ function usePlayerSync() {
   const guitarSource = useGuitarUi((s) => s.source);
   // the song's recording is attached to the player (it takes a moment to read)
   const [recording, setRecording] = useState<string | null>(null);
+  // and its guitar on its own, when the import kept it (a full song)
+  const [tracks, setTracks] = useState<{ song: string; original: Blob; guitar?: Blob } | null>(null);
   const guitar = guitarShown(song, guitarView) ? song!.guitar : undefined;
   const [voice, setVoice] = useState<GuitarStudioVoice | null>(null);
   const wantVoice = !!guitar;
@@ -452,10 +454,13 @@ function usePlayerSync() {
     player.seek(0);
     player.setOriginalAudio(null);
     setRecording(null);
+    setTracks(null);
+    useGuitarUi.getState().setTrackOf(null);
     if (hasAudio)
-      void getAudio(s.id).then((blob) => {
-        if (!blob || useStudio.getState().song?.id !== s.id) return;
-        player.setOriginalAudio(blob);
+      void Promise.all([getAudio(s.id), s.guitar ? getGuitarTrack(s.id).catch(() => undefined) : undefined]).then(([original, guitar]) => {
+        if (!original || useStudio.getState().song?.id !== s.id) return;
+        setTracks({ song: s.id, original, ...(guitar ? { guitar } : {}) });
+        useGuitarUi.getState().setTrackOf(guitar ? s.id : null);
         setRecording(s.id);
       });
     useTransport.setState({ loop: null, loopEnabled: false });
@@ -473,15 +478,20 @@ function usePlayerSync() {
       player.setVoice(null);
     }
   }, [arr, guitar, voice]);
+  // which of them the player has: the guitar on its own only while the Guitar view plays it
+  const attached = !tracks || tracks.song !== songId ? null : guitar && guitarSource === 'track' && tracks.guitar ? tracks.guitar : tracks.original;
+  useEffect(() => {
+    if (attached) getPlayer().setOriginalAudio(attached);
+  }, [attached]);
   // the Guitar view plays the recording, the guitar sound or both; without a recording always the guitar sound
   const hasRecording = !!songId && recording === songId;
   useEffect(() => {
     const plays = guitar && hasRecording ? guitarSource : 'guitar';
-    voice?.setVolume(plays === 'original' ? 0 : guitarVolume);
+    voice?.setVolume(plays === 'original' || plays === 'track' ? 0 : guitarVolume);
     getPlayer().setOriginalMix(guitar ? (plays === 'guitar' ? 0 : guitarVolume) : null);
   }, [voice, guitarVolume, guitarSource, hasRecording, guitar, audioBuild]);
   // a tab made before the guitar sound followed the recording: listened to once, when that sound is first wanted
-  const wantsHow = !!guitar && hasRecording && guitarSource !== 'original';
+  const wantsHow = !!guitar && hasRecording && guitarSource !== 'original' && guitarSource !== 'track';
   useEffect(() => {
     if (!wantsHow || !songId) return;
     const stop = new AbortController();
@@ -496,6 +506,37 @@ function usePlayerSync() {
     });
     return () => stop.abort();
   }, [wantsHow, songId]);
+  // the guitar sound takes on the tone of the guitar in the recording (its guitar on its own, or a recording of only a
+  // guitar): measured once for each sound, when it is first heard
+  const matchTone = useGuitarUi((s) => s.matchTone);
+  const part = guitar?.parts.find((p) => p.id === guitar.active) ?? guitar?.parts[0];
+  const partId = part?.id;
+  const sound = part?.sound ?? 'clean';
+  const tones = song?.guitarTone;
+  const measured = !!(partId && tones?.[partId]?.[sound]);
+  const alone = tracks?.song !== songId ? undefined : (tracks?.guitar ?? (part?.source.kind === 'transcribed' && part.source.input === 'guitar' ? tracks?.original : undefined));
+  useEffect(() => {
+    if (!voice) return;
+    let gone = false;
+    void loadGuitar().then((m) => !gone && voice.setTone(matchTone && partId ? m.toneOf(tones, partId, sound) : null));
+    return () => {
+      gone = true;
+    };
+  }, [voice, matchTone, tones, partId, sound]);
+  const wantsTone = !!voice && wantsHow && matchTone && !measured && !!alone;
+  useEffect(() => {
+    if (!wantsTone || !alone || !songId || !partId) return;
+    const stop = new AbortController();
+    void loadGuitar().then(async (m) => {
+      const p = useStudio.getState().song?.guitar?.parts.find((x) => x.id === partId);
+      const tone = p && !stop.signal.aborted && (await m.matchTone(alone, p, sound, stop.signal));
+      const now = useStudio.getState().song;
+      if (!tone || stop.signal.aborted || now?.id !== songId) return;
+      // (not part of what undo restores, so the undo history stays)
+      useStudio.getState().updateSong({ guitarTone: { ...now.guitarTone, [partId]: { ...now.guitarTone?.[partId], [sound]: tone } } });
+    });
+    return () => stop.abort();
+  }, [wantsTone, alone, songId, partId, sound]);
   useEffect(() => () => getPlayer().setOriginalMix(null), []);
 
   // time-signature changes on the sheet: the metronome accents the sheet's bar lines

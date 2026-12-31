@@ -12,11 +12,14 @@ import { guitarPlayNotes } from '../../../lib/guitar/convert';
 export { GuitarView } from './GuitarView';
 export { GuitarPanel } from './GuitarPanel';
 export { hearHow, needsHearing } from '../../../lib/guitar/hear';
+export { matchTone, toneOf } from '../../../lib/guitar/tone';
 export { GuitarSoundPanel, GuitarSongPanel } from './GuitarSidePanels';
 
 export interface GuitarStudioVoice extends PlayerVoice {
   setVolume(v: number): void;
   dispose(): void;
+  /** the equalizer that matches the recording's guitar (null: the sound's own tone) */
+  setTone(tone: readonly number[] | null): void;
   /** The notes the player schedules for the active part (and the synth learns their strings and the part's sound). */
   playNotes(g: SongGuitar): Note[];
 }
