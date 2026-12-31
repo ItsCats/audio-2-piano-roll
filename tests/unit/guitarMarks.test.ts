@@ -9,7 +9,7 @@ import { addMessages, setLang } from '../../src/i18n';
 import { keyOf } from '../../src/i18n/format';
 import * as at from '@coderline/alphatab/core';
 import { noteBefore, playedAs, reachedFrom, vibratoCents } from '../../src/lib/guitar/playing';
-import { KINDS, findMarks, giveMarks, runsOf, standsAlone, type Kind, type Run, type RunMarks } from '../../src/lib/guitar/video/marks';
+import { KINDS, findMarks, giveMarks, isSlide, runsOf, standsAlone, type Kind, type Run, type RunMarks } from '../../src/lib/guitar/video/marks';
 import { HEAD } from '../../src/lib/guitar/video/strip';
 import { MUTED, type ReadNumber } from '../../src/lib/guitar/video/digits';
 import { notesFromTab } from '../../src/lib/guitar/video/notes';
@@ -146,6 +146,22 @@ describe('giving marks to numbers', () => {
     for (const x0 of [40, 53, 66, 79, 92, 105, 118, 131, 300]) for (let y = 26; y < 38; y++) for (let x = x0; x < x0 + 10; x++) band[y * w + x] = 3;
     expect(standsAlone(band, w, { a: 80, b: 88, p: 0.9 })).toBe(false);
     expect(standsAlone(band, w, { a: 300, b: 308, p: 0.9 })).toBe(true);
+  });
+  it('a slide line slants; a flat bit of string between two numbers does not', () => {
+    const w = 100;
+    const flat = new Float32Array(64 * w);
+    const line = new Float32Array(64 * w);
+    for (let x = 40; x < 60; x++)
+      for (let d = 0; d < 2; d++) {
+        flat[(31 + d) * w + x] = 3;
+        line[(36 - Math.floor((x - 40) / 2) + d) * w + x] = 3;
+      }
+    const r = { a: 40, b: 60, p: 0.8 };
+    expect([isSlide(flat, w, r, 1), isSlide(line, w, r, 1), isSlide(line, w, r, -1)]).toEqual([false, true, false]);
+    // dark on light too
+    expect(isSlide(line.map((v) => -v), w, r, 1)).toBe(true);
+    // hardly room to see it, but very sure
+    expect(isSlide(flat, w, { ...r, p: 0.95 }, 1)).toBe(true);
   });
   it('a long strip is read in overlapping parts', async () => {
     const w = 2600;

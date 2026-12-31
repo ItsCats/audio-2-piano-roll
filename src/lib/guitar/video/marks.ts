@@ -79,8 +79,57 @@ export async function findMarks(tall: Gray, strings: number, run: RunMarks): Pro
     const found = Object.fromEntries(KINDS.map((k, q) => [k, runsOf(p.subarray(q * cols, (q + 1) * cols))])) as Record<Kind, Run[]>;
     // a letter or a wave in the middle of a word (a title, somebody's name) is none
     if (i < HEAD) for (const k of ALONE) if (found[k].length) found[k] = found[k].filter((r) => standsAlone(bands[i], tall.w, r));
+    // (the bit of string between two numbers can look like a slide line, but it is flat)
+    else for (const k of ['slide_up', 'slide_down'] as const) if (found[k].length) found[k] = found[k].filter((r) => isSlide(bands[i], tall.w, r, k === 'slide_up' ? 1 : -1));
     return found;
   });
+}
+
+/** the least `rise` of a slide line (px) */
+const SLANT = 0.7;
+/** this sure, it is one even where the slant can't be seen (squeezed between two numbers) */
+const SURE_SLIDE = 0.88;
+
+/** A slide line, going up or down as it was read, and not a flat bit of string or nothing at all. */
+export const isSlide = (band: Float32Array, w: number, r: Run, up: 1 | -1): boolean => r.p >= SURE_SLIDE || rise(band, w, r) * up >= SLANT;
+
+/** How far a line in a run climbs from left to right (px, less than 0: falls). The columns with a number in them don't count. */
+function rise(band: Float32Array, w: number, r: Run): number {
+  const a = Math.max(0, r.a - 2);
+  const b = Math.min(w, r.b + 2);
+  const mid0 = MARK_BAND / 2;
+  // light on dark or dark on light
+  let sign = 0;
+  for (let y = mid0 - 9; y < mid0 + 9; y++) for (let x = a; x < b; x++) sign += band[y * w + x] ** 3;
+  sign = Math.sign(sign) || 1;
+  let n = 0;
+  let sx = 0;
+  let sy = 0;
+  let sxx = 0;
+  let sxy = 0;
+  for (let x = a; x < b; x++) {
+    let most = 0;
+    for (let y = mid0 - 10; y <= mid0 + 10; y++) most = Math.max(most, sign * band[y * w + x]);
+    if (most < 0.6) continue;
+    let ink = 0;
+    let at = 0;
+    let rows = 0;
+    for (let y = mid0 - 10; y <= mid0 + 10; y++) {
+      const v = sign * band[y * w + x];
+      if (v < 0.4 * most) continue;
+      rows++;
+      ink += v;
+      at += v * (mid0 - y);
+    }
+    if (rows > 8) continue;
+    n++;
+    sx += x;
+    sy += at / ink;
+    sxx += x * x;
+    sxy += (x * at) / ink;
+  }
+  const d = n * sxx - sx * sx;
+  return n >= 7 && d > 0 ? ((n * sxy - sx * sy) / d) * (n - 1) : 0;
 }
 
 const ALONE: readonly Kind[] = ['wave', 'h', 'p', 's', 't'];
