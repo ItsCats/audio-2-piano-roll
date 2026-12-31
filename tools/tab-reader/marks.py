@@ -5,22 +5,46 @@ import io,sys,numpy as np; from PIL import Image,ImageDraw,ImageFont; from scipy
 import draw as D
 SP,W=20,640; C=W//4; HEAD=4; BH=64; UP=HEAD+2
 KINDS=['slur','slide_up','slide_down','bend','release','wave','h','p','s','b','r','t','full','half','more','quarter']; K=len(KINDS); ID={k:i for i,k in enumerate(KINDS)}
+def score(rng,I,d,u,w,y0,ink,B,lin,lw):
+    """a line of sheet music over the tab, often cut off at the top: notes with stems, beams and flags, ties, slurs, rests, signs"""
+    q=u*rng.uniform(.45,.95); bot=y0-u*rng.uniform(1.6,6.8); c=B+(ink-B)*rng.uniform(.6,1); th=max(1,int(q*rng.uniform(.08,.16))); bt=q*rng.uniform(.35,.6); st=q*rng.uniform(2.6,3.6)
+    for k in range(5): d.line([(0,bot-k*q),(w,bot-k*q)],fill=lin,width=lw)
+    try: g=ImageFont.truetype(D.D+'fonts/Bravura.otf',max(8,int(4*q)))
+    except OSError: g=None
+    sign=lambda x,y,code:g and d.text((x,y),chr(code),font=g,fill=c,anchor='ls')
+    def head(x,y,hollow):
+        if hollow: d.ellipse([x-q*.6,y-q*.42,x+q*.6,y+q*.42],outline=c,width=max(1,int(q*.16)))
+        else: d.ellipse([x-q*.6,y-q*.42,x+q*.6,y+q*.42],fill=c)
+    x=rng.uniform(0,2)*u; step=u*rng.uniform(.9,2.6); down=rng.random()<.6
+    while x<w:
+        r=rng.random()
+        if r<.12: sign(x,bot-2*q,int(rng.choice([0xE4E3,0xE4E4,0xE4E5,0xE4E6,0xE4E7]))); x+=step; continue
+        if r<.17: d.line([(x,bot-4*q),(x,bot)],fill=c,width=th); x+=step*.7; continue
+        m=int(rng.choice([1,2,2,4,4,4,3])); lev=int(rng.integers(-3,11)); dn=down if rng.random()<.85 else not down; N=[]
+        for i in range(m):
+            lev=int(np.clip(lev+rng.integers(-2,3),-5,12)); ys=[bot-lev*q/2]; rng.random()<.3 and ys.append(ys[0]-q*rng.choice([1,1.5,2,2.5,3])); N.append((x+i*step,ys))
+        hollow=m==1 and rng.random()<.35
+        for X,ys in N:
+            for y in ys:
+                head(X,y,hollow); rng.random()<.08 and sign(X-q*1.7,y,int(rng.choice([0xE260,0xE261,0xE262])))
+        if dn: e0=max(max(ys) for _,ys in N)+st; X=lambda v:v-q*.55
+        else: e0=min(min(ys) for _,ys in N)-st; X=lambda v:v+q*.55
+        sl=rng.uniform(-.25,.25)*q if m>1 and rng.random()<.6 else 0; ey=lambda i:e0+sl*i; sgn=-1 if dn else 1
+        for i,(v,ys) in enumerate(N): (m>1 or rng.random()<.9) and d.line([(X(v),min(ys) if dn else max(ys)),(X(v),ey(i))],fill=c,width=th)
+        if m>1:
+            for b in range(int(rng.choice([1,1,2,2,3]))): o=sgn*b*bt*1.7; d.polygon([(X(N[0][0]),ey(0)+o-bt/2),(X(N[-1][0]),ey(m-1)+o-bt/2),(X(N[-1][0]),ey(m-1)+o+bt/2),(X(N[0][0]),ey(0)+o+bt/2)],fill=c)
+        elif rng.random()<.4 and not hollow: sign(X(N[0][0]),ey(0),0xE241 if dn else 0xE240)
+        if rng.random()<.3:      # a tie or a slur
+            a,b=N[0][0],N[-1][0] if m>1 and rng.random()<.6 else N[0][0]+step; y=(min(N[0][1])-q*.7) if dn else (max(N[0][1])+q*.7); t=np.linspace(0,1,20); d.line(list(zip(a+(b-a)*t,y-(1 if dn else -1)*q*rng.uniform(.5,1.2)*4*t*(1-t))),fill=c,width=max(1,int(q*.13)))
+        x=N[-1][0]+step*rng.uniform(.8,1.6)
 def draw(rng,fonts):
     n=int(rng.choice([6,6,6,6,6,6,6,4,5,7])); s=float(rng.uniform(9,17) if rng.random()<.35 else np.exp(rng.uniform(np.log(9),np.log(46)))); ss=2 if s<26 else 1; u=s*ss; H=int((n-1+UP+2)*u); w=int((W/SP+3)*u); y0=UP*u; dark=rng.random()<.55
     I=Image.fromarray(D.bg(rng,H,w,dark)); d=ImageDraw.Draw(I); ink=rng.uniform(170,255) if dark else rng.uniform(0,95); B=float(np.mean(I)); mix=lambda a,b:B+(ink-B)*rng.uniform(a,b); lin=mix(.18,1); lw=max(1,int(round(u*rng.uniform(.02,.1)))); ys=[y0+k*u for k in range(n)]; M=[]      # M: (row, kind, x1, x2)
     for y in ys: d.line([(0,y),(w,y)],fill=lin,width=lw)
     fh=rng.uniform(.5,1.1); F=D.font(rng,fonts,max(5,fh*u*1.36)); small=D.font(rng,fonts,max(5,fh*u*rng.uniform(.7,1.15))); chord=D.font(rng,fonts,max(5,u*rng.uniform(.7,1.4))); gap=rng.random()<.75; numc=mix(.75,1); mk=mix(.55,1); mw=max(1,int(round(u*rng.uniform(.03,.11))))
-    style=dict(text=rng.random()<.33, slur=rng.random(), below=rng.choice([0,0,0,.2,1]), letter=rng.choice(['near','high','none'],p=[.35,.4,.25]), ly=rng.uniform(.8,2.6), bend=rng.choice(['curve','small','straight','box'],p=[.55,.2,.15,.1]), by=rng.uniform(.4,3.0), wave=rng.choice(['sin','zig','tilde','thick']), wy=rng.uniform(.6,4.2), slide=rng.uniform(.12,.42), up=rng.random()<.8)
+    style=dict(text=rng.random()<.33, slur=rng.random(), below=rng.choice([0,0,0,.2,1]), letter=rng.choice(['near','high','none'],p=[.35,.4,.25]), ly=rng.uniform(.8,2.6), bend=rng.choice(['curve','small','straight','box'],p=[.55,.2,.15,.1]), by=rng.uniform(.4,3.0), wave=rng.choice(['sin','zig','tilde','thick','pen','pen']), wy=rng.uniform(.6,4.2), slide=rng.uniform(.12,.42), up=rng.random()<.8, slim=rng.random()<.3, stems=rng.random()<.25, big=rng.uniform(.12,.2) if rng.random()<.6 else rng.uniform(.2,.34))
     # what stands over the tab and means nothing here
-    if rng.random()<.3:      # sheet music
-        q=u*rng.uniform(.5,.95); top=rng.uniform(0,.5)*u; b=top+5*q
-        if b+4*q<y0-u*1.2:
-            for k in range(5): d.line([(0,b+k*q-2*q),(w,b+k*q-2*q)],fill=lin,width=lw)
-            x=rng.uniform(0,2)*u; px=None
-            while x<w:
-                y=b+rng.integers(-3,8)*q/2; d.ellipse([x-q*.6,y-q*.45,x+q*.6,y+q*.45],fill=ink if rng.random()<.8 else None,outline=ink); dirr=rng.choice([-1,1]); d.line([(x-dirr*q*.55,y),(x-dirr*q*.55,y+dirr*3*q)],fill=ink,width=max(1,int(q*.12)))
-                if px and rng.random()<.25: d.arc([px[0],min(px[1],y)-q*1.8,x,min(px[1],y)+q*.2],180,360,fill=ink,width=max(1,int(q*.12)))
-                px=(x,y); x+=u*rng.uniform(1,3.5)
+    if rng.random()<.4: score(rng,I,d,u,w,y0,ink,B,lin,lw)      # sheet music
     # names, titles and other words over the tab; often cut off at the edge
     WORDS=['guitar','solo','cover','tab','tabs','by','the','lead','part','verse','chorus','bridge','lesson','song','standard','tuning','drop','tempo','bpm','half','full','step','down','slow','practice','subscribe','follow','link','bio','how','to','play','shape','happy','hands','sheep','riff','easy','hard','level','capo','fret','rhythm','intro','outro']
     if rng.random()<.4:
@@ -51,12 +75,13 @@ def draw(rng,fonts):
         if thick: e=mw*rng.uniform(.5,1.2)*np.sin(np.pi*t); d.polygon(list(zip(X,Y-e))+list(zip(X[::-1],(Y+e)[::-1])),fill=mk); d.line(list(zip(X,Y)),fill=mk,width=1)
         else: d.line(list(zip(X,Y)),fill=mk,width=mw)
     def head(x,y,dy,op):
-        q=u*rng.uniform(.12,.2); P=[(x-q,y+dy*q*1.6),(x,y),(x+q,y+dy*q*1.6)]; d.line(P,fill=mk,width=mw) if op else d.polygon(P,fill=mk)
+        q=u*style['big']; P=[(x-q,y+dy*q*1.6),(x,y),(x+q,y+dy*q*1.6)]; d.line(P,fill=mk,width=mw) if op else d.polygon(P,fill=mk)
     def wave(a,b,y,row,kind='wave'):
         per=u*rng.uniform(.22,.6); amp=u*rng.uniform(.07,.2); X=np.arange(a,b,max(1,u*.04)); th=mw
         if len(X)<4: return
         ph=(X-a)/per; Y=y+amp*(np.sin(2*np.pi*ph) if style['wave']!='zig' else 2*np.abs(2*(ph%1)-1)-1)
         if style['wave']=='tilde': f=D.font(rng,fonts,max(6,u*1.3)); tw=max(1,d.textlength('~',font=f)); [d.text((a+i*tw,y),'~',font=f,fill=mk,anchor='lm') for i in range(max(1,int((b-a)/tw)))]
+        elif style['wave']=='pen': h=max(1,u*rng.uniform(.05,.12)); d.polygon(list(zip(X.tolist(),(Y-h).tolist()))+list(zip(X.tolist()[::-1],(Y+h).tolist()[::-1])),fill=mk)
         else:
             if style['wave']=='thick': th=max(2,int(u*rng.uniform(.1,.17)))
             d.line(list(zip(X.tolist(),Y.tolist())),fill=mk,width=th)
@@ -104,10 +129,11 @@ def draw(rng,fonts):
                 for j in ([k0] if rng.random()<.6 else [j for j in cur if j in prev]): pa,pb=prev[j][0]+e,cur[j][3]-e; pb-pa>u*.08 and (d.line([(pa,ys[j]+q),(pb,ys[j]-q)],fill=mk,width=mw),M.append((j,'slide_up' if up else 'slide_down',pa,pb,True)))
                 if join=='slide' and style['letter']!='none' and rng.random()<.6: X=(a+b)/2; X>hx and above(y0-u*style['ly'],str(rng.choice(['sl.','sl','S','s'])),small,X,'s'); hx=X+u
             if join=='letter' and style['letter']!='none': X=(a+b)/2; L,kd=[('H','h'),('P','p'),('sl.','s'),('T','t')][int(rng.integers(4))]; X>hx and above(y0-u*style['ly'],L,small,X,kd); hx=X+u
+        if style['stems']: q=max(cur); sx=(cur[q][0]+cur[q][3])/2; d.line([(sx,ys[q]+u*.55),(sx,ys[-1]+u*1.9)],fill=mk,width=max(1,int(u*.08)))
         x=max(v[0] for v in cur.values()); last=x; right=x
         r=rng.random()
         if r<.16:      # a bend
-            j=int(rng.choice(list(cur))); a=cur[j][0]+u*rng.uniform(.02,.12); st=style['bend']; X=a+u*(rng.uniform(.25,.6) if st=='small' else rng.uniform(.4,3.2) if rng.random()<.6 else rng.uniform(.3,1)); top=ys[j]-u*rng.uniform(.9,1.7) if st=='small' else y0-u*style['by']*rng.uniform(.9,1.1); ya=ys[j]-u*rng.uniform(-.05,.3)
+            j=int(rng.choice(list(cur))); a=cur[j][0]+u*rng.uniform(.02,.12); st=style['bend']; slim=rng.random()<(.7 if style['slim'] else .08); X=a+u*(rng.uniform(.03,.3) if slim else rng.uniform(.25,.6) if st=='small' else rng.uniform(.4,3.2) if rng.random()<.6 else rng.uniform(.3,1)); top=ys[j]-u*rng.uniform(.9,1.7) if st=='small' else y0-u*style['by']*rng.uniform(.9,1.1); ya=ys[j]-u*rng.uniform(-.05,.3)
             if top>ya-u*.7: top=ya-u*.8
             t=np.linspace(0,1,40)
             if st=='straight': pts=[(a,ya),(X,ya),(X,top)] if rng.random()<.5 else [(a,ya),(X,top)]
@@ -115,13 +141,13 @@ def draw(rng,fonts):
             d.line(pts,fill=mk,width=mw); head(X,top,1,op); M.append((j,'bend',a,X+u*.1,True)); right=max(right,X)
             if st!='small' and rng.random()<.85:
                 L,kd=[('full','full'),('Full','full'),('1','full'),('1/2','half'),('\u00bd','half'),('1 1/2','more'),('2','more'),('1/4','quarter'),('1\u00bd','more')][int(rng.choice(9,p=[.33,.1,.09,.2,.05,.07,.04,.1,.02]))]; tw3=above(top-u*rng.uniform(.4,.7),L,small,X,kd); hx=max(hx,X+tw3/2)
-            if rng.random()<.35:      # and back down
-                X2=X+u*rng.uniform(.4,1.8); yb=ys[j]-u*rng.uniform(.1,.6); xs=X+(X2-X)*np.sin(t*np.pi/2); yy=top+(yb-top)*(1-np.cos(t*np.pi/2)); d.line(list(zip(xs,yy)),fill=mk,width=mw); head(X2,yb,-1,op); M.append((j,'release',X,X2+u*.1,True)); right=max(right,X2)
+            if rng.random()<(.5 if slim else .35):      # and back down
+                X2=X+u*(rng.uniform(.06,.4) if slim else rng.uniform(.4,1.8)); yb=ys[j]-u*rng.uniform(.1,.6); xs=X+(X2-X)*np.sin(t*np.pi/2); yy=top+(yb-top)*(1-np.cos(t*np.pi/2)); d.line(list(zip(xs,yy)),fill=mk,width=mw); head(X2,yb,-1,op); M.append((j,'release',X,X2+u*.1,True)); right=max(right,X2)
                 if rng.random()<.6: g2=u*rng.uniform(.1,.3); w3=put(j,X2+g2+tw/2,f'({cur[j][1]})' if rng.random()<.5 else str(cur[j][1]),F,numc); right=X2+g2+tw/2+w3/2; cur={j:(right,cur[j][1],False,right-w3,w3)}
         elif r<.19: j=int(rng.choice(list(cur))); X=(cur[j][0]+cur[j][3])/2; top=y0-u*style['by']; ya=ys[j]-u*fh*.6; top<ya-u*.5 and (d.line([(X,ya),(X,top)],fill=mk,width=mw),head(X,top,1,op),M.append((j,'bend',X-u*.15,X+u*.15,True)),above(top-u*.5,'full',small,X,'full'))      # bent before it is picked
         elif r<.3:      # vibrato
             a=(cur[k0][0]+cur[k0][3])/2-u*.2
-            if rng.random()<.72: b=a+u*rng.uniform(.8,9); wave(a,b,y0-u*style['wy'],None); hx=max(hx,b if abs(style['wy']-style['ly'])<.8 else hx)
+            if rng.random()<.72: b=a+u*(rng.uniform(.8,9) if rng.random()<.7 else rng.uniform(.4,1.2)); wave(a,b,y0-u*style['wy'],None); hx=max(hx,b if abs(style['wy']-style['ly'])<.8 else hx)
             else: b=cur[k0][0]+u*rng.uniform(.6,3); wave(cur[k0][0]+u*.08,b,ys[k0]+u*rng.uniform(-.12,.12),k0); right=max(right,b); cur={}
         elif r<.35: j=k0; a=cur[j][0]+u*.05; b=a+u*rng.uniform(.6,3); dn=rng.random()<max(.3,style['below']); bow(a,b,ys[j]+u*(.1 if dn else -.1),u*rng.uniform(.15,.4)*(-1 if dn else 1),thick); M.append((j,'slur',a,b,True)); right=b      # held on, to nothing
         prev=cur; x=max(right+u*rng.uniform(.3,.9),last+u*wide*rng.uniform(.5,1.7))

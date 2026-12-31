@@ -53,7 +53,7 @@ describe('reading the numbers of a tab', () => {
     }
     expect(marked).toBeGreaterThan(40);
     expect(right / marked).toBeGreaterThanOrEqual(0.9);
-    expect(invented / plain).toBeLessThanOrEqual(0.05);
+    expect(invented / plain).toBeLessThanOrEqual(0.03);
   });
   it('every number in fonts it never saw', { timeout: 60_000 }, async () => {
     ort.env.wasm.numThreads = 1;

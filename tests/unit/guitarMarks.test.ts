@@ -9,7 +9,7 @@ import { addMessages, setLang } from '../../src/i18n';
 import { keyOf } from '../../src/i18n/format';
 import * as at from '@coderline/alphatab/core';
 import { noteBefore, playedAs, reachedFrom, vibratoCents } from '../../src/lib/guitar/playing';
-import { KINDS, findMarks, giveMarks, runsOf, type Kind, type Run, type RunMarks } from '../../src/lib/guitar/video/marks';
+import { KINDS, findMarks, giveMarks, runsOf, standsAlone, type Kind, type Run, type RunMarks } from '../../src/lib/guitar/video/marks';
 import { HEAD } from '../../src/lib/guitar/video/strip';
 import { MUTED, type ReadNumber } from '../../src/lib/guitar/video/digits';
 import { notesFromTab } from '../../src/lib/guitar/video/notes';
@@ -135,6 +135,14 @@ describe('giving marks to numbers', () => {
   });
   it('runs: a missing column in the middle does not cut one', () => {
     expect(runsOf(Float32Array.from([0, 0.9, 0.9, 0.1, 0.9, 0, 0, 0.8])).map((r) => [r.a, r.b])).toEqual([[4, 20]]);
+  });
+  it('a letter inside a word is no mark, a letter on its own is', () => {
+    const w = 400;
+    const band = new Float32Array(64 * w);
+    // letters 10 px wide, 3 px apart: a word from 40 to 141, one alone at 300
+    for (const x0 of [40, 53, 66, 79, 92, 105, 118, 131, 300]) for (let y = 26; y < 38; y++) for (let x = x0; x < x0 + 10; x++) band[y * w + x] = 3;
+    expect(standsAlone(band, w, { a: 80, b: 88, p: 0.9 })).toBe(false);
+    expect(standsAlone(band, w, { a: 300, b: 308, p: 0.9 })).toBe(true);
   });
   it('a long strip is read in overlapping parts', async () => {
     const w = 2600;

@@ -75,7 +75,37 @@ export async function findMarks(tall: Gray, strings: number, run: RunMarks): Pro
     for (let i = 0; i < n; i++) for (let k = 0; k < KINDS.length; k++) for (let j = a; j < b; j++) P[i][k * cols + c0 + j] = 1 / (1 + Math.exp(-r[(i * KINDS.length + k) * wc + j]));
     if (from + width >= cols * STEP) break;
   }
-  return P.map((p) => Object.fromEntries(KINDS.map((k, i) => [k, runsOf(p.subarray(i * cols, (i + 1) * cols))])) as Record<Kind, Run[]>);
+  return P.map((p, i) => {
+    const found = Object.fromEntries(KINDS.map((k, q) => [k, runsOf(p.subarray(q * cols, (q + 1) * cols))])) as Record<Kind, Run[]>;
+    // a letter or a wave in the middle of a word (a title, somebody's name) is none
+    if (i < HEAD) for (const k of ALONE) if (found[k].length) found[k] = found[k].filter((r) => standsAlone(bands[i], tall.w, r));
+    return found;
+  });
+}
+
+const ALONE: readonly Kind[] = ['wave', 'h', 'p', 's', 't'];
+/** gaps up to this wide are still the same word (px; a letter over the tab is about 10 wide) */
+const WORD_GAP = 9;
+
+/** Whether what is drawn at a run ends about where the run does. */
+export function standsAlone(band: Float32Array, w: number, r: Run): boolean {
+  const ink = (x: number) => {
+    let m = 0;
+    for (let y = MARK_BAND / 2 - 9; y < MARK_BAND / 2 + 9; y++) m = Math.max(m, Math.abs(band[y * w + x]));
+    return m;
+  };
+  const a = Math.max(0, r.a);
+  const b = Math.min(w, r.b);
+  const own: number[] = [];
+  for (let x = a; x < b; x++) own.push(ink(x));
+  const least = 0.5 * (own.sort((p, q) => p - q)[Math.floor(own.length * 0.75)] ?? 0);
+  // how far the ink goes on to one side
+  const beyond = (from: number, step: number): number => {
+    let last = from;
+    for (let x = from; x >= 0 && x < w && Math.abs(x - last) <= WORD_GAP; x += step) if (ink(x) >= least) last = x;
+    return Math.abs(last - from);
+  };
+  return beyond(a, -1) + beyond(b - 1, 1) <= 1.2 * SP;
 }
 
 /** Columns in a row that are likelier than not, as px; one missing column doesn't cut a run. */
@@ -103,6 +133,11 @@ export function runsOf(p: Float32Array, least = 2): Run[] {
   return out;
 }
 
+/** a slide line is only a few pixels long: less sure than this, it is something else */
+const SURE_LINE = 0.7;
+/** the same for a bend's curve, and for one that seems to start on its number (an arrow straight up from it) */
+const SURE_BEND = 0.6;
+const SURE_OVER = 0.8;
 /** half a number's width on the strip (px; the lines are 20 apart) */
 const halfOf = (n: ReadNumber) => (n.fret > 9 && n.fret !== MUTED ? 10 : 5) + (n.tied ? 4 : 0);
 const mid = (r: Run) => (r.a + r.b) / 2;
@@ -149,7 +184,7 @@ export function giveMarks(numbers: readonly ReadNumber[], found: readonly Record
       if (x1 - x0 < 8) [x0, x1] = [a.x, b.x];
       // the letter between them ("5h7"), read one way: an h looks a little like a b
       const letter = letterBetween(m, a.x, b.x);
-      const slides = [...m.slide_up, ...m.slide_down];
+      const slides = [...m.slide_up, ...m.slide_down].filter((r) => r.p >= SURE_LINE);
       const slide = share(slides, x0, x1) >= 0.35 || letter === 's';
       const slur = share(m.slur, x0, x1) >= 0.6 || letter === 'h' || letter === 'p';
       if (letter === 'b' && b.fret > a.fret && b.fret - a.fret <= 4) {
@@ -168,8 +203,9 @@ export function giveMarks(numbers: readonly ReadNumber[], found: readonly Record
     }
     // bends: the curve starts at its number
     for (const r of m.bend) {
+      if (r.p < SURE_BEND) continue;
       const n = line.filter((q) => !gone.has(q) && q.fret !== MUTED && Math.abs(r.a - (q.x + halfOf(q))) < 1.3 * SP + (r.a < q.x + halfOf(q) ? 6 : 0)).sort((p, q) => Math.abs(r.a - p.x - halfOf(p)) - Math.abs(r.a - q.x - halfOf(q)))[0];
-      if (!n || n.bend) continue;
+      if (!n || n.bend || (r.a < n.x && r.p < SURE_OVER)) continue;
       const amounts = (['full', 'half', 'more', 'quarter'] as const).flatMap((k) => once(head.map((h) => h[k])).map((x) => ({ k, d: Math.abs(mid(x) - r.b), p: x.p })));
       const label = amounts.filter((x) => x.d < 1.4 * SP).sort((p, q) => q.p - p.p)[0];
       n.bend = label ? { amount: { full: 2, half: 1, more: 3, quarter: 0.5 }[label.k] } : {};
@@ -183,6 +219,7 @@ export function giveMarks(numbers: readonly ReadNumber[], found: readonly Record
     }
     // a wave right after a number
     for (const r of m.wave) {
+      if (r.b - r.a < 0.8 * SP) continue;
       const n = line.filter((q) => q.x < r.a + 6 && r.a - (q.x + halfOf(q)) < 1.5 * SP).pop();
       if (n) n.vibrato = true;
     }

@@ -7,7 +7,7 @@ export { fitIsGood, notesFromTab, tuningOf } from './notes';
 
 /** public/models/guitar/, with the first digits of their sha256: the number reader, and the mark reader */
 const MODEL = 'models/guitar/tab-digits.onnx?v=a8dc8407';
-const MARKS = 'models/guitar/tab-marks.onnx?v=6edf993e';
+const MARKS = 'models/guitar/tab-marks.onnx?v=082dc884';
 
 export interface VideoTab {
   read: TabRead | null;

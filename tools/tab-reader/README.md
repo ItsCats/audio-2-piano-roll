@@ -38,7 +38,8 @@ means nothing here: names and titles, chord names, sheet music, P.M. lines, trip
 ```bash
 python marks_data.py held 330 950000
 python marks_train.py 16 m1.pt
-python export.py m1.pt ../../public/models/guitar/tab-marks.onnx marks
+python marks_train.py 10 m2.pt m1.pt 400000
+python export.py m2.pt ../../public/models/guitar/tab-marks.onnx marks
 ```
 
 Input `band` [bands, 1, 64, width]: four rows over the tab first, then one per string, 64 px high with the row in the middle
