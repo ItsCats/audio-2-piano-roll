@@ -221,6 +221,13 @@ describe('putting pages together', () => {
     expect(laid.columns.map((c) => c.notes[0].fret)).toEqual([3, 5, 7, 8, 10]);
     expect(joinPages(pages, { line: false, at: [null, null] }).columns).toHaveLength(7);
   });
+  it('a number half cut off at the end of a page counts as the next page shows it', () => {
+    // the last "11" is cut in the middle: it reads as a sure 1; on the next page it stands in the open
+    const a = [num(0, 100, 3), num(1, 300, 5), num(2, 500, 13), num(2, 700, 1)];
+    const b = [num(2, 50, 13), num(2, 250, 11), num(4, 450, 10)];
+    const how = { line: false, at: [null, [0, 450]] as (null | [number, number])[] };
+    expect(joinPages([sheetPage(0, 4, a), sheetPage(4, 8, b)], how).columns.map((c) => c.notes[0].fret)).toEqual([3, 5, 13, 11, 10]);
+  });
   it('rows of one screen follow each other, and the same screen twice is laid on itself', () => {
     const r1 = [num(0, 100, 3), num(0, 300, 5)];
     const r2 = [num(1, 100, 6), num(1, 300, 8)];

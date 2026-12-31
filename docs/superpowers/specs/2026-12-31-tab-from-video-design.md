@@ -40,4 +40,9 @@ Built as planned (`src/lib/guitar/video/`, docs/TRANSCRIPTION.md 3f). What chang
 - 22 new drawn videos, scored once at the end: 98% found, 97% right, 22 of 22 tunings. The second solo: 110 of 110 strings and frets
   (the 111th entry of the hand-read list is a muted string, which is left out).
 
-Not done yet: reading the marks (hammer-ons, slides, bends), tabs that scroll up or down, rhythm signs.
+Then the marks (step 6): a second network finds bows, slide lines, bends, waves and letters, plain rules give them to the notes
+(`video/marks.ts`), and every note of the tab is measured in the recording (`video/sound.ts`). They are drawn in both tab views,
+played by the guitar sound, can be changed on a note's card, and go in and out with tab files. What the practice drawings
+had to learn on the way: names and titles over the tab, sheet music with beams, bends whose arrows touch.
+
+Not done yet: tabs that scroll up or down, rhythm signs, palm mutes and harmonics.

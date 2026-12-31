@@ -9,7 +9,7 @@ ourselves**: no videos, no scraped tabs, nobody's recordings.
 | `fonts.sh` | downloads the free fonts (SIL OFL / Apache, github.com/google/fonts) into `fonts/`; they are not kept here and are not in the model |
 | `draw.py` | draws one practice tab: any of about 80 fonts, dark or light, 4 to 8 strings, 9 to 46 px between them, numbers with or without a gap in the line, boxes, circles, chords, muted x, parentheses, small slide-in numbers, bows, slides, bends, stems, bar lines, time signatures, TAB signs, string names, a playing line, a picture behind it; then blurs it, adds noise and JPEG artifacts and straightens it the way the site does |
 | `data.py` | makes them in batches; `norm` is the same as `band` in `digits.ts` |
-| `train.py` | trains (the shipped file: 14 rounds of 2,500 new tabs, then 12 more with more small and blurry ones; about 40 minutes each on 4 CPU cores; `draw.py` has since learned typed tabs like 5h7p5, for the next training) |
+| `train.py` | trains (the shipped file: 14 rounds of 2,500 new tabs, then 12 more with more small and blurry ones, about 40 minutes each on 4 CPU cores, then 7 with typed tabs like 5h7p5) |
 | `export.py` | writes the ONNX file (of either network) and checks it |
 | `marks.py`, `marks_data.py`, `marks_train.py` | the same for the mark network, below |
 
@@ -18,7 +18,8 @@ bash fonts.sh
 python data.py held 300 900000
 python train.py 14 net.pt
 python train.py 12 net2.pt net.pt 5000000
-python export.py net2.pt ../../public/models/guitar/tab-digits.onnx
+python train.py 7 net3.pt net2.pt 7000000
+python export.py net3.pt ../../public/models/guitar/tab-digits.onnx
 ```
 
 After replacing a file, put the first 8 digits of its sha256 into `MODEL` or `MARKS` in `src/lib/guitar/video/index.ts`
@@ -36,7 +37,7 @@ with their amounts, releases, vibrato waves, the letters H P S B R T over the ta
 means nothing here: names and titles, chord names, sheet music, P.M. lines, triplets, bar numbers.
 
 ```bash
-python marks_data.py held 330 950000
+python marks_data.py held 330 970000
 python marks_train.py 16 m1.pt
 python marks_train.py 10 m2.pt m1.pt 400000
 python marks_train.py 12 m3.pt m2.pt 700000

@@ -1,5 +1,5 @@
 """Trains the mark reader on tabs that marks.py makes while it goes. python marks_train.py <rounds of 1,500 tabs> <out.pt> [start.pt or -] [first seed]
-Before: python marks_data.py held 330 950000 (the test set: fonts it never practices on). It prints recall/precision per kind."""
+Before: python marks_data.py held 330 970000 (the test set: fonts it never practices on). It prints recall/precision per kind."""
 import sys,os,time,subprocess,numpy as np,torch,torch.nn as nn; from marks import KINDS,K
 torch.manual_seed(0); np.random.seed(0)
 class Net(nn.Module):
@@ -36,4 +36,4 @@ if __name__=='__main__':
         net.train(); ix=np.random.permutation(len(X)); L=[]
         for i in range(0,len(ix)-B,B):
             j=np.sort(ix[i:i+B]); x=torch.tensor(X[j]).float()[:,None]/31; x=x*(1 if np.random.rand()<.5 else -1); y=torch.tensor(Y[j]).float(); O=net(x); l=nn.functional.binary_cross_entropy_with_logits(O,(y==1).float(),pos_weight=w,reduction='none')*(y!=2); l=l.mean(); opt.zero_grad(); l.backward(); opt.step(); sch.last_epoch<sch.total_steps-1 and sch.step(); L.append(l.item())
-        net.eval(); o=score(net,'m_held_950000',1200 if s+1<shards else 2500); print(s+1,'of',shards,round(np.mean(L[-60:]),4),round(time.time()-t0),'s |',short(o),flush=True); torch.save(net.state_dict(),out)
+        net.eval(); o=score(net,'m_held_970000',1200 if s+1<shards else 2500); print(s+1,'of',shards,round(np.mean(L[-60:]),4),round(time.time()-t0),'s |',short(o),flush=True); torch.save(net.state_dict(),out)
