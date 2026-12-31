@@ -30,3 +30,14 @@ Also: 4 to 8 strings, light on dark and dark on light, tab anywhere in the pictu
 - a video without a tab must say so and use the sound as today.
 
 Everything runs in the browser; the video stays on the device.
+
+
+## Result (2026-12-31)
+Built as planned (`src/lib/guitar/video/`, docs/TRANSCRIPTION.md 3f). What changed on the way:
+- the sound decides more than planned: the tuning, how pages belong together (a repeated riff and a page that repeats the end of
+  the last one look the same), whether a line on the picture is really the playing line, and which of two numbers a blurry one is;
+- the gap between the picture and the sound wanders by up to half a second, so it is followed from note to note;
+- 22 new drawn videos, scored once at the end: 98% found, 97% right, 22 of 22 tunings. The second solo: 110 of 110 strings and frets
+  (the 111th entry of the hand-read list is a muted string, which is left out).
+
+Not done yet: reading the marks (hammer-ons, slides, bends), tabs that scroll up or down, rhythm signs.

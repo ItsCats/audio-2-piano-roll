@@ -6,7 +6,7 @@ export type { TabRead } from './read';
 export { fitIsGood, notesFromTab, tuningOf } from './notes';
 
 /** public/models/guitar/tab-digits.onnx, with the first digits of its sha256 */
-const MODEL = 'models/guitar/tab-digits.onnx?v=331938ba';
+const MODEL = 'models/guitar/tab-digits.onnx?v=a8dc8407';
 
 export interface VideoTab {
   read: TabRead | null;

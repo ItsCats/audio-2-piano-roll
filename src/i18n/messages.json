@@ -3501,6 +3501,7 @@
   "40 recordings of real players, not used to make or pick the model, behind bands played from song files, through the Best quality splitter. The High accuracy model used until December 31: 40%.": "src/lib/accuracyStats.ts",
   "Time per minute of audio": "src/lib/accuracyStats.ts",
   "3 threads (one thread: 28–29 s / 39–45 s)": "src/lib/accuracyStats.ts",
+  "A guitar video that shows its tab is read from the picture. On 22 test videos we drew around real recordings, with looks, fonts and tunings the reader had never seen, 98% of the notes were found and 97% of the written ones were right: string, fret, and within a tenth of a second. A blurry video or an unusual layout can do worse.": "src/lib/accuracyStats.ts",
   "Bends are marked only when the app is sure: few false marks, but most bends go unmarked (about 8% marked on recorded check clips).": "src/lib/accuracyStats.ts",
   "Full song + piano model (instrumental songs)": "src/lib/accuracyStats.ts",
   "An option for instrumental songs: the high-accuracy piano model also listens to the separated instruments, and the notes it hears best (keyboard parts and the notes between the melody) are added to the Full song result. The melody line and the bass stay as they were. Measured on the instrumental band track above and on 15 synthesized band songs with an exact answer key.": "src/lib/accuracyStats.ts",

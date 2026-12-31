@@ -386,7 +386,7 @@ export const BARS_FROM_NOTES = {
  * Guitar tabs (docs/TRANSCRIPTION.md 3e): string+fret F1. Tuning rows: 10 GuitarSet recordings (first 20 s,
  * 2026-11-30; the High column is the High accuracy model before 2026-12-01, which scored the same on clean
  * GuitarSet). Check-set rows: day 16's High accuracy model (2026-12-01), the check sets that picked it. Speed:
- * 2026-11-28, tests/e2e/guitar-timing.mjs.
+ * 2026-11-28, tests/e2e/guitar-timing.mjs. Tab in a video: docs/TRANSCRIPTION.md 3f, 2026-12-31.
  */
 export const GUITAR_EFFECT = {
   title: 'Guitar tabs',
@@ -399,7 +399,10 @@ export const GUITAR_EFFECT = {
     { what: 'Guitar inside a band (Full song)', before: 'not measured', after: '45%', note: '40 recordings of real players, not used to make or pick the model, behind bands played from song files, through the Best quality splitter. The High accuracy model used until December 31: 40%.' },
     { what: 'Time per minute of audio', before: '12–13 s', after: '16–18 s', note: '3 threads (one thread: 28–29 s / 39–45 s)' },
   ] as CompareRow[],
-  notes: ['Bends are marked only when the app is sure: few false marks, but most bends go unmarked (about 8% marked on recorded check clips).'],
+  notes: [
+    'A guitar video that shows its tab is read from the picture. On 22 test videos we drew around real recordings, with looks, fonts and tunings the reader had never seen, 98% of the notes were found and 97% of the written ones were right: string, fret, and within a tenth of a second. A blurry video or an unusual layout can do worse.',
+    'Bends are marked only when the app is sure: few false marks, but most bends go unmarked (about 8% marked on recorded check clips).',
+  ],
 };
 
 /**
