@@ -83,7 +83,8 @@ export function releaseGuitarModel(): void {
 }
 
 /**
- * Run the guitar model of `slot` on mono 22.05 kHz audio (copied unless `opts.transfer`). Progress:
+ * Run the guitar model of `slot` on mono 22.05 kHz audio (copied unless `opts.transfer`; `opts.song`: a guitar taken out
+ * of a full song, slots.ts GUITAR_SONG_MODELS). Progress:
  * the model download ('loading-model', once; cached afterwards), the spectrogram ('features'), the 5 s
  * windows ('analyzing'). Rejects with an AbortError when `signal` aborts (the worker is terminated).
  */
@@ -92,11 +93,11 @@ export function runGuitarModel(
   slot: GuitarModelSlot,
   onProgress?: (e: GuitarProgress) => void,
   signal?: AbortSignal,
-  opts: { threads?: number; release?: boolean; transfer?: boolean; shift?: number } = {},
+  opts: { threads?: number; release?: boolean; transfer?: boolean; shift?: number; song?: boolean } = {},
 ): Promise<GuitarModelResult> {
   if (signal?.aborted) return Promise.reject(abortError());
   const t0 = performance.now();
-  const { id, model, params, rescue } = modelFor(slot);
+  const { id, model, params, rescue } = modelFor(slot, opts.song);
   const threads = Math.max(1, opts.threads ?? wasmThreads(4));
   const release = opts.release ?? isMemoryConstrained(pageDeviceInfo() ?? { ua: '' });
   const base = typeof location === 'undefined' ? 'http://localhost/' : location.href;

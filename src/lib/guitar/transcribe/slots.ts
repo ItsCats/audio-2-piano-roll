@@ -35,6 +35,15 @@ export const GUITAR_MODELS: Record<string, GuitarModelFile> = manifest as Record
 export const GUITAR_MODEL_SLOTS: Record<GuitarModelSlot, string> = { normal: 'guitar-normal', high: 'guitar-high' };
 
 /**
+ * For a guitar taken out of a full song some options have a model of their own: it writes fewer notes of the other
+ * instruments, but hears a guitar on its own a little less well (public/models/guitar/README.md).
+ */
+export const GUITAR_SONG_MODELS: Partial<Record<GuitarModelSlot, string>> = { high: 'guitar-song' };
+
+/** The shipped model an import option runs on a recording of only a guitar, or (`song`) on a full song. */
+export const guitarModelId = (slot: GuitarModelSlot, song = false): string => (song && GUITAR_SONG_MODELS[slot]) || GUITAR_MODEL_SLOTS[slot];
+
+/**
  * Wall time per minute of audio for the model stage (spectrogram + model, the model already downloaded),
  * measured in headless Chromium on a shared 4-core x86 box with 1 and with 3 WASM threads
  * (tests/e2e/guitar-timing.mjs, 30 s clip, 2026-11-28; docs/TRANSCRIPTION.md): Normal 28-29 s per audio
@@ -45,8 +54,8 @@ export const GUITAR_SECONDS_PER_MINUTE: Record<GuitarModelSlot, { one: number; m
   high: { one: 42, many: 17 },
 };
 
-export function guitarModelEstimate(slot: GuitarModelSlot, threads: number, phone: boolean): { downloadMB: number; secondsPerMinute: number } {
-  const model = GUITAR_MODELS[GUITAR_MODEL_SLOTS[slot]];
+export function guitarModelEstimate(slot: GuitarModelSlot, threads: number, phone: boolean, song = false): { downloadMB: number; secondsPerMinute: number } {
+  const model = GUITAR_MODELS[guitarModelId(slot, song)];
   const t = GUITAR_SECONDS_PER_MINUTE[slot];
   return { downloadMB: Math.max(1, Math.round((model?.bytes ?? 0) / 1e6)), secondsPerMinute: (threads > 1 ? t.many : t.one) * (phone ? 1.5 : 1) };
 }

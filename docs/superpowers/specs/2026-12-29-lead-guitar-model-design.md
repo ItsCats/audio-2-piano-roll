@@ -150,6 +150,51 @@ Which notes E's solos lose (looked at afterwards, not a test; share found by d2_
 | three or more at once | 895 | 0.72, 0.64 | 0.63, 0.53 |
 
 So solo lines did not get worse; full chords did, most of all in one piece of strummed chords (06: 390 of the 1,521 notes,
-0.54 to 0.42). Day 20 needs strummed and repeated full chords on a driven electric guitar in front, and a chord check that shows
-this loss (Day 19's did not: f1 found more chord notes than d2_swa there), before any training. S, C and E have now been looked
+0.54 to 0.42). The first idea for Day 20 was strummed full chords; the next section shows that this would not have helped. S, C and E have now been looked
 at, so its final test needs other recordings again.
+
+## Why f1 finds less on E (2026-12-31, looked into before building a Day 20 kit)
+Made-up strums (four to six strings, our string recordings, amps no training used) do not show the loss: alone f1 finds 0.856
+against 0.866, behind bands 0.679 against 0.642, with more right notes (0.60 against 0.54). A lower threshold does not bring it
+back either (0.4 in E: found 0.683, F1 0.601). What is common to every place where f1 finds less is a guitar on its own,
+recorded for real: EGSet12 alone 0.77 against 0.82, Guitar-TECHS player 3 on its amp 0.78 against 0.82, 14 chord recordings of
+players 1 and 2 on their amp 0.78 against 0.80. Training half on bands cost some of that. (Song 06's key also seems to have a
+wrong note: both models write C4 where it says E4.)
+
+So no new training: Day 19's third candidate, h1 (every weight half d2_swa, half f1; note threshold 0.55, both fixed on the
+laptop before any final test), keeps most of it. Rebuilt from the two model files and scored on the same 52 recordings, it holds
+all 11 conditions: notes F1 0.657 against 0.621 (+0.036 [0.027, 0.044]), found 0.691 against 0.680, right 0.625 against 0.571,
+string+fret 0.564 against 0.519; in E found 0.701 against 0.714. But this was a second look at the same test, so it does not
+count as passing.
+
+## Final test of h1 (rule written 2026-12-31, before h1 was run on any of these recordings)
+h1 at 0.55 would read every "Full song" guitar import at High accuracy; "Guitar only" keeps d2_swa at 0.6.
+
+Recordings, first 30 s, each behind one pop and one rock band as before (new draws), soft and loud, through the site's separation:
+- G: GuitarSet player 05, progression 3: 10 solos and 10 accompaniments, through the six unused amps as in S and C.
+- T: real electric guitars on a real, miked amp: Guitar-TECHS players 1 and 2, 20 recordings spread evenly over the sorted names
+  of their chords, scales, techniques and single notes, without the 14 chord recordings already scored.
+
+SHIP h1 only if ALL hold against d2_swa at 0.6:
+1. notes F1 over all mixes higher, the 95% range (resampling the recordings) above 0; and higher in pop and in rock;
+2. notes F1 not lower in G and not lower in T;
+3. the share of the guitar's notes found at most 0.03 lower in G and in T;
+4. string+fret F1 over all mixes not lower;
+5. notes F1 over all mixes higher than d2_swa's at its best threshold on these mixes (0.5, 0.6, 0.7, 0.8, 0.85).
+The same guitars alone are reported, not deciding. If it fails, h1 does not ship, and these recordings are used up too.
+
+
+## Final test result of h1 (2026-12-31): h1 ships for full songs
+All nine conditions hold on the 40 recordings (160 mixes). The file that ships (8-bit weights; 94% of its notes are identical to
+the full-precision model's) was then put through the same test by itself and holds them too; its numbers:
+
+| | all: notes F1 / found / right / string+fret F1 | pop | rock | G, player 05 | T, real electric on a real amp |
+|---|---|---|---|---|---|
+| d2_swa at 0.6 (the site) | 0.495 / 66% / 40% / 0.403 | 0.552 | 0.446 | 0.616 | 0.269 |
+| h1 at 0.55, 8-bit | 0.544 / 68% / 45% / 0.450 | 0.603 | 0.493 | 0.662 | 0.303 |
+
+h1 minus d2_swa: notes F1 +0.049 [0.037, 0.060], found +0.019 [0.007, 0.029], string+fret +0.048 [0.029, 0.066]; d2_swa at its
+best threshold here (0.8) reaches 0.505. Better on 37 of 40. T is low for both because those recordings are exercises with few
+notes behind busy bands. Alone: G 0.891 against 0.895, T 0.906 against 0.916, so "Guitar only" keeps d2_swa.
+
+Shipped as `guitar-song` (High accuracy + Full song). S, C, E, G and T are used up as final tests.

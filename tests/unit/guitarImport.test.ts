@@ -11,7 +11,7 @@ import { longReason } from '../../src/lib/separation';
 import { describeNow, neckWindow } from '../../src/lib/render/guitar/cleanTab';
 import { parseGuitarPrefs, DEFAULT_GUITAR_PREFS } from '../../src/state/guitarUi';
 import { decodeParams, DEFAULT_PARAMS } from '../../src/lib/guitar/transcribe/decode';
-import { GUITAR_MODELS, GUITAR_MODEL_SLOTS, guitarModelEstimate } from '../../src/lib/guitar/transcribe/slots';
+import { GUITAR_MODELS, GUITAR_MODEL_SLOTS, guitarModelEstimate, guitarModelId } from '../../src/lib/guitar/transcribe/slots';
 import type { GuitarNote } from '../../src/lib/guitar/types';
 
 describe('import prefs', () => {
@@ -78,6 +78,15 @@ describe('model settings', () => {
       expect(m.tabClasses).toBe(m.frets + 1);
       expect(guitarModelEstimate(slot, 1, false).downloadMB).toBe(Math.round(m.bytes / 1e6));
     }
+  });
+  it('a full song at High accuracy has its own model; a guitar alone and Normal keep theirs', () => {
+    expect(guitarModelId('high', true)).toBe('guitar-song');
+    expect([guitarModelId('high'), guitarModelId('normal'), guitarModelId('normal', true)]).toEqual(['guitar-high', 'guitar-normal', 'guitar-normal']);
+    const [song, high] = [GUITAR_MODELS['guitar-song'], GUITAR_MODELS['guitar-high']];
+    // the settings its final test used
+    expect(song.decoding).toEqual({ ...high.decoding, onset: 0.55 });
+    expect(song.rescue).toEqual(high.rescue);
+    expect(guitarModelEstimate('high', 1, false, true).downloadMB).toBe(23);
   });
 });
 

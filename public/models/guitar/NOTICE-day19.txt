@@ -1,0 +1,21 @@
+Days 18 and 19 (the full-song model, guitar-song, since 2026-12-31): credits and licenses
+
+1. The model is the average of two: the High accuracy model of day 16 (guitar-high) and a model trained further from it on
+   day 19. Both are modified versions of the Guitab weights (Daniele Morotti, CC BY-NC-SA 4.0), so it carries the same
+   license (LICENSE).
+
+2. The day-19 training clips were cut from recordings the earlier days already trained on (SynthTab electric subsets,
+   CC BY-NC 4.0, and their real-amp renders, NOTICE-captures.txt; GuitarSet players 00-03, CC BY 4.0; our generated riffs
+   from EGFxSet / EG-IPT single notes, CC BY 4.0), each put in front of a band:
+   - the accompaniment of a song from the Lakh MIDI Dataset (Colin Raffel, 2016; CC BY 4.0; https://colinraffel.com/projects/lmd/),
+     without its own lead line, moved to the key and tempo of the guitar, played by the MuseScore_General SoundFont (MIT);
+     its electric guitars through our own amp simulator;
+   - behind GuitarSet solos also the same song's chords played by another GuitarSet player (00-03).
+   The mix goes through the SCNet separation model (MIT, Copyright (c) 2024 starrytong; NOTICE-day14.txt), as on the site.
+   None of this audio, MIDI or SoundFont is in the model files; the clips never left the training computer.
+
+3. NEVER used for these clips or for any training: Guitar-TECHS player 3, GuitarSet players 04 and 05, EGSet12, the Oslo
+   recordings, the Five Guitar data set, private recordings, anything from YouTube.
+
+4. Final test (scoring only, nothing trained or chosen on it): GuitarSet player 05 (CC BY 4.0) and recordings of Guitar-TECHS
+   players 1 and 2 (CC BY 4.0) behind bands from other Lakh MIDI songs.

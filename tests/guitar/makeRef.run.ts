@@ -20,13 +20,13 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CLIP_SR, parityClip, wavFloat32 } from './clip';
-import { GUITAR_MODELS, GUITAR_MODEL_SLOTS } from '../../src/lib/guitar/transcribe/models';
+import { GUITAR_MODELS, GUITAR_MODEL_SLOTS, GUITAR_SONG_MODELS } from '../../src/lib/guitar/transcribe/models';
 
 it('writes the Python reference', { timeout: 30 * 60 * 1000 }, () => {
   const py = process.env.GUITAR_PY;
   const guitab = process.env.GUITAB_DIR;
   if (!py || !guitab) throw new Error('Set GUITAR_PY and GUITAB_DIR.');
-  const ids = process.env.GUITAR_MODEL ? [process.env.GUITAR_MODEL] : [...new Set(Object.values(GUITAR_MODEL_SLOTS))];
+  const ids = process.env.GUITAR_MODEL ? [process.env.GUITAR_MODEL] : [...new Set([...Object.values(GUITAR_MODEL_SLOTS), ...Object.values(GUITAR_SONG_MODELS)])];
   const dir = mkdtempSync(join(tmpdir(), 'p2v-guitar-ref-'));
   const wav = join(dir, 'clip.wav');
   writeFileSync(wav, wavFloat32(parityClip(), CLIP_SR));

@@ -127,7 +127,7 @@ export const CREDITS: CreditGroup[] = [
         license: 'CC BY-NC-SA 4.0 (model weights, non-commercial); MIT (Guitab code)',
         licenseUrl: LIC.ccbyncsa4,
         url: 'https://github.com/DanieleMorotti/guitab',
-        note: 'Changed: starting from Guitab’s published weights (huggingface.co/danmor/guitab, CC BY-NC-SA 4.0), we trained two models (Normal and High accuracy) further for electric, distorted and phone-recorded guitar, exported them to ONNX with 8-bit weights and split the files for hosting. Because the original weights are CC BY-NC-SA 4.0, ours are too (non-commercial, share alike): they are licensed separately from this app’s AGPL code (public/models/guitar/LICENSE). The spectrogram and note-reading code that runs them is ported from Guitab’s browser version (MIT).',
+        note: 'Changed: starting from Guitab’s published weights (huggingface.co/danmor/guitab, CC BY-NC-SA 4.0), we trained three models (Normal, High accuracy, and one for the guitar of full songs) further for electric, distorted and phone-recorded guitar, exported them to ONNX with 8-bit weights and split the files for hosting. Because the original weights are CC BY-NC-SA 4.0, ours are too (non-commercial, share alike): they are licensed separately from this app’s AGPL code (public/models/guitar/LICENSE). The spectrogram and note-reading code that runs them is ported from Guitab’s browser version (MIT).',
       },
       {
         name: 'Training data of the guitar models',
@@ -136,7 +136,7 @@ export const CREDITS: CreditGroup[] = [
         license: 'CC BY 4.0; SynthTab: CC BY-NC 4.0 (non-commercial)',
         licenseUrl: LIC.ccby4,
         url: 'https://zenodo.org/records/3371780',
-        note: 'Amp captures from the Neural Amp Modeler community (GPL v3) and guitarix cabinet impulse responses (GPL-2.0-or-later) were used only to make training audio sound like real amps; nothing from them is in the models. The High accuracy model also practiced on full-song-like clips: training recordings mixed with a band made by our own code, then passed through SCNet (below), as the app does for “Full song”.',
+        note: 'Amp captures from the Neural Amp Modeler community (GPL v3) and guitarix cabinet impulse responses (GPL-2.0-or-later) were used only to make training audio sound like real amps; nothing from them is in the models. The High accuracy model also practiced on full-song-like clips: training recordings mixed with a band made by our own code, then passed through SCNet (below), as the app does for “Full song”. The full-song model is half that model and half one that practiced much more with bands: accompaniments of songs from the Lakh MIDI Dataset (CC BY 4.0) played by the MuseScore_General SoundFont (MIT).',
       },
       {
         name: 'SCNet',

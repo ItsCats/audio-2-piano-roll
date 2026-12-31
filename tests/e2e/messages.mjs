@@ -79,6 +79,9 @@ try {
     await shot(page, 'review-dialog.png');
     await page.getByRole('button', { name: 'Send' }).click();
     await page.getByText('Thank you! Every review gets read.').waitFor();
+    const star = page.getByRole('link', { name: 'Star on GitHub' });
+    ok((await star.getAttribute('href')) === 'https://github.com/ItsCats/audio-2-piano-roll' && (await page.evaluate(() => localStorage.getItem('piano2vision-star-note'))) === '1', 'the thank-you asks for a star, and that counts as asked');
+    await shot(page, 'review-thanks.png');
     await page.getByRole('button', { name: 'Close' }).last().click();
     ok(!(await review.count()), 'English: a review after two songs, and not asked again');
     await ctx.close();

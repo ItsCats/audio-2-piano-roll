@@ -17,6 +17,7 @@ import { hasGuitarPart } from '../../lib/guitar/sanitize';
 import { RouteHead } from '../../seo/RouteHead';
 import { say } from '../../i18n';
 import { LanguageOffer, LanguagePicker } from './Language';
+import { StarAsk } from './StarAsk';
 import { TellBox } from './TellBox';
 
 export function Logo({ compact }: { compact?: boolean }) {
@@ -167,6 +168,7 @@ export function AppShell() {
       <InterruptedImportNotice />
       <TellBox kind="review" />
       <TellBox kind="manga" />
+      <StarAsk />
       <RouteHead />
     </div>
   );

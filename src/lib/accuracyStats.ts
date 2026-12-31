@@ -29,7 +29,7 @@
  * measured with the Full song method before the band model; they say so. TEST_DATES lists when each part was
  * measured; ACCURACY_UPDATED is when the page last changed.
  */
-export const ACCURACY_UPDATED = '2026-12-30';
+export const ACCURACY_UPDATED = '2026-12-31';
 
 /** When each part of the page was measured (shown in the footer, oldest first). */
 export const TEST_DATES: { what: string; date: string }[] = [
@@ -37,7 +37,7 @@ export const TEST_DATES: { what: string; date: string }[] = [
   { what: 'High accuracy piano model', date: '2026-11-12' },
   { what: 'Sheet music readers', date: '2026-11-13' },
   { what: '“Remove singing and drums” and Full song + piano model', date: '2026-11-14' },
-  { what: 'Guitar tabs', date: '2026-11-28 to 2026-12-01' },
+  { what: 'Guitar tabs', date: '2026-11-28 to 2026-12-31' },
   { what: 'Fast and Normal piano models', date: '2026-12-04' },
   { what: 'Band model', date: '2026-12-05' },
   { what: 'Splitters with the band model, bars and time signatures', date: '2026-12-08' },
@@ -396,7 +396,7 @@ export const GUITAR_EFFECT = {
     { what: 'Clean guitar recordings, in tune', before: '85%', after: '88%', note: '10 GuitarSet recordings. The models may have heard this player in training, so read it as a best case.' },
     { what: 'The same recordings 30 cents flat', before: '85%', after: '89%', note: 'The app measures the tuning and corrects it first. Without that: 70% / 78%.' },
     { what: 'Solo guitar check set', before: 'not measured', after: '75%', note: 'Real recorded guitar (Guitar-TECHS). The set used to pick the model, so a little optimistic.' },
-    { what: 'Guitar inside a band (Full song)', before: 'not measured', after: '43%', note: 'Real guitar behind 2 synthesized bands, through the Best quality splitter' },
+    { what: 'Guitar inside a band (Full song)', before: 'not measured', after: '45%', note: '40 recordings of real players, not used to make or pick the model, behind bands played from song files, through the Best quality splitter. The High accuracy model used until December 31: 40%.' },
     { what: 'Time per minute of audio', before: '12–13 s', after: '16–18 s', note: '3 threads (one thread: 28–29 s / 39–45 s)' },
   ] as CompareRow[],
   notes: ['Bends are marked only when the app is sure: few false marks, but most bends go unmarked (about 8% marked on recorded check clips).'],

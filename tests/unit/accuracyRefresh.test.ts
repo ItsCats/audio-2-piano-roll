@@ -53,8 +53,8 @@ describe('Accuracy page refresh (2026-12-08)', () => {
     expect(barnet).toContain('F = 0.58');
     expect(BARS_FROM_NOTES.rows.map((r) => r.after)).toEqual(['77%', '81%', '86%', '58%', '87%']);
     const doc = read('docs/TRANSCRIPTION.md');
-    for (const x of ['0.753', '0.428', 'in tune 0.851 → 0.851', 'in tune 0.884 → 0.884', '12–13 s with 3', '16–18 s with 3']) expect(doc).toContain(x);
-    expect(GUITAR_EFFECT.rows.map((r) => r.after)).toEqual(['88%', '89%', '75%', '43%', '16–18 s']);
+    for (const x of ['0.753', '0.403 → 0.450', 'in tune 0.851 → 0.851', 'in tune 0.884 → 0.884', '12–13 s with 3', '16–18 s with 3']) expect(doc).toContain(x);
+    expect(GUITAR_EFFECT.rows.map((r) => r.after)).toEqual(['88%', '89%', '75%', '45%', '16–18 s']);
   });
 
   it('lists the new answer keys on the Accuracy page and the Credits page', () => {
