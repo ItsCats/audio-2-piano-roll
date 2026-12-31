@@ -1825,7 +1825,6 @@
  "Record": "録音",
  "NEW": "NEW",
  "Your song is worked out right here on your device. It isn’t uploaded (unless you set up your own server in Settings). The notes are a best guess, so check them against the song. <0>How close does it get?</0>": "曲はお使いの端末の中で解析され、アップロードされません（「設定」で自分のサーバーを設定した場合を除きます）。ノートは推定なので、曲と聴き比べて確認してください。<0>どのくらい正確？</0>",
- "Up to 20 minutes / 300 MB. Longer files: trim first. Video files use their audio track.": "20分 / 300 MBまで。長いファイルは先に短くしてください。動画ファイルは音声だけを使います。",
  "Up to 20 minutes / 300 MB (videos of you playing: up to 4 GB). Longer files: trim first. Video files use their audio track.": "20分 / 300 MBまで（自分の演奏動画は4 GBまで）。長いファイルは先に短くしてください。動画ファイルは音声だけを使います。",
  "Delete “{0}”? You can’t undo this.": "「{0}」を削除しますか？この操作は元に戻せません。",
  "Song deleted": "曲を削除しました",
@@ -2010,5 +2009,6 @@
  "Strings and frets read from the tab in your video; the times come from the sound.": "弦とフレットは動画のTAB譜から読み取り、タイミングは音から取りました。",
  "Found by listening. Not right? Pick the tuning on the Import page and import the video again.": "音を聞いて見つけたチューニングです。違う場合は、インポートページでチューニングを選んで、動画をもう一度インポートしてください。",
  "Read from the tab in the video": "動画のTAB譜から読み取り",
- "The strings and frets were read from the picture, the times and the tuning were found by listening. A number can be misread. Switch between Original and Guitar to compare, then tap a note to fix it. <0>How accurate is it?</0>": "弦とフレットは映像から読み取り、タイミングとチューニングは音から見つけました。数字を読み間違えることもあります。「元の録音」と「ギター」を切り替えて聞き比べ、違う音はタップして直してください。<0>どのくらい正確？</0>"
+ "The strings and frets were read from the picture, the times and the tuning were found by listening. A number can be misread. Switch between Original and Guitar to compare, then tap a note to fix it. <0>How accurate is it?</0>": "弦とフレットは映像から読み取り、タイミングとチューニングは音から見つけました。数字を読み間違えることもあります。「元の録音」と「ギター」を切り替えて聞き比べ、違う音はタップして直してください。<0>どのくらい正確？</0>",
+ "Up to 20 minutes / 300 MB. Longer files: trim first.": "20分 / 300 MBまで。長いファイルは先に短くしてください。"
 }

@@ -36,6 +36,8 @@ export interface JoinHow {
   line: boolean;
   /** where the music is when a page turns: at its first note, or (what it repeats was already played) at its first new one */
   turn?: 'first' | 'new';
+  /** the music starts this long after the first page shows (s; default 0) */
+  wait?: number;
 }
 
 export const pageOf = (p: TabPage, numbers: ReadNumber[]): SheetPage => ({ t0: p.t0, t1: p.t1, n: p.n, w: p.pic.w, line: p.line, numbers });
@@ -184,7 +186,7 @@ export function joinPages(pages: readonly SheetPage[], how: JoinHow): LongTab {
       for (const [t, x] of p.line) knots.push([t, x + at]);
     } else if (!sameTime && d !== 0) {
       const start = how.turn === 'new' ? cols.find((c) => c.x + at > seen + 7) : cols[0];
-      if (start) knots.push([p.t0, start.x + at - 12]);
+      if (start) knots.push([p.t0 + (columns.length === cols.length && !knots.length ? (how.wait ?? 0) : 0), start.x + at - 12]);
     }
     prev = { t0: p.t0, t1: p.t1 };
   });

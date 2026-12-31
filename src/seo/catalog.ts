@@ -379,9 +379,16 @@ export const LANDING_PAGES: LandingPage[] = [
           'A guitar on its own (acoustic, clean or distorted electric) works best. In a full band mix other instruments get in the way. Bends are detected and shown, and you can choose between a Normal and a High accuracy model. Guitar Pro and MusicXML tab files can be imported too.',
         ],
       },
+      {
+        h2: 'Guitar videos that show a tab',
+        body: [
+          'Many guitar videos show the tab on the screen. Import such a video as guitar and the strings and frets are read from the picture, while the times and the tuning come from the sound. This is much more exact than listening alone. It works with most styles: a white page or a see-through tab, a moving line, or a tab that scrolls by.',
+        ],
+      },
     ],
     faqs: [
       { q: 'Is there an app that turns music into guitar tabs?', a: 'Yes. Piano2Vision is a free website (no app to install) that turns a guitar recording into tabs on a computer or phone.' },
+      { q: 'Can it read the tab shown in a guitar video?', a: 'Yes. Save the video on your device, import it as guitar, and the numbers of the tab are read from the picture. Other tunings and a capo are found by listening. Only use videos you are allowed to use.' },
       { q: 'Does it work with a full band recording?', a: 'It works best on a guitar on its own. In a full band mix the other instruments get in the way and more notes are missed or wrong.' },
       { q: 'Can AI make guitar tabs from a song?', a: 'Yes. Piano2Vision finds the notes of a guitar recording and places them on strings and frets as tab.' },
       { q: 'Is it free?', a: 'Yes, with no account, and the recording stays on your device.' },

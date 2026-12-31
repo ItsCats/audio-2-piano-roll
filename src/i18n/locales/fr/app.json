@@ -1825,7 +1825,6 @@
  "Record": "Micro",
  "NEW": "NOUVEAU",
  "Your song is worked out right here on your device. It isn’t uploaded (unless you set up your own server in Settings). The notes are a best guess, so check them against the song. <0>How close does it get?</0>": "Ton morceau est analysé directement sur ton appareil. Il n’est pas mis en ligne (sauf si tu configures ton propre serveur dans les Réglages). Les notes sont une estimation, compare-les donc avec la chanson. <0>Est-ce que c’est proche de l’original ?</0>",
- "Up to 20 minutes / 300 MB. Longer files: trim first. Video files use their audio track.": "Jusqu’à 20 minutes / 300 Mo. Fichiers plus longs : coupe-les d’abord. Pour les vidéos, c’est la piste audio qui est utilisée.",
  "Up to 20 minutes / 300 MB (videos of you playing: up to 4 GB). Longer files: trim first. Video files use their audio track.": "Jusqu’à 20 minutes / 300 Mo (vidéos de toi en train de jouer : jusqu’à 4 Go). Fichiers plus longs : coupe-les d’abord. Pour les vidéos, c’est la piste audio qui est utilisée.",
  "Delete “{0}”? You can’t undo this.": "Supprimer « {0} » ? C’est définitif.",
  "Song deleted": "Morceau supprimé",
@@ -2010,5 +2009,6 @@
  "Strings and frets read from the tab in your video; the times come from the sound.": "Cordes et cases lues sur la tablature de ta vidéo ; les moments viennent du son.",
  "Found by listening. Not right? Pick the tuning on the Import page and import the video again.": "Trouvé à l’écoute. Ce n’est pas ça ? Choisis l’accordage sur la page Importer et importe la vidéo à nouveau.",
  "Read from the tab in the video": "Lu sur la tablature de la vidéo",
- "The strings and frets were read from the picture, the times and the tuning were found by listening. A number can be misread. Switch between Original and Guitar to compare, then tap a note to fix it. <0>How accurate is it?</0>": "Les cordes et les cases ont été lues sur l’image, les moments et l’accordage trouvés à l’écoute. Un chiffre peut être mal lu. Passe d’Original à Guitare pour comparer, puis appuie sur une note pour la corriger. <0>Quelle est la précision ?</0>"
+ "The strings and frets were read from the picture, the times and the tuning were found by listening. A number can be misread. Switch between Original and Guitar to compare, then tap a note to fix it. <0>How accurate is it?</0>": "Les cordes et les cases ont été lues sur l’image, les moments et l’accordage trouvés à l’écoute. Un chiffre peut être mal lu. Passe d’Original à Guitare pour comparer, puis appuie sur une note pour la corriger. <0>Quelle est la précision ?</0>",
+ "Up to 20 minutes / 300 MB. Longer files: trim first.": "Jusqu’à 20 minutes / 300 Mo. Fichiers plus longs : coupe-les d’abord."
 }

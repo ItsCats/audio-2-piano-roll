@@ -1825,7 +1825,6 @@
  "Record": "Grabar",
  "NEW": "NUEVO",
  "Your song is worked out right here on your device. It isn’t uploaded (unless you set up your own server in Settings). The notes are a best guess, so check them against the song. <0>How close does it get?</0>": "Tu canción se procesa aquí mismo, en tu dispositivo. No se sube (a menos que configures tu propio servidor en Ajustes). Las notas son una estimación, así que compáralas con la canción. <0>¿Cuánto se acerca?</0>",
- "Up to 20 minutes / 300 MB. Longer files: trim first. Video files use their audio track.": "Hasta 20 minutos / 300 MB. Si el archivo es más largo, recórtalo primero. De los videos se usa la pista de audio.",
  "Up to 20 minutes / 300 MB (videos of you playing: up to 4 GB). Longer files: trim first. Video files use their audio track.": "Hasta 20 minutos / 300 MB (videos de ti tocando: hasta 4 GB). Si el archivo es más largo, recórtalo primero. De los videos se usa la pista de audio.",
  "Delete “{0}”? You can’t undo this.": "¿Eliminar “{0}”? No podrás deshacerlo.",
  "Song deleted": "Canción eliminada",
@@ -2005,10 +2004,11 @@
  "It’s free and open source. If you use GitHub, a star helps other people find it.": "Es gratis y de código abierto. Si usas GitHub, una estrella ayuda a que otras personas lo encuentren.",
  "Star on GitHub": "Dar una estrella en GitHub",
  "Piano2Vision is free and open source. If you use GitHub, a star helps other people find it.": "Piano2Vision es gratis y de código abierto. Si usas GitHub, una estrella ayuda a que otras personas lo encuentren.",
- "Read the tab shown in a video": "Leer la tablatura que aparece en un vídeo",
- "If you pick a video that shows a tab, the strings and frets are read from the picture. The times come from the sound.": "Si eliges un vídeo que muestra una tablatura, las cuerdas y los trastes se leen de la imagen. Los tiempos salen del sonido.",
- "Strings and frets read from the tab in your video; the times come from the sound.": "Cuerdas y trastes leídos de la tablatura de tu vídeo; los tiempos salen del sonido.",
- "Found by listening. Not right? Pick the tuning on the Import page and import the video again.": "Se encontró escuchando. ¿No es correcta? Elige la afinación en la página Importar e importa el vídeo otra vez.",
- "Read from the tab in the video": "Leída de la tablatura del vídeo",
- "The strings and frets were read from the picture, the times and the tuning were found by listening. A number can be misread. Switch between Original and Guitar to compare, then tap a note to fix it. <0>How accurate is it?</0>": "Las cuerdas y los trastes se leyeron de la imagen; los tiempos y la afinación se encontraron escuchando. Algún número puede estar mal leído. Cambia entre Original y Guitarra para comparar y toca una nota para corregirla. <0>¿Qué precisión tiene?</0>"
+ "Read the tab shown in a video": "Leer la tablatura que aparece en un video",
+ "If you pick a video that shows a tab, the strings and frets are read from the picture. The times come from the sound.": "Si eliges un video que muestra una tablatura, las cuerdas y los trastes se leen de la imagen. Los tiempos salen del sonido.",
+ "Strings and frets read from the tab in your video; the times come from the sound.": "Cuerdas y trastes leídos de la tablatura de tu video; los tiempos salen del sonido.",
+ "Found by listening. Not right? Pick the tuning on the Import page and import the video again.": "Se encontró escuchando. ¿No es correcta? Elige la afinación en la página Importar e importa el video otra vez.",
+ "Read from the tab in the video": "Leída de la tablatura del video",
+ "The strings and frets were read from the picture, the times and the tuning were found by listening. A number can be misread. Switch between Original and Guitar to compare, then tap a note to fix it. <0>How accurate is it?</0>": "Las cuerdas y los trastes se leyeron de la imagen; los tiempos y la afinación se encontraron escuchando. Algún número puede estar mal leído. Cambia entre Original y Guitarra para comparar y toca una nota para corregirla. <0>¿Qué precisión tiene?</0>",
+ "Up to 20 minutes / 300 MB. Longer files: trim first.": "Hasta 20 minutos / 300 MB. Si el archivo es más largo, recórtalo primero."
 }

@@ -252,6 +252,18 @@ export function fitTab(sheet: Sheet, starts: PitchStarts, open: readonly number[
       }
   };
   settle();
+  // without a line: the first page is often there before the music starts
+  const wait = () => {
+    const how: JoinHow | null = r.how;
+    const first = sheet.pages[0];
+    if (!how || (how.line && first.line)) return;
+    for (let w = 0.7; w < 0.8 * (first.t1 - first.t0); w += 0.7) {
+      const next: JoinHow = { ...how, wait: w };
+      const q = run({ tab: joinPages(sheet.pages, next), how: next }, tuned);
+      if (q.worth > r.worth + 0.15) r = q;
+    }
+  };
+  wait();
   // single strings in another pitch (open tunings): what each string's notes sound like at these times
   const moved = picked && tuned === base ? base : tuned.map((x, s) => x + stringOffset(e, r.tab.columns, r.times, tuned, s));
   if (moved.some((x, i) => x !== tuned[i])) {
@@ -264,7 +276,27 @@ export function fitTab(sheet: Sheet, starts: PitchStarts, open: readonly number[
     } else tuned = was;
   }
   const columns = settleDoubts(e, r.tab.columns, r.times, tuned);
-  return { open: tuned, columns, times: r.times, heard: r.heard, score: r.heard.reduce((a, b) => a + b, 0) / r.heard.length, other };
+  return { open: tuned, columns, times: evenOut(r.times, r.heard, columns), heard: r.heard, score: r.heard.reduce((a, b) => a + b, 0) / r.heard.length, other };
+}
+
+/** a column heard at least this well keeps its time */
+const SURE = 0.3;
+/** and one heard less than this was not heard */
+const UNHEARD = 0.1;
+
+/** Columns nobody heard (muted strings, notes lost in the mix) go between their heard neighbours, spaced as on the picture. */
+function evenOut(times: readonly number[], heard: readonly number[], cols: readonly Column[]): number[] {
+  const out = [...times];
+  let a = heard.findIndex((h) => h >= SURE);
+  for (let b = a + 1; a >= 0 && b < out.length; b++) {
+    if (heard[b] < SURE) continue;
+    const w = cols[b].x - cols[a].x;
+    for (let i = a + 1; i < b && w > 0; i++) if (heard[i] < UNHEARD) out[i] = times[a] + ((times[b] - times[a]) * (cols[i].x - cols[a].x)) / w;
+    a = b;
+  }
+  // (in order: a note that was moved may have passed one that wasn't)
+  for (let i = 1; i < out.length; i++) out[i] = Math.max(out[i], out[i - 1]);
+  return out;
 }
 
 /** how much the sound counts against the picture when a number could be two */
