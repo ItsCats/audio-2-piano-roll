@@ -512,26 +512,28 @@ function usePlayerSync() {
   const part = guitar?.parts.find((p) => p.id === guitar.active) ?? guitar?.parts[0];
   const partId = part?.id;
   const sound = part?.sound ?? 'clean';
-  const tone = part?.tone?.[sound];
+  const tones = song?.guitarTone;
+  const measured = !!(partId && tones?.[partId]?.[sound]);
   const alone = tracks?.song !== songId ? undefined : (tracks?.guitar ?? (part?.source.kind === 'transcribed' && part.source.input === 'guitar' ? tracks?.original : undefined));
   useEffect(() => {
     if (!voice) return;
     let gone = false;
-    void loadGuitar().then((m) => !gone && voice.setTone(matchTone ? m.toneOf({ tone: tone && { [sound]: tone } }, sound) : null));
+    void loadGuitar().then((m) => !gone && voice.setTone(matchTone && partId ? m.toneOf(tones, partId, sound) : null));
     return () => {
       gone = true;
     };
-  }, [voice, matchTone, tone, sound]);
-  const wantsTone = !!voice && wantsHow && matchTone && !tone && !!alone;
+  }, [voice, matchTone, tones, partId, sound]);
+  const wantsTone = !!voice && wantsHow && matchTone && !measured && !!alone;
   useEffect(() => {
     if (!wantsTone || !alone || !songId || !partId) return;
     const stop = new AbortController();
     void loadGuitar().then(async (m) => {
       const p = useStudio.getState().song?.guitar?.parts.find((x) => x.id === partId);
-      const patch = p && !stop.signal.aborted && (await m.matchTone(alone, p, sound, stop.signal));
+      const tone = p && !stop.signal.aborted && (await m.matchTone(alone, p, sound, stop.signal));
       const now = useStudio.getState().song;
-      if (!patch || stop.signal.aborted || now?.id !== songId || !now.guitar) return;
-      useStudio.getState().updateSong({ guitar: patch(now.guitar) });
+      if (!tone || stop.signal.aborted || now?.id !== songId) return;
+      // (not part of what undo restores, so the undo history stays)
+      useStudio.getState().updateSong({ guitarTone: { ...now.guitarTone, [partId]: { ...now.guitarTone?.[partId], [sound]: tone } } });
     });
     return () => stop.abort();
   }, [wantsTone, alone, songId, partId, sound]);

@@ -2,12 +2,12 @@
  * Matches the guitar sound to the guitar in the song's recording: every guitar, pickup and amp has its own balance of
  * lows, mids and highs, and the site's sound with that balance sounds like the same guitar. A few seconds of the tab are
  * played silently and compared, octave by octave, with the same seconds of the recording's guitar; the difference
- * becomes seven equalizer settings and a level that keeps the loudness (GuitarPart.tone, one set per sound).
+ * becomes seven equalizer settings and a level that keeps the loudness (Song.guitarTone, one set per part and sound).
  */
 import { decodeToRate, mixToMono } from '../transcription/decode';
 import { RealFFT } from '../separation/dsp';
 import { GuitarSynth, TONE_BANDS } from './synth';
-import type { GuitarNote, GuitarPart, GuitarSound, SongGuitar } from './types';
+import type { GuitarNote, GuitarPart, GuitarSound, GuitarTones } from './types';
 
 /** how far each may be turned down and up (dB): a separated guitar still has some bass and cymbals at the ends */
 const MOST_CUT = -12;
@@ -57,8 +57,8 @@ export function toneBetween(recording: readonly number[], sound: readonly number
 }
 
 /** The part's settings for a sound (null: never measured, or damaged). */
-export function toneOf(part: Pick<GuitarPart, 'tone'> | null | undefined, sound: GuitarSound): number[] | null {
-  const t = part?.tone?.[sound];
+export function toneOf(tones: GuitarTones | undefined, partId: string, sound: GuitarSound): number[] | null {
+  const t = tones?.[partId]?.[sound];
   return Array.isArray(t) && t.length === TONE_BANDS.length + 1 && t.every((g) => Number.isFinite(g) && Math.abs(g) <= 15) ? t : null;
 }
 
@@ -75,8 +75,8 @@ export function busiest(notes: readonly Pick<GuitarNote, 'start' | 'dur'>[], sec
   return Math.max(0, from - 0.05);
 }
 
-/** Listens and compares; gives the change to the song's guitar data (null: stopped, or it can't be done here). */
-export async function matchTone(guitar: Blob, part: GuitarPart, sound: GuitarSound, signal: AbortSignal): Promise<((g: SongGuitar) => SongGuitar) | null> {
+/** Listens and compares; gives the settings (null: stopped, or it can't be done here). */
+export async function matchTone(guitar: Blob, part: Pick<GuitarPart, 'notes'>, sound: GuitarSound, signal: AbortSignal): Promise<number[] | null> {
   try {
     const from = busiest(part.notes);
     const notes = part.notes.filter((n) => n.start >= from && n.start < from + LISTEN);
@@ -96,8 +96,7 @@ export async function matchTone(guitar: Blob, part: GuitarPart, sound: GuitarSou
     const played = (await ctx.startRendering()).getChannelData(0);
     synth.dispose();
     if (signal.aborted) return null;
-    const tone = toneBetween(bandLevels(heard, RATE), bandLevels(played, 44100));
-    return (g) => ({ ...g, parts: g.parts.map((p) => (p.id === part.id ? { ...p, tone: { ...p.tone, [sound]: tone } } : p)) });
+    return toneBetween(bandLevels(heard, RATE), bandLevels(played, 44100));
   } catch {
     return null; // the sound plays with its own tone
   }

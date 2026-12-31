@@ -101,10 +101,14 @@ export interface GuitarPart {
   edited?: boolean;
   /** the playback sound (absent: clean electric) */
   sound?: GuitarSound;
-  /** per sound: the equalizer that matches it to the recording's guitar (tone.ts) */
-  tone?: Partial<Record<GuitarSound, number[]>>;
   createdAt: number;
 }
+
+/**
+ * Song.guitarTone: per part (its id) and sound, the equalizer that matches it to the recording's guitar (tone.ts). Beside
+ * the parts, not in them: it is measured, not edited, so undo leaves it alone.
+ */
+export type GuitarTones = Record<string, Partial<Record<GuitarSound, number[]>>>;
 
 export interface SongGuitar {
   v: 1;

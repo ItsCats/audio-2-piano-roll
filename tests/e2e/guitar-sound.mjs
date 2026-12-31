@@ -106,7 +106,7 @@ try {
     p.evaluate(() => {
       const q = window.__pv.getPlayer();
       const v = q.altVoice;
-      return { blob: q.originalBlob?.size ?? 0, original: +q.originalGain.gain.value.toFixed(2), guitar: +v.out.gain.value.toFixed(2), eq: v.eq.map((b) => +b.gain.value.toFixed(1)), tone: window.__studio.getState().song.guitar.parts[0].tone?.distorted ?? null };
+      return { blob: q.originalBlob?.size ?? 0, original: +q.originalGain.gain.value.toFixed(2), guitar: +v.out.gain.value.toFixed(2), eq: v.eq.map((b) => +b.gain.value.toFixed(1)), tone: window.__studio.getState().song.guitarTone?.g?.distorted ?? null };
     });
   const pick = (name, p = page) => p.getByTestId('guitar-source').getByRole('radio', { name }).click();
   const open = async (id, p = page) => {
@@ -149,6 +149,14 @@ try {
   ok((await state()).eq.every((g) => Math.abs(g) < 0.2), 'Sound like the recording off: the sound’s own tone');
   await toggle.click();
   await page.screenshot({ path: path.join(shots, 'sound-panel.png') });
+  // another sound is measured too, and what was changed can still be undone
+  await page.getByLabel('Guitar sound').selectOption('crunch');
+  const song = () => page.evaluate(() => ({ sound: window.__studio.getState().song.guitar.parts[0].sound, crunch: window.__studio.getState().song.guitarTone?.g?.crunch ?? null, past: window.__studio.getState().past.length }));
+  const measured = await until(async () => !!(await song()).crunch);
+  const before = await song();
+  await page.evaluate(() => window.__studio.getState().undo());
+  const undone = await song();
+  ok(measured && before.sound === 'crunch' && before.past === 1 && undone.sound === 'distorted' && !!undone.crunch, 'measuring a sound keeps the undo history', { before, undone });
   await sleep(2500); // (saved)
   await open('withtrack');
   const s4 = await state();

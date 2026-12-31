@@ -35,10 +35,11 @@ describe('the tone match', () => {
 
   it('uses only settings that make sense', () => {
     const tone = [1, 2, 3, 4, 5, 6, 7, 1];
-    expect(toneOf({ tone: { crunch: tone } }, 'crunch')).toEqual(tone);
-    expect(toneOf({ tone: { crunch: tone } }, 'clean')).toBeNull();
-    expect(toneOf({}, 'clean')).toBeNull();
-    for (const bad of [[1, 2], [...tone.slice(0, 7), 90], [...tone.slice(0, 7), Number.NaN], 'x']) expect(toneOf({ tone: { clean: bad as number[] } }, 'clean')).toBeNull();
+    expect(toneOf({ a: { crunch: tone } }, 'a', 'crunch')).toEqual(tone);
+    expect(toneOf({ a: { crunch: tone } }, 'a', 'clean')).toBeNull();
+    expect(toneOf({ a: { crunch: tone } }, 'b', 'crunch')).toBeNull();
+    expect(toneOf(undefined, 'a', 'clean')).toBeNull();
+    for (const bad of [[1, 2], [...tone.slice(0, 7), 90], [...tone.slice(0, 7), Number.NaN], 'x']) expect(toneOf({ a: { clean: bad as number[] } }, 'a', 'clean')).toBeNull();
   });
 
   it('listens where the tab has the most playing', () => {

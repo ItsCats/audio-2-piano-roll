@@ -1,5 +1,5 @@
 import type { HandVideo } from '../handcam/types';
-import type { SongGuitar } from '../guitar/types';
+import type { GuitarTones, SongGuitar } from '../guitar/types';
 export type Hand = 'L' | 'R';
 export type Difficulty = 'easy' | 'medium' | 'hard';
 export const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];
@@ -372,6 +372,8 @@ export interface Song {
    * Absent: no guitar part (every older song). Kept by "Analyze again" (it replaces the piano notes only).
    */
   guitar?: SongGuitar;
+  /** the tone of the recording's guitar, measured for each guitar sound */
+  guitarTone?: GuitarTones;
 }
 
 /**
