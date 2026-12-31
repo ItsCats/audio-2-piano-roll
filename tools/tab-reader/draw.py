@@ -44,6 +44,16 @@ def draw(rng,fonts):
         d.text((X,Y),txt,font=f,fill=c)
         if cls is not None: lab[k].append((x,cls,ghost))
         return tw
+    def typed(k,x,parts):
+        """5h7p5: one run of text from x on, on one baseline; parts = [(text, class or None)]"""
+        sp=u*rng.uniform(0,.12); tw=[d.textlength(t,font=F) for t,_ in parts]; W0=sum(tw)+sp*(len(parts)-1); l,t,r,b=d.textbbox((0,0),'0',font=F,anchor='ls'); base=ys[k]-(t+b)/2
+        if gap!='none':
+            a=(int(x-u*.05),int(ys[k]-lw*2-1),int(x+W0+u*.05),int(ys[k]+lw*2+2)); q=I.crop((a[0],int(max(0,ys[k]-lw*2-4)),a[2],int(max(1,ys[k]-lw*2-3)))); q.width and q.height and I.paste(q.resize((a[2]-a[0],a[3]-a[1])),a[:2])
+        for (txt,cls),v in zip(parts,tw):
+            d.text((x,base),txt,font=F,fill=numc if cls is not None or rng.random()<.7 else B+(ink-B)*.7,anchor='ls')
+            if cls is not None: lab[k].append((x+v/2,cls,False))
+            x+=v+sp
+        return x-sp
     x=rng.uniform(.2,2.5)*u
     if rng.random()<.3:      # TAB letters or string names
         r=rng.random()
@@ -56,13 +66,18 @@ def draw(rng,fonts):
         if rng.random()<.5: t=ImageFont.truetype(D+'fonts/Bravura.otf',max(8,int(u*(n-1)*rng.uniform(.6,1.)))); [d.text((x+u,y0+u*(n-1)*q),chr(0xE080+int(rng.choice([2,3,4,4,4,6,8]))),font=t,fill=ink,anchor='ms') for q in(.25,.75)]
         else: t=font(rng,fonts,u*(n-1)*rng.uniform(.35,.6)); [d.text((x+u,y0+u*(n-1)*q),str(rng.choice([2,3,4,4,4,6,8])),font=t,fill=ink,anchor='mm') for q in(.25,.75)]
         x+=u*rng.uniform(1.8,2.8)
-    hand=int(rng.integers(0,20)); last=None; nextbar=x+rng.uniform(6,18)*u; meas=int(rng.integers(1,99)); marks=rng.random()<.7; rhythm=rng.random()<.3; chordy=rng.random()
+    hand=int(rng.integers(0,20)); last=None; nextbar=x+rng.uniform(6,18)*u; meas=int(rng.integers(1,99)); marks=rng.random()<.7; text=rng.random()<.25; rhythm=rng.random()<.3; chordy=rng.random()
     while x<w-u*.6:
         if x>nextbar:
             d.line([(x,ys[0]),(x,ys[-1])],fill=B+(ink-B)*rng.uniform(.5,1),width=max(1,int(u*rng.uniform(.04,.14)))); 
             if rng.random()<.5: meas+=1; d.text((x,ys[0]-u*rng.uniform(.6,1.1)),str(meas),font=small,fill=B+(ink-B)*rng.uniform(.3,1),anchor='mm')
             nextbar=x+rng.uniform(6,20)*u; x+=u*rng.uniform(.7,1.5); last=None; continue
         if rng.random()<.15: hand=int(np.clip(hand+rng.integers(-7,8),0,20))
+        if text and rng.random()<.5:
+            k=int(rng.integers(0,n)); f1=int(np.clip(hand+rng.integers(0,5),0,24)); P=[(str(f1),f1)]
+            for _ in range(int(rng.choice([1,1,1,2,2,3]))): f1=int(np.clip(f1+rng.choice([-3,-2,-1,1,2,3]),0,24)); P+=[(str(rng.choice(['h','p','b','r','/','\\','s','h','p','^','H','P'])),None),(str(f1),f1)]
+            if rng.random()<.25: P=P[:1] if rng.random()<.6 else P; P+=[('~'*int(rng.integers(2,7)),None)]
+            x=typed(k,x,P)+u*rng.uniform(.5,2.2); last=None; continue
         if marks and rng.random()<.07:      # a small number that slides or hammers into the next one
             k=int(rng.integers(0,n)); f1=int(np.clip(hand+rng.integers(0,5),0,24)); f2=int(np.clip(f1+rng.choice([-5,-3,-2,-1,1,2,2,3,4,7]),0,24)); g=font(rng,fonts,max(5,fh*u*1.36*rng.uniform(.5,.75))); w1=put(k,x,str(f1),g,numc,f1); e=x+w1/2+u*rng.uniform(.05,.12); ln=u*rng.uniform(.2,.7); h=u*rng.uniform(.12,.35)*(1 if f2>f1 else -1); col=B+(ink-B)*rng.uniform(.7,1)
             if rng.random()<.8: d.line([(e,ys[k]+h),(e+ln,ys[k]-h)],fill=col,width=max(1,int(u*rng.uniform(.04,.1))))
