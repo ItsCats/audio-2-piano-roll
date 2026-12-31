@@ -123,3 +123,33 @@ SHIP f1 only if ALL hold:
 5. it is not only a stricter setting: notes F1 over all mixes higher than d2_swa's at its best threshold on these very mixes
    (0.5, 0.6, 0.7, 0.8 or 0.85).
 Otherwise f1 does not ship. e1 at 0.5 and 0.8 is reported beside it, not deciding.
+
+
+## Final test result of f1 (2026-12-31): f1 does not ship
+52 recordings, 208 mixes. 10 of the 11 conditions hold; one does not: in E the share of the solos' notes found is 0.052 lower
+(allowed 0.03).
+
+| | all: notes F1 / found / right / string+fret F1 | S, new solos: F1 / found | C, new accompaniments | E, EGSet12 |
+|---|---|---|---|---|
+| d2_swa at 0.6 (the site) | 0.621 / 68% / 57% / 0.519 | 0.682 / 86% | 0.604 / 61% | 0.603 / 71% |
+| f1 at 0.5 | 0.678 / 69% / 67% / 0.583 | 0.786 / 87% | 0.663 / 63% | 0.618 / 66% |
+| e1 at 0.5 (report only) | 0.666 / 66% / 67% / 0.565 | 0.778 / 87% | 0.643 / 60% | 0.615 / 65% |
+
+f1 minus d2_swa, all mixes: notes F1 +0.057 [0.040, 0.074], string+fret +0.064 [0.039, 0.088]; d2_swa at its best threshold
+here (0.7) reaches 0.624. f1 is better on all 40 new pieces and on 9 of the 12 in E. In E string+fret is 0.020 lower, and f1 is
+worse there with no band at all (notes found 77% against 82%), so it is not only the band. E is the only group of real performances on
+an electric guitar (S and C are an acoustic guitar's pickup through captured amps), and Day 19's new clips had none in front:
+they come from SynthTab (rendered), GuitarSet and our generated riffs.
+
+Which notes E's solos lose (looked at afterwards, not a test; share found by d2_swa at 0.6 and f1 at 0.5):
+
+| | notes | alone | behind bands |
+|---|---|---|---|
+| single notes | 536 | 0.98, 0.98 | 0.84, 0.86 |
+| two at once | 90 | 0.86, 0.82 | 0.81, 0.73 |
+| three or more at once | 895 | 0.72, 0.64 | 0.63, 0.53 |
+
+So solo lines did not get worse; full chords did, most of all in one piece of strummed chords (06: 390 of the 1,521 notes,
+0.54 to 0.42). Day 20 needs strummed and repeated full chords on a driven electric guitar in front, and a chord check that shows
+this loss (Day 19's did not: f1 found more chord notes than d2_swa there), before any training. S, C and E have now been looked
+at, so its final test needs other recordings again.
