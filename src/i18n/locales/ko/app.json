@@ -1825,7 +1825,6 @@
  "Record": "녹음",
  "NEW": "신규",
  "Your song is worked out right here on your device. It isn’t uploaded (unless you set up your own server in Settings). The notes are a best guess, so check them against the song. <0>How close does it get?</0>": "곡은 바로 이 기기에서 처리됩니다. 업로드되지 않습니다(설정에서 내 서버를 설정한 경우 제외). 음은 최선의 추정이니 곡과 비교해서 확인하세요. <0>얼마나 비슷하게 나오나요?</0>",
- "Up to 20 minutes / 300 MB. Longer files: trim first. Video files use their audio track.": "최대 20분 / 300MB. 더 긴 파일은 먼저 자르세요. 영상 파일은 오디오 트랙을 사용합니다.",
  "Up to 20 minutes / 300 MB (videos of you playing: up to 4 GB). Longer files: trim first. Video files use their audio track.": "최대 20분 / 300MB(내가 연주하는 영상: 최대 4GB). 더 긴 파일은 먼저 자르세요. 영상 파일은 오디오 트랙을 사용합니다.",
  "Delete “{0}”? You can’t undo this.": "“{0}”을(를) 삭제할까요? 되돌릴 수 없습니다.",
  "Song deleted": "곡을 삭제했습니다",
@@ -2004,5 +2003,12 @@
  "Do you like Piano2Vision?": "Piano2Vision이 마음에 드나요?",
  "It’s free and open source. If you use GitHub, a star helps other people find it.": "무료 오픈 소스입니다. GitHub를 사용한다면 스타를 눌러 주세요. 다른 사람들이 찾는 데 도움이 됩니다.",
  "Star on GitHub": "GitHub에서 스타 주기",
- "Piano2Vision is free and open source. If you use GitHub, a star helps other people find it.": "Piano2Vision은 무료 오픈 소스입니다. GitHub를 사용한다면 스타를 눌러 주세요. 다른 사람들이 찾는 데 도움이 됩니다."
+ "Piano2Vision is free and open source. If you use GitHub, a star helps other people find it.": "Piano2Vision은 무료 오픈 소스입니다. GitHub를 사용한다면 스타를 눌러 주세요. 다른 사람들이 찾는 데 도움이 됩니다.",
+ "Read the tab shown in a video": "영상에 보이는 타브 악보 읽기",
+ "If you pick a video that shows a tab, the strings and frets are read from the picture. The times come from the sound.": "타브 악보가 나오는 영상을 고르면 줄과 프렛을 화면에서 읽습니다. 타이밍은 소리에서 가져옵니다.",
+ "Strings and frets read from the tab in your video; the times come from the sound.": "줄과 프렛은 영상의 타브 악보에서 읽었고, 타이밍은 소리에서 가져왔습니다.",
+ "Found by listening. Not right? Pick the tuning on the Import page and import the video again.": "소리를 듣고 찾은 튜닝입니다. 맞지 않나요? 가져오기 페이지에서 튜닝을 고르고 영상을 다시 가져오세요.",
+ "Read from the tab in the video": "영상의 타브 악보에서 읽음",
+ "The strings and frets were read from the picture, the times and the tuning were found by listening. A number can be misread. Switch between Original and Guitar to compare, then tap a note to fix it. <0>How accurate is it?</0>": "줄과 프렛은 화면에서 읽었고, 타이밍과 튜닝은 소리를 듣고 찾았습니다. 숫자를 잘못 읽을 수 있습니다. 원본과 기타를 바꿔 가며 비교한 다음, 음을 탭해서 고치세요. <0>얼마나 정확한가요?</0>",
+ "Up to 20 minutes / 300 MB. Longer files: trim first.": "최대 20분 / 300MB. 더 긴 파일은 먼저 자르세요."
 }

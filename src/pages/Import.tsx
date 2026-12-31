@@ -477,7 +477,7 @@ export default function ImportPage() {
                 {guitar.on ? (
                   <>
                     <GuitarImportOptions />
-                    <p className="text-[12px] text-ink-400">Up to 20 minutes / 300 MB. Longer files: trim first. Video files use their audio track.</p>
+                    <p className="text-[12px] text-ink-400">Up to 20 minutes / 300 MB. Longer files: trim first.</p>
                   </>
                 ) : (
                   <>

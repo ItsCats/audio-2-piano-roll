@@ -328,6 +328,33 @@ file ─► decode + resample to 22 050 Hz mono
 * **Crashes**: an interrupted guitar import is resumed as guitar; a crash marker (`piano2vision-guitar-running`) makes the next run skip the separation (crash while separating) or use the normal model (crash in the high-accuracy model).
 * **Fingering for piano notes** ("Show as guitar", `src/lib/guitar/fingering.ts`): a Viterbi search over onset clusters (hand stretch and position, hand movement, cut-off ringing strings, string jumps), ported from the research script; with the true pitches it got about 70 % of GuitarSet's string+fret right (lowest fret: 46 %; research numbers, not re-measured here).
 
+## 3f. The tab a guitar video shows (`src/lib/guitar/video/`, since 2026-12-31)
+
+A guitar import of a video looks for a tab in the picture (Import page: "Read the tab shown in a video", on by default). String and
+fret come from the picture, the times and the tuning from the sound. Everything runs on the device, in a worker of its own.
+
+```
+video ─► a few looks spread over it (read.ts scout): is there a tab, does it scroll?
+      ─► 10 frames a second, gray, at most 1280 px ─► the tab cut out and scaled so its lines are 20 px apart (strip.ts)
+      ─► pages (pages.ts): each page's median picture, and the playing line if there is one
+         or scrolling (scroll.ts): one long strip of the whole song
+      ─► a small network reads each string's numbers (digits.ts, public/models/guitar/tab-digits.onnx)
+sound ─► the guitar model as in 3e ─► how strongly each pitch starts at each moment (transcribe/starts.ts)
+both  ─► the pages put together (join.ts), every column's time and the tuning (match.ts) ─► guitar notes (notes.ts)
+```
+
+* **Finding the lines** (`stave.ts`): the frame is judged in 20 blocks across. In a block with the stave every line stands out from the rows just above and below it and the spaces between are empty, dark on light or light on dark. So pale lines, a tab over only part of the picture, a see-through tab, 4 to 8 strings and several rows are found, and the five lines of sheet music are not a tab.
+* **Pages**: a page ends when its marks change. String lines, bars, the playing line and faint things behind a see-through tab don't count (`gray.ts marks`). The clean picture is the median of its frames. The playing line is the best path that only goes right; it may glide or leap from note to note, and starting over from the left means the page was played again.
+* **Scrolling**: every frame less the median of frames a moment before and after leaves only what moves at the tab's pace; the pace is measured between frames 0.8 s apart. The long strip is the median of all frames that show a column, so logos wash out.
+* **The numbers**: our own network (335,000 weights, 1.3 MB) sees one string at a time and answers for every 4 px: nothing, 0 to 24, x, and whether it is in parentheses. Trained only on tabs drawn by `tools/tab-reader` (about 80 free fonts, any colors and sizes, with bows, slides, stems, bars, noise and compression). A number that could be two (a blurry 8 or 6) keeps both, and the sound decides.
+* **Times**: a playing line gives a first guess; without one, the page turns do (the first page may show for a while before the music starts). The gap between picture and sound wanders slowly (a video's line runs like a machine, a player doesn't), so the best path of gaps is found, one per column. Columns nobody heard go between their neighbours, spaced as on the picture. For a scrolling tab the place on the picture where the notes sound is found the same way.
+* **Putting pages together**: some videos repeat the end of a page on the next one, some songs repeat a riff page after page, and the two look the same. The tab is put together both ways, page turn by page turn, and the version the sound confirms stays. A playing line the sound doesn't agree with is dropped.
+* **Tuning**: heard, not read. The tab is tried from 7 half steps down to 9 up, with and without a dropped low string, then single strings (open tunings). Up is a capo. A tuning picked on the Import page stays unless another one fits half as well again.
+* **Notes**: where the model heard the same note, its exact start, length, loudness and bends are used. Tied numbers in parentheses lengthen the note before. While a tab is on the screen only its notes count; where none is shown for more than 3 s, the model's notes stay. Muted strings (x) are left out, as in Guitar Pro files.
+* **Measured** (2026-12-31): videos drawn around 11 real guitar recordings with written strings and frets, never used for training this reader: fonts it never practiced on, random colors and sizes, a moving picture behind see-through tabs, pages without a line, with a gliding or a leaping line, scrolling; the tab in standard, half and whole step down, drop D and capo 2. Final test, 22 new videos scored once: 98.0% of the notes found on the right string and fret within 0.1 s, 97.1% of the written notes right, every video at 90% or more, the tuning right in all 22. While it was built: 41 videos, 97.6% / 95.6%, 41 tunings. A real solo video (110 notes read by eye before, kept out of the repo): all 110 strings and frets, in order, nothing extra. Listening alone finds 55% of that solo's notes. The numbers alone, on drawn tabs in fonts it never saw, many of them hard to read: 95.5%. Tabs with several rows on the screen are found too (78 to 100% on 8 videos). Speed: about 0.4 s of work per second of video in headless Chromium on a shared 4-core box.
+* **When it can't**: no tab in the picture, a tab that doesn't fit the sound (mean start strength under 0.15) or a browser that can't decode the video: the notes come from the sound as in 3e, and the song says so.
+* **Not read yet**: the marks for hammer-ons, slides and bends (those come from the sound), a tab that scrolls up or down, and rhythm signs.
+
 ## 4. Note extraction and cleanup
 
 A typed-array port of Basic Pitch's `output_to_notes_polyphonic` (peak-picked onsets, notes tracked while the frame activation stays above threshold, optional melodia trick for sustained pitches without onsets), plus:

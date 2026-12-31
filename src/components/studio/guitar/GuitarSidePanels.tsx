@@ -83,6 +83,7 @@ export function GuitarSongPanel() {
   useEffect(() => setBpm(String(tempoBpm)), [tempoBpm]);
   const t = song.transcription;
   const heard = part?.source.kind === 'transcribed';
+  const fromVideo = part?.source.kind === 'transcribed' && part.source.tab === 'video';
   // sheet music, MIDI files, the demo: setting the tempo re-times the whole song
   const written = followsWrittenTempo(song);
 
@@ -107,10 +108,11 @@ export function GuitarSongPanel() {
           <div className="flex gap-2 rounded-lg border border-warn/25 bg-warn/10 p-3 text-[12.5px] leading-relaxed text-ink-100">
             <AlertTriangle size={16} className="mt-0.5 shrink-0 text-warn" />
             <div>
-              <p className="font-medium text-warn">Estimated from audio</p>
+              <p className="font-medium text-warn">{fromVideo ? 'Read from the tab in the video' : 'Estimated from audio'}</p>
               <p className="mt-0.5 text-ink-200">
-                Our guitar model found these notes in your recording and may make mistakes. Switch between Original and Guitar to compare,
-                then tap a note to fix its string or delete it.{' '}
+                {fromVideo
+                  ? 'The strings and frets were read from the picture, the times and the tuning were found by listening. A number can be misread. Switch between Original and Guitar to compare, then tap a note to fix it.'
+                  : 'Our guitar model found these notes in your recording and may make mistakes. Switch between Original and Guitar to compare, then tap a note to fix its string or delete it.'}{' '}
                 <Link to="/accuracy" className="text-accent-400 hover:text-accent-300">
                   How accurate is it?
                 </Link>

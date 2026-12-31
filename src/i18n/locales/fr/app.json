@@ -1825,7 +1825,6 @@
  "Record": "Micro",
  "NEW": "NOUVEAU",
  "Your song is worked out right here on your device. It isn’t uploaded (unless you set up your own server in Settings). The notes are a best guess, so check them against the song. <0>How close does it get?</0>": "Ton morceau est analysé directement sur ton appareil. Il n’est pas mis en ligne (sauf si tu configures ton propre serveur dans les Réglages). Les notes sont une estimation, compare-les donc avec la chanson. <0>Est-ce que c’est proche de l’original ?</0>",
- "Up to 20 minutes / 300 MB. Longer files: trim first. Video files use their audio track.": "Jusqu’à 20 minutes / 300 Mo. Fichiers plus longs : coupe-les d’abord. Pour les vidéos, c’est la piste audio qui est utilisée.",
  "Up to 20 minutes / 300 MB (videos of you playing: up to 4 GB). Longer files: trim first. Video files use their audio track.": "Jusqu’à 20 minutes / 300 Mo (vidéos de toi en train de jouer : jusqu’à 4 Go). Fichiers plus longs : coupe-les d’abord. Pour les vidéos, c’est la piste audio qui est utilisée.",
  "Delete “{0}”? You can’t undo this.": "Supprimer « {0} » ? C’est définitif.",
  "Song deleted": "Morceau supprimé",
@@ -2004,5 +2003,12 @@
  "Do you like Piano2Vision?": "Piano2Vision te plaît ?",
  "It’s free and open source. If you use GitHub, a star helps other people find it.": "C’est gratuit et open source. Si tu utilises GitHub, une étoile aide d’autres personnes à le trouver.",
  "Star on GitHub": "Mettre une étoile sur GitHub",
- "Piano2Vision is free and open source. If you use GitHub, a star helps other people find it.": "Piano2Vision est gratuit et open source. Si tu utilises GitHub, une étoile aide d’autres personnes à le trouver."
+ "Piano2Vision is free and open source. If you use GitHub, a star helps other people find it.": "Piano2Vision est gratuit et open source. Si tu utilises GitHub, une étoile aide d’autres personnes à le trouver.",
+ "Read the tab shown in a video": "Lire la tablature affichée dans une vidéo",
+ "If you pick a video that shows a tab, the strings and frets are read from the picture. The times come from the sound.": "Si tu choisis une vidéo qui montre une tablature, les cordes et les cases sont lues sur l’image. Les moments viennent du son.",
+ "Strings and frets read from the tab in your video; the times come from the sound.": "Cordes et cases lues sur la tablature de ta vidéo ; les moments viennent du son.",
+ "Found by listening. Not right? Pick the tuning on the Import page and import the video again.": "Trouvé à l’écoute. Ce n’est pas ça ? Choisis l’accordage sur la page Importer et importe la vidéo à nouveau.",
+ "Read from the tab in the video": "Lu sur la tablature de la vidéo",
+ "The strings and frets were read from the picture, the times and the tuning were found by listening. A number can be misread. Switch between Original and Guitar to compare, then tap a note to fix it. <0>How accurate is it?</0>": "Les cordes et les cases ont été lues sur l’image, les moments et l’accordage trouvés à l’écoute. Un chiffre peut être mal lu. Passe d’Original à Guitare pour comparer, puis appuie sur une note pour la corriger. <0>Quelle est la précision ?</0>",
+ "Up to 20 minutes / 300 MB. Longer files: trim first.": "Jusqu’à 20 minutes / 300 Mo. Fichiers plus longs : coupe-les d’abord."
 }

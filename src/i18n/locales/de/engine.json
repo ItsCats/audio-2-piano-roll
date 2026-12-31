@@ -701,5 +701,16 @@
  "singing separated (fast)": "Gesang getrennt (schnell)",
  "basic model": "Basismodell",
  "band model": "Band-Modell",
- "high-accuracy piano model": "Klaviermodell „Hohe Genauigkeit“"
+ "high-accuracy piano model": "Klaviermodell „Hohe Genauigkeit“",
+ "The strings and frets were read from the tab in the video. The guitar sounds like it is in a special tuning, so check the tuning in the Guitar view.": "Saiten und Bünde wurden aus dem Tab im Video gelesen. Die Gitarre klingt nach einer besonderen Stimmung, also prüfe die Stimmung in der Gitarrenansicht.",
+ "The strings and frets were read from the tab in the video. Tuning found by listening: {0}, with a capo on fret {1}.": "Saiten und Bünde wurden aus dem Tab im Video gelesen. Durch Zuhören gefundene Stimmung: {0}, mit Kapodaster im {1}. Bund.",
+ "The strings and frets were read from the tab in the video. Tuning found by listening: {0}.": "Saiten und Bünde wurden aus dem Tab im Video gelesen. Durch Zuhören gefundene Stimmung: {0}.",
+ "The video shows a tab, but it doesn’t match what the guitar plays, so the notes were found by listening.": "Das Video zeigt einen Tab, aber er passt nicht zu dem, was die Gitarre spielt. Die Noten wurden deshalb durch Zuhören gefunden.",
+ "This browser can’t open the video’s picture, so a tab shown in it could not be read. The notes were found by listening.": "Dieser Browser kann das Bild des Videos nicht öffnen, deshalb konnte ein gezeigter Tab nicht gelesen werden. Die Noten wurden durch Zuhören gefunden.",
+ "Looking for a tab in the video": "Suche nach einem Tab im Video",
+ "Reading the tab in the video": "Lese den Tab im Video",
+ "This browser can’t read pictures from the video.": "Dieser Browser kann keine Bilder aus dem Video lesen.",
+ "Could not download the number reader (HTTP {0}).": "Der Zahlenleser konnte nicht heruntergeladen werden (HTTP {0}).",
+ "No tab was found in the video’s picture, so the notes were found by listening.": "Im Bild des Videos wurde kein Tab gefunden. Die Noten wurden deshalb durch Zuhören gefunden.",
+ "The video’s picture could not be read, so the notes were found by listening.": "Das Bild des Videos konnte nicht gelesen werden. Die Noten wurden deshalb durch Zuhören gefunden."
 }

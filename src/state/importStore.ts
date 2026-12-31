@@ -5,7 +5,7 @@
 import { create } from 'zustand';
 import { transcribeAudio, usesFastSplit, type ProgressEvent, type Splitter, type TranscribeOptions, type TranscriptionEngine } from '../lib/transcription/pipeline';
 import type { TranscriptionStage } from '../lib/transcription/workerProtocol';
-import { classifyFile, plainDecodeError } from '../lib/transcription/decode';
+import { classifyFile, isVideoFile, plainDecodeError } from '../lib/transcription/decode';
 import { parseMidi } from '../lib/music/midi';
 import { buildSong, demoSong, songFromMidi, songFromReanalysis, songFromScore, songInputFromResult, titleFromFileName } from '../lib/songs';
 import {
@@ -224,7 +224,7 @@ export interface ImportPrefs {
    * guitar, `input` guitar only or full song, `model` normal or high accuracy, `tuning` the guitar's tuning
    * (a TUNING_PRESETS id; absent: standard) and `capo` (absent: none). Older app versions drop it.
    */
-  guitar?: { on: boolean; input: GuitarInputChoice; model: GuitarSlotChoice; sound?: GuitarSound; tuning?: string; capo?: number };
+  guitar?: { on: boolean; input: GuitarInputChoice; model: GuitarSlotChoice; sound?: GuitarSound; tuning?: string; capo?: number; /** read the tab a video shows (absent: yes) */ readTab?: boolean };
 }
 
 export const GUITAR_PREF_DEFAULT: NonNullable<ImportPrefs['guitar']> = { on: false, input: 'guitar', model: 'normal', sound: 'clean' };
@@ -367,6 +367,7 @@ export function parsePrefs(raw: string | null): ImportPrefs {
               ...(GUITAR_SOUNDS.includes(p.guitar.sound as GuitarSound) ? { sound: p.guitar.sound } : {}),
               ...(guitarTuningId(p.guitar.tuning) ? { tuning: p.guitar.tuning } : {}),
               ...(guitarCapo(p.guitar.capo) ? { capo: p.guitar.capo } : {}),
+              ...(p.guitar.readTab === false ? { readTab: false } : {}),
             },
           }
         : {}),
@@ -1881,6 +1882,7 @@ export const useImport = create<ImportState>((set, get) => {
           slot,
           tuning: preset.tuning,
           capo,
+          readTab: pref.readTab !== false && isVideoFile({ name: fileName, type: blob.type }),
           signal: ctx.signal,
           onProgress: ctx.onProgress,
           onPhase: (phase) => {

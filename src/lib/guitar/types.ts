@@ -71,7 +71,8 @@ export function bendWords(amount: number): string {
 /** Where a guitar part came from. */
 export type GuitarSource =
   /** heard in a recording by the guitar model ('guitar': a guitar-only recording; 'mix-other': the "other" stem of a full song) */
-  | { kind: 'transcribed'; input: 'guitar' | 'mix-other'; model: 'normal' | 'high'; modelId: string }
+  /** (`tab`: strings and frets read from the tab the video shows, lib/guitar/video; the sound gave the times) */
+  | { kind: 'transcribed'; input: 'guitar' | 'mix-other'; model: 'normal' | 'high'; modelId: string; tab?: 'video' }
   /** the song's piano notes of one level, fingered for guitar */
   | { kind: 'from-piano'; level: Difficulty }
   /** the tab of a guitar file (MusicXML or Guitar Pro): the file's own strings and frets */
