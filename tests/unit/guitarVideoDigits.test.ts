@@ -1,7 +1,8 @@
 /**
- * The number reader of the tab-in-a-video import (public/models/guitar/tab-digits.onnx, run here with
- * onnxruntime-web in Node) on tab strips drawn in three fonts it never practiced on, dark on light and light
- * on dark: every number, on its string and in its place.
+ * The two networks of the tab-in-a-video import, run here with onnxruntime-web in Node: the number reader
+ * (public/models/guitar/tab-digits.onnx) on tab strips drawn in three fonts it never practiced on, dark on light
+ * and light on dark: every number, on its string and in its place; and the mark reader (tab-marks.onnx) on whole tab
+ * lines in four printing styles: how each note is played.
  */
 import { gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
@@ -10,14 +11,49 @@ import { join } from 'node:path';
 import * as ort from 'onnxruntime-web';
 import { describe, expect, it } from 'vitest';
 import { band, readNumbers, type RunDigits } from '../../src/lib/guitar/video/digits';
+import { findMarks, giveMarks, type RunMarks } from '../../src/lib/guitar/video/marks';
+import { lowPart } from '../../src/lib/guitar/video/strip';
 
 const FILE = join(process.cwd(), 'public/models/guitar/tab-digits.onnx');
-const { strips } = JSON.parse(gunzipSync(readFileSync(join(process.cwd(), 'tests/unit/__golden__/tab-strips.json.gz'))).toString()) as { strips: { w: number; h: number; gray: string; numbers: [number, number, number][] }[] };
+const MARKS = join(process.cwd(), 'public/models/guitar/tab-marks.onnx');
+const golden = <T,>(name: string) => (JSON.parse(gunzipSync(readFileSync(join(process.cwd(), 'tests/unit/__golden__', name))).toString()) as { strips: { w: number; h: number; gray: string; numbers: T[] }[] }).strips;
+const strips = golden<[number, number, number]>('tab-strips.json.gz');
 
 describe('reading the numbers of a tab', () => {
-  it('the page asks for this very file', () => {
-    const sha = createHash('sha256').update(readFileSync(FILE)).digest('hex').slice(0, 8);
-    expect(readFileSync(join(process.cwd(), 'src/lib/guitar/video/index.ts'), 'utf8')).toContain(`tab-digits.onnx?v=${sha}`);
+  it('the page asks for these very files', () => {
+    for (const [name, file] of [['tab-digits', FILE], ['tab-marks', MARKS]]) {
+      const sha = createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 8);
+      expect(readFileSync(join(process.cwd(), 'src/lib/guitar/video/index.ts'), 'utf8')).toContain(`${name}.onnx?v=${sha}`);
+    }
+  });
+  it('hammer-ons, pull-offs, slides, taps, bends and vibrato, on their notes', { timeout: 60_000 }, async () => {
+    ort.env.wasm.numThreads = 1;
+    const open = (f: string) => ort.InferenceSession.create(new Uint8Array(readFileSync(f)), { executionProviders: ['wasm'] });
+    const [s, q] = [await open(FILE), await open(MARKS)];
+    const run: RunDigits = async (x, n, w) => (await s.run({ strip: new ort.Tensor('float32', x, [n, 1, 40, w]) })).numbers.data as Float32Array;
+    const marks: RunMarks = async (x, n, w) => (await q.run({ band: new ort.Tensor('float32', x, [n, 1, 64, w]) })).marks.data as Float32Array;
+    let marked = 0;
+    let right = 0;
+    let plain = 0;
+    let invented = 0;
+    for (const t of golden<[number, number, number, string]>('tab-marks.json.gz')) {
+      const tall = { w: t.w, h: t.h, data: new Uint8Array(Buffer.from(t.gray, 'base64')) };
+      const got = giveMarks(await readNumbers(lowPart(tall), 6, run), await findMarks(tall, 6, marks));
+      for (const [k, x, f, how] of t.numbers) {
+        const g = got.find((o) => o.string === k && o.fret === f && Math.abs(o.x - x) < 9);
+        const is = g ? [g.from, g.bend && `bend ${g.bend.amount ?? '?'}${g.bend.release ? ' release' : ''}`, g.vibrato && 'vibrato'].filter(Boolean).join('+') : 'lost';
+        if (how) {
+          marked++;
+          right += Number(is === how);
+        } else {
+          plain++;
+          invented += Number(is !== '' && is !== 'lost');
+        }
+      }
+    }
+    expect(marked).toBeGreaterThan(40);
+    expect(right / marked).toBeGreaterThanOrEqual(0.9);
+    expect(invented / plain).toBeLessThanOrEqual(0.05);
   });
   it('every number in fonts it never saw', { timeout: 60_000 }, async () => {
     ort.env.wasm.numThreads = 1;

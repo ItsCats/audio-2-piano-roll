@@ -349,8 +349,9 @@ describe('from the tab to guitar notes', () => {
   const model = (start: number, string: number, fret: number, dur = 0.7): GuitarNote => ({ id: 1, midi: STANDARD[string - 1] + fret, start, dur, vel: 0.6, string, fret, bend: { amount: 2, at: 0.2 } });
   it('string and fret from the picture, how it sounded from the model', () => {
     const fit = { columns: [col(0, [[1, 8]]), col(50, [[1, 8, true]]), col(100, [[2, MUTED], [3, 5]]), col(150, [[1, 10]])], times: [1, 2, 3, 4], heard: [1, 1, 1, 1], open: STANDARD };
-    // the model heard the first note, on another string
-    const r = notesFromTab(fit, [[0, 10]], [model(1.03, 3, 12), model(6, 1, 3), model(11, 1, 3), model(14, 1, 5)], 20);
+    // the first note was heard too, a little later, for as long as the tie holds it, with a bend
+    const sound = [[{ onset: 1.03, how: { db: -4, offset: 1.73, env: [0, -2] }, bend: { amount: 2, at: 0.2 }, matched: true as const }], [null], [null, null], [null]];
+    const r = notesFromTab({ ...fit, sound }, [[0, 10]], [model(1.03, 3, 12), model(6, 1, 3), model(11, 1, 3), model(14, 1, 5)], 20);
     expect(r.matched).toBe(1);
     expect(r.notes.map((n) => [n.string, n.fret, Math.round(n.start * 100) / 100])).toEqual([[2, 8, 1.03], [4, 5, 3], [2, 10, 4], [1, 5, 14]]);
     // held over by the tie, with its bend; the muted string is left out, and what the model heard while the tab showed nothing (or had only just gone)

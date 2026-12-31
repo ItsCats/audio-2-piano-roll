@@ -9,6 +9,9 @@
  */
 import type { TempoInfo } from '../../music/types';
 import { bendLabel, bendWords, type GuitarNote } from '../../guitar/types';
+import { say, t } from '../../../i18n';
+import { FROM_WORDS, VIBRATO_WORDS, reachedFrom, type Reached } from '../../guitar/playing';
+import { drawReached, drawVibrato, freeOver, type MarkLook } from './tabMarks';
 import { STRING_LONG_NAMES, STRING_NAMES, UNSURE_CONF } from '../../guitar/tuning';
 
 export interface CleanTabPart {
@@ -122,20 +125,22 @@ export function nowAndNext(cl: readonly Cluster[], t: number): { now: Cluster | 
 }
 
 /** The words for this moment ("Now: G string, fret 5", or what comes next). */
-export const captionOf = (now: Cluster | null, next: Cluster | null, names?: readonly string[]): string =>
-  now ? `Now: ${describeNow(now.notes, names)}` : next ? `Next: ${describeNow(next.notes, names)}` : '';
+export const captionOf = (now: Cluster | null, next: Cluster | null, names?: readonly string[], reached?: ReadonlyMap<number, Reached<GuitarNote>>): string =>
+  now ? t('Now: {0}', [describeNow(now.notes, names, reached)]) : next ? t('Next: {0}', [describeNow(next.notes, names, reached)]) : '';
 
 /** What the tab writes for a note: its fret, or a bend as in printed tab ("7b9", "7b9r7"). */
 export const fretLabel = (n: Pick<GuitarNote, 'fret' | 'bend'>): string => (n.bend ? bendLabel(n.fret, n.bend) : String(n.fret));
 
 /** "Now: G string, fret 5" for a group of notes played together (`names`: another tuning's strings). */
-export function describeNow(notes: readonly GuitarNote[], names?: readonly string[]): string {
+export function describeNow(notes: readonly GuitarNote[], names?: readonly string[], reached?: ReadonlyMap<number, Reached<GuitarNote>>): string {
   if (!notes.length) return '';
   if (notes.length === 1) {
     const n = notes[0];
     const name = (names ? names[n.string - 1] : STRING_LONG_NAMES[n.string - 1]) ?? `string ${n.string}`;
-    const bend = n.bend ? `, bend a ${bendWords(n.bend.amount)}${n.bend.release !== undefined ? ' and release' : ''}` : '';
-    return (n.fret === 0 ? `open ${name} string` : `${name} string, fret ${n.fret}`) + bend;
+    const bend = n.bend ? t(n.bend.release !== undefined ? ', bend a {0} and release' : ', bend a {0}', [say(bendWords(n.bend.amount))]) : '';
+    const from = reached?.get(n.id);
+    const where = n.fret === 0 ? t('open {0} string', [say(name)]) : t('{0} string, fret {1}', [say(name), n.fret]);
+    return where + (from ? t(FROM_WORDS[from.how]) : '') + bend + (n.vibrato ? t(VIBRATO_WORDS) : '');
   }
   const sorted = [...notes].sort((a, b) => b.string - a.string);
   return sorted.map((n) => `${(names ?? STRING_NAMES)[n.string - 1] ?? n.string} ${fretLabel(n)}`).join(' · ');
@@ -163,6 +168,7 @@ export class CleanTabRenderer implements GuitarRenderer {
   private dpr = 1;
   private part: CleanTabPart = { notes: [], tempo: { bpm: 120, beats: [], beatsPerBar: 4, downbeatIndex: 0, confidence: 0, source: 'estimated' }, duration: 0, strings: 6 };
   private clusters: Cluster[] = [];
+  private reached: Map<number, Reached<GuitarNote>> = new Map();
   private win: { lo: number; hi: number } | undefined;
   layout: CleanTabLayout = this.computeLayout(true);
   /** the words last drawn on top ("Now: G string, fret 5"), for screen readers and tests */
@@ -187,6 +193,7 @@ export class CleanTabRenderer implements GuitarRenderer {
   setPart(part: CleanTabPart): void {
     this.part = part;
     this.clusters = clusterNotes(part.notes);
+    this.reached = reachedFrom(part.notes);
     this.win = undefined;
   }
 
@@ -272,18 +279,18 @@ export class CleanTabRenderer implements GuitarRenderer {
     const x = L.tab.x + 12;
     const maxW = L.tab.w - 24;
     const names = this.part.names;
-    const text = captionOf(now, next, names);
+    const text = captionOf(now, next, names, this.reached);
     this.caption = text;
     if (!text) return;
-    const more = now && next && L.kind === 'wide' ? `Next: ${describeNow(next.notes, names)}` : '';
+    const more = now && next && L.kind === 'wide' ? t('Next: {0}', [describeNow(next.notes, names, this.reached)]) : '';
     ctx.font = `600 13px ${FONT}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     const fit = (s: string, w: number) => {
       if (ctx.measureText(s).width <= w) return s;
-      let t = s;
-      while (t.length > 1 && ctx.measureText(`${t}…`).width > w) t = t.slice(0, -1);
-      return `${t}…`;
+      let cut = s;
+      while (cut.length > 1 && ctx.measureText(`${cut}…`).width > w) cut = cut.slice(0, -1);
+      return `${cut}…`;
     };
     const pill = (s: string, px: number, strong: boolean) => {
       const label = fit(s, maxW - (px - x) - 30);
@@ -381,6 +388,19 @@ export class CleanTabRenderer implements GuitarRenderer {
       ctx.stroke();
     }
     ctx.lineCap = 'butt';
+    // how they are played: bows, slides and waves between the numbers
+    const look: MarkLook = { lineGap, size: fs, ink: C.ink, paper: C.paper, font: FONT };
+    ctx.font = `700 ${fs}px ${FONT}`;
+    const half = (n: GuitarNote) => ctx.measureText(fretLabel(n)).width / 2 + 3;
+    for (const n of visible) {
+      const y = this.lineY(n.string, L, st.lowOnTop);
+      const x = X(n.start);
+      const r = this.reached.get(n.id);
+      ctx.globalAlpha = n.start + n.dur <= st.time ? 0.45 : 1;
+      if (r?.before) drawReached(ctx, r, n, X(r.before.start), X(r.before.start) + half(r.before), x, x - half(n), y, freeOver(visible, n, r.before, st.lowOnTop, 18 / pps), look);
+      if (n.vibrato) drawVibrato(ctx, x + half(n) + 2, X(n.start + Math.max(n.dur, 0.3)) - 6, y, look);
+    }
+    ctx.globalAlpha = 1;
     const nowIds = new Set(now?.notes.map((n) => n.id) ?? []);
     ctx.font = `700 ${fs}px ${FONT}`;
     for (const n of visible) {

@@ -712,5 +712,11 @@
  "This browser can’t read pictures from the video.": "このブラウザでは動画から画像を読み取れません。",
  "Could not download the number reader (HTTP {0}).": "数字の読み取りモデルをダウンロードできませんでした（HTTP {0}）。",
  "No tab was found in the video’s picture, so the notes were found by listening.": "動画の映像にTAB譜が見つからなかったため、音を聞いて音符を見つけました。",
- "The video’s picture could not be read, so the notes were found by listening.": "動画の映像を読み取れなかったため、音を聞いて音符を見つけました。"
+ "The video’s picture could not be read, so the notes were found by listening.": "動画の映像を読み取れなかったため、音を聞いて音符を見つけました。",
+ ", hammer-on": "、ハンマリング・オン",
+ ", pull-off": "、プリング・オフ",
+ ", slide": "、スライド",
+ ", tapped": "、タッピング",
+ ", with vibrato": "、ビブラート付き",
+ "open {0} string": "{0}の開放弦"
 }

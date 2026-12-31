@@ -5,8 +5,9 @@ import type { TabVideoRequest, TabVideoResponse } from './worker';
 export type { TabRead } from './read';
 export { fitIsGood, notesFromTab, tuningOf } from './notes';
 
-/** public/models/guitar/tab-digits.onnx, with the first digits of its sha256 */
+/** public/models/guitar/, with the first digits of their sha256: the number reader, and the mark reader */
 const MODEL = 'models/guitar/tab-digits.onnx?v=a8dc8407';
+const MARKS = 'models/guitar/tab-marks.onnx?v=6edf993e';
 
 export interface VideoTab {
   read: TabRead | null;
@@ -44,7 +45,8 @@ export function readVideoTab(file: Blob, onProgress: (f: number) => void, signal
       console.warn('[guitar] the tab in the video could not be read', e.message);
       end(() => resolve({ read: null, why: 'failed' }));
     };
-    const req: TabVideoRequest = { file, modelUrl: new URL(`${import.meta.env.BASE_URL}${MODEL}`, location.href).href };
+    const at = (path: string) => new URL(`${import.meta.env.BASE_URL}${path}`, location.href).href;
+    const req: TabVideoRequest = { file, modelUrl: at(MODEL), marksUrl: at(MARKS) };
     worker.postMessage(req);
   });
 }

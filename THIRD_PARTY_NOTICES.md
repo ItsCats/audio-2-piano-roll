@@ -8,7 +8,7 @@ terms the repository is `AGPL-3.0-or-later AND AGPL-3.0-only`: the files written
 the AGPL only. Source code: <https://github.com/ItsCats/audio-2-piano-roll>.
 
 homr's transcription model was partly trained on Camera-PrIMuS, a dataset whose published copy is licensed for
-non-commercial use only (row below). The guitar models in `public/models/guitar/` (not `tab-digits.onnx`, which is ours and AGPL-3.0 like the code) are licensed CC BY-NC-SA 4.0
+non-commercial use only (row below). The guitar models in `public/models/guitar/` (not `tab-digits.onnx` and `tab-marks.onnx`, which are ours and AGPL-3.0 like the code) are licensed CC BY-NC-SA 4.0
 (non-commercial, share alike) because the Guitab weights they are based on are. Piano2Vision is free and non-commercial; keep it that way while it ships
 these models, or check homr's [license FAQ](https://github.com/liebharc/homr/blob/main/LICENSE_FAQ.md) first.
 

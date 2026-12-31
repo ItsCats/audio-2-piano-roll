@@ -5,6 +5,7 @@
  * one per column. The tuning is heard, not read: the tab is tried in every tuning and the one that fits stays.
  */
 import { medianOf } from './gray';
+import type { NoteSound } from './sound';
 import { MUTED } from './digits';
 import { joinPages, rising, scrollTab, timeAt, waysToJoin, type Column, type JoinHow, type Lie, type LongTab, type Sheet } from './join';
 
@@ -31,6 +32,8 @@ export interface TabFit {
   /** the mean of it, in this tuning and in the best other one (not an octave away) */
   score: number;
   other: number;
+  /** how each note sounds (sound.ts), per column and note */
+  sound?: (NoteSound | null)[][];
 }
 
 export const STANDARD = [64, 59, 55, 50, 45, 40];

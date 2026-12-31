@@ -1057,9 +1057,9 @@
  "This part": "Esta parte",
  "Part": "Parte",
  "{0} {1} notes.": "{0} {1} notas.",
- "It’s a best guess. Tap a note to fix its string, or delete it. A dotted orange underline marks the {0} note the model was least sure of.": "É uma estimativa. Toque em uma nota para corrigir a corda ou excluí-la. Um sublinhado laranja pontilhado marca a {0} nota de que o modelo teve menos certeza.",
- "It’s a best guess. Tap a note to fix its string, or delete it. A dotted orange underline marks the {0} notes the model was least sure of.": "É uma estimativa. Toque em uma nota para corrigir a corda ou excluí-la. Um sublinhado laranja pontilhado marca as {0} notas de que o modelo teve menos certeza.",
- "It’s a best guess. Tap a note to fix its string, or delete it.": "É uma estimativa. Toque em uma nota para corrigir a corda ou excluí-la.",
+ "It’s a best guess. Tap a note to fix its string or how it is played, or delete it. A dotted orange underline marks the {0} note the model was least sure of.": "É uma estimativa. Toque em uma nota para corrigir a corda ou como ela é tocada, ou excluí-la. Um sublinhado laranja pontilhado marca a {0} nota de que o modelo teve menos certeza.",
+ "It’s a best guess. Tap a note to fix its string or how it is played, or delete it. A dotted orange underline marks the {0} notes the model was least sure of.": "É uma estimativa. Toque em uma nota para corrigir a corda ou como ela é tocada, ou excluí-la. Um sublinhado laranja pontilhado marca as {0} notas de que o modelo teve menos certeza.",
+ "It’s a best guess. Tap a note to fix its string or how it is played, or delete it.": "É uma estimativa. Toque em uma nota para corrigir a corda ou como ela é tocada, ou excluí-la.",
  "Puts the {0} moved note back on their first string.": "Devolve a {0} nota movida à corda original.",
  "Puts the {0} moved notes back on their first string.": "Devolve as {0} notas movidas às cordas originais.",
  "Nothing moved yet.": "Nada foi movido ainda.",
@@ -2010,5 +2010,12 @@
  "Found by listening. Not right? Pick the tuning on the Import page and import the video again.": "Encontrada pela escuta. Não está certa? Escolha a afinação na página Importar e importe o vídeo de novo.",
  "Read from the tab in the video": "Lida da tablatura do vídeo",
  "The strings and frets were read from the picture, the times and the tuning were found by listening. A number can be misread. Switch between Original and Guitar to compare, then tap a note to fix it. <0>How accurate is it?</0>": "As cordas e as casas foram lidas da imagem; os tempos e a afinação foram encontrados pela escuta. Um número pode ter sido lido errado. Alterne entre Original e Guitarra para comparar e toque em uma nota para corrigi-la. <0>Qual é a precisão?</0>",
- "Up to 20 minutes / 300 MB. Longer files: trim first.": "Até 20 minutos / 300 MB. Arquivos mais longos: corte antes."
+ "Up to 20 minutes / 300 MB. Longer files: trim first.": "Até 20 minutos / 300 MB. Arquivos mais longos: corte antes.",
+ "Picked": "Palhetada",
+ "Hammer-on": "Hammer-on",
+ "Pull-off": "Pull-off",
+ "Slide": "Slide",
+ "Tap": "Tapping",
+ "How it is played": "Como se toca",
+ "Vibrato": "Vibrato"
 }

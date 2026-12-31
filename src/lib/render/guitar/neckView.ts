@@ -9,11 +9,15 @@ import * as THREE from 'three';
 import { UNSURE_CONF, STRING_NAMES } from '../../guitar/tuning';
 import type { GuitarNote } from '../../guitar/types';
 import { captionOf, clusterNotes, fretLabel, nowAndNext, type CleanTabLayout, type CleanTabPart, type CleanTabState, type Cluster, type GuitarRenderer } from './cleanTab';
+import { reachedFrom, type Reached } from '../../guitar/playing';
+import { drawReached, drawVibrato, freeOver, type MarkLook } from './tabMarks';
 import { FRETS, NeckPath, SCALE, bendAt, fretX, halfWidth, neckLayout, noteX, stringZ, type NeckLayout } from './neckPath';
 import { GOLD, buildNeck, roomLight, type NeckScene } from './neckScene';
 
 const FONT = 'Inter Variable, Inter, system-ui, -apple-system, sans-serif';
 /** how early the next note shows (s) */
+/** how long the marker is seen sliding to its fret (s) */
+const SLIDE_SECONDS = 0.12;
 const LEAD = 1.3;
 const EMPTY: CleanTabPart = { notes: [], tempo: { bpm: 120, beats: [], beatsPerBar: 4, downbeatIndex: 0, confidence: 0, source: 'estimated' }, duration: 0, strings: 6 };
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
@@ -39,6 +43,7 @@ export class NeckRenderer implements GuitarRenderer {
   private notes: GuitarNote[] = [];
   private longest = 0;
   private clusters: Cluster[] = [];
+  private reached: Map<number, Reached<GuitarNote>> = new Map();
   private path = new NeckPath([], 0);
   private w = 1;
   private h = 1;
@@ -77,6 +82,7 @@ export class NeckRenderer implements GuitarRenderer {
     this.notes = [...part.notes].sort((a, b) => a.start - b.start || a.string - b.string);
     this.longest = this.notes.reduce((m, n) => Math.max(m, n.dur), 0);
     this.clusters = clusterNotes(part.notes);
+    this.reached = reachedFrom(part.notes);
     this.path = new NeckPath(this.notes, part.duration, part.capo ?? 0);
     const key = `${part.strings}/${part.capo ?? 0}`;
     if (key !== this.neckKey) {
@@ -132,7 +138,7 @@ export class NeckRenderer implements GuitarRenderer {
     const L = neckLayout(this.w, this.h, this.part.strings, st.zoom);
     this.layout = this.publicLayout(L);
     const { now, next } = nowAndNext(this.clusters, st.time);
-    this.caption = captionOf(now, next, this.part.names);
+    this.caption = captionOf(now, next, this.part.names, this.reached);
     const ctx = this.ui;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.w, this.h);
@@ -178,8 +184,17 @@ export class NeckRenderer implements GuitarRenderer {
     const ringing = this.ringing(t);
     for (const n of ringing) {
       const m = markers[n.string - 1];
-      const { x, z: z0 } = at(n);
       const age = Math.max(0, t - n.start);
+      const to = at(n);
+      let { x, z: z0 } = to;
+      // a slide: the finger travels from the fret before
+      const r = this.reached.get(n.id);
+      if (r?.how === 'slide' && r.before && age < SLIDE_SECONDS) {
+        const p = at(r.before);
+        const k = 1 - (1 - age / SLIDE_SECONDS) ** 2;
+        x = p.x + (to.x - p.x) * k;
+        z0 = p.z + (to.z - p.z) * k;
+      }
       const len = Math.max(n.dur, 0.25);
       const left = clamp((len - age) / Math.min(0.25, len), 0, 1);
       const bend = bendAt(n, t);
@@ -357,6 +372,29 @@ export class NeckRenderer implements GuitarRenderer {
       const later = nextOn.get(visible[i].string);
       if (later !== undefined) until.set(visible[i].id, later);
       nextOn.set(visible[i].string, visible[i].start);
+    }
+    // how they are played: bows, slides and waves between the numbers
+    const look: MarkLook = { lineGap, size, ink: '#ffd9a0', paper: '#1a0d2b', font: FONT };
+    const half = (n: GuitarNote) => {
+      const label = fretLabel(n);
+      ctx.font = `800 ${label.length > 2 ? size * 0.78 : size}px ${FONT}`;
+      return [ctx.measureText(String(n.fret)).width / 2, ctx.measureText(label).width] as const;
+    };
+    for (const n of visible) {
+      const r = this.reached.get(n.id);
+      const x = X(n.start);
+      if ((!r?.before && !n.vibrato) || n.string > this.part.strings) continue;
+      const y = this.lineY(n.string, L, st.lowOnTop);
+      const [h, w] = half(n);
+      ctx.globalAlpha = x < hitX ? clamp((x - left) / (hitX - left), 0, 0.55) : clamp((right - x) / 60, 0, 1);
+      if (r?.before && X(r.before.start) > left) {
+        const x0 = X(r.before.start);
+        const [h0, w0] = half(r.before);
+        drawReached(ctx, r, n, x0, x0 - h0 + w0 + 3, x, x - h - 3, y, freeOver(visible, n, r.before, st.lowOnTop, 16 / pps), look);
+      }
+      const end = Math.min(X(n.start + Math.max(n.dur, 0.3)), until.has(n.id) ? X(until.get(n.id)!) - 12 : Infinity, right - 4);
+      if (n.vibrato && x > left) drawVibrato(ctx, x - h + w + 5, end - 4, y, look);
+      ctx.globalAlpha = 1;
     }
     for (const n of visible) {
       const at = X(n.start);

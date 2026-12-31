@@ -10,11 +10,12 @@ import { CleanTabRenderer, type GuitarRenderer } from '../../../lib/render/guita
 import { NeckRenderer } from '../../../lib/render/guitar/neckView';
 import { activePart } from '../../../lib/guitar/sanitize';
 import { alternatives, withHeard } from '../../../lib/guitar/convert';
+import { noteBefore, playedAs, reachedFrom } from '../../../lib/guitar/playing';
 import { editActivePart } from './guitarEdit';
 import { assignFingers } from '../../../lib/guitar/fingering';
 import { STANDARD_TUNING, STRING_COLORS, STRING_LONG_NAMES, STRING_NAMES } from '../../../lib/guitar/tuning';
 import { stringNames } from '../../../lib/guitar/importTab';
-import type { GuitarNote, GuitarPart } from '../../../lib/guitar/types';
+import type { GuitarNote, GuitarPart, NoteFrom } from '../../../lib/guitar/types';
 import { useStudio } from '../../../state/studioStore';
 import { useTransport } from '../../../state/transportStore';
 import { useGuitarUi } from '../../../state/guitarUi';
@@ -40,6 +41,11 @@ function FixSheet({ part, note, onClose }: { part: GuitarPart; note: GuitarNote;
     editActivePart((p) => ({ ...p, edited: true, notes: p.notes.filter((n) => n.id !== note.id) }));
     onClose();
   };
+  // how it is played: joined to the note before on its string, when there is one
+  const before = noteBefore(part.notes, note);
+  const now = reachedFrom(part.notes).get(note.id)?.how ?? null;
+  const ways: [NoteFrom | null, string][] = [[null, 'Picked'], ...(before && before.fret !== note.fret ? ([before.fret < note.fret ? ['hammer', 'Hammer-on'] : ['pull', 'Pull-off'], ['slide', 'Slide']] as [NoteFrom, string][]) : []), ['tap', 'Tap']];
+  const play = (change: (n: GuitarNote) => GuitarNote) => editActivePart((p) => ({ ...p, edited: true, notes: p.notes.map((n) => (n.id === note.id ? change(n) : n)) }));
   return (
     <div
       role="dialog"
@@ -78,6 +84,27 @@ function FixSheet({ part, note, onClose }: { part: GuitarPart; note: GuitarNote;
             </button>
           );
         })}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="How it is played" data-testid="guitar-played">
+        {ways.map(([from, label]) => (
+          <button
+            key={label}
+            type="button"
+            aria-pressed={now === from}
+            onClick={() => play((n) => playedAs(n, from))}
+            className={cn('focus-ring h-9 rounded-lg border px-2.5 text-[12.5px] font-medium', now === from ? 'border-white bg-ink-700 text-ink-50' : 'border-ink-700 text-ink-200 hover:border-ink-500')}
+          >
+            {label}
+          </button>
+        ))}
+        <button
+          type="button"
+          aria-pressed={!!note.vibrato}
+          onClick={() => play(({ vibrato, ...n }) => (vibrato ? n : { ...n, vibrato: true }))}
+          className={cn('focus-ring h-9 rounded-lg border px-2.5 text-[12.5px] font-medium', note.vibrato ? 'border-white bg-ink-700 text-ink-50' : 'border-ink-700 text-ink-200 hover:border-ink-500')}
+        >
+          Vibrato
+        </button>
       </div>
       <div className="mt-2.5 flex justify-between">
         <button type="button" onClick={remove} className="focus-ring flex h-9 items-center gap-1.5 rounded-lg px-2 text-[12.5px] text-bad hover:bg-bad/10">

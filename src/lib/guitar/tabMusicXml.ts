@@ -7,7 +7,8 @@
  * grid. One rhythm per staff (as most tab): a note that rings past the next one is shortened there.
  */
 import type { Song, TempoInfo } from '../music/types';
-import type { GuitarNote, GuitarPart } from './types';
+import type { GuitarNote, GuitarPart, NoteFrom } from './types';
+import { reachedFrom } from './playing';
 import { CREDIT_LINE, xmlEscape } from '../sheet/musicxml';
 
 /** divisions per quarter: sixteenths (3) and eighth-note triplets (4) are both whole numbers */
@@ -132,6 +133,11 @@ export function guitarTabMusicXml(song: Pick<Song, 'tempo' | 'key' | 'duration'>
     return `<pitch><step>${step}</step>${alt ? `<alter>${alt}</alter>` : ''}<octave>${oct}</octave></pitch>`;
   };
 
+  // how notes are reached, and what the note before leads into
+  const reached = reachedFrom(part.notes);
+  const leaves = new Map<number, NoteFrom>();
+  for (const r of reached.values()) if (r.before && r.how !== 'tap') leaves.set(r.before.id, r.how);
+
   const x: string[] = [];
   x.push('<?xml version="1.0" encoding="UTF-8" standalone="no"?>');
   x.push('<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">');
@@ -199,7 +205,14 @@ export function guitarTabMusicXml(song: Pick<Song, 'tempo' | 'key' | 'duration'>
             const tied = `${tieStop ? '<tied type="stop"/>' : ''}${tieStart ? '<tied type="start"/>' : ''}`;
             // a bend on the note's first piece: up, and back down when released
             const bend = n.bend && k === 0 ? `<bend><bend-alter>${n.bend.amount}</bend-alter></bend>${n.bend.release !== undefined ? `<bend><bend-alter>${-n.bend.amount}</bend-alter><release/></bend>` : ''}` : '';
-            const tech = staff === 2 ? `<technical><string>${n.string}</string><fret>${n.fret}</fret>${bend}</technical>` : '';
+            // joined to the note before (its last piece) and to the next one: hammer-on, pull-off, slide
+            const into = k === 0 && ev.at >= a ? reached.get(n.id) : undefined;
+            const out = !tieStart ? leaves.get(n.id) : undefined;
+            const tag = (r: NoteFrom, type: string) => (r === 'hammer' ? `<hammer-on type="${type}">${type === 'start' ? 'H' : ''}</hammer-on>` : r === 'pull' ? `<pull-off type="${type}">${type === 'start' ? 'P' : ''}</pull-off>` : '');
+            const joins = `${into?.before ? tag(into.how, 'stop') : ''}${out ? tag(out, 'start') : ''}${into?.how === 'tap' ? '<tap/>' : ''}`;
+            const slide = `${into?.before && into.how === 'slide' ? '<slide type="stop" line-type="solid"/>' : ''}${out === 'slide' ? '<slide type="start" line-type="solid"/>' : ''}`;
+            const wave = n.vibrato && k === 0 ? '<ornaments><wavy-line type="start"/><wavy-line type="stop"/></ornaments>' : '';
+            const tech = staff === 2 ? `${slide}${wave}<technical>${joins}<string>${n.string}</string><fret>${n.fret}</fret>${bend}</technical>` : '';
             x.push(`<note>${j > 0 ? '<chord/>' : ''}${pitchXml(n.midi)}${look}${ties}<voice>${voice}</voice>${shape}${tied || tech ? `<notations>${tied}${tech}</notations>` : ''}</note>`);
           });
         });

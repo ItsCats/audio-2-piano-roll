@@ -1057,9 +1057,9 @@
  "This part": "このパート",
  "Part": "パート",
  "{0} {1} notes.": "{0}全{1}音。",
- "It’s a best guess. Tap a note to fix its string, or delete it. A dotted orange underline marks the {0} note the model was least sure of.": "これは推定です。音をタップして弦を直すか、削除できます。オレンジ色の点線の下線は、モデルがいちばん自信のない{0}個の音です。",
- "It’s a best guess. Tap a note to fix its string, or delete it. A dotted orange underline marks the {0} notes the model was least sure of.": "これは推定です。音をタップして弦を直すか、削除できます。オレンジ色の点線の下線は、モデルがいちばん自信のない{0}個の音です。",
- "It’s a best guess. Tap a note to fix its string, or delete it.": "これは推定です。音をタップして弦を直すか、削除できます。",
+ "It’s a best guess. Tap a note to fix its string or how it is played, or delete it. A dotted orange underline marks the {0} note the model was least sure of.": "これは推定です。音をタップして弦や弾き方を直すか、削除できます。オレンジ色の点線の下線は、モデルがいちばん自信のない{0}個の音です。",
+ "It’s a best guess. Tap a note to fix its string or how it is played, or delete it. A dotted orange underline marks the {0} notes the model was least sure of.": "これは推定です。音をタップして弦や弾き方を直すか、削除できます。オレンジ色の点線の下線は、モデルがいちばん自信のない{0}個の音です。",
+ "It’s a best guess. Tap a note to fix its string or how it is played, or delete it.": "これは推定です。音をタップして弦や弾き方を直すか、削除できます。",
  "Puts the {0} moved note back on their first string.": "移動した{0}個の音を、最初の弦に戻します。",
  "Puts the {0} moved notes back on their first string.": "移動した{0}個の音を、最初の弦に戻します。",
  "Nothing moved yet.": "まだ何も移動していません。",
@@ -2010,5 +2010,12 @@
  "Found by listening. Not right? Pick the tuning on the Import page and import the video again.": "音を聞いて見つけたチューニングです。違う場合は、インポートページでチューニングを選んで、動画をもう一度インポートしてください。",
  "Read from the tab in the video": "動画のTAB譜から読み取り",
  "The strings and frets were read from the picture, the times and the tuning were found by listening. A number can be misread. Switch between Original and Guitar to compare, then tap a note to fix it. <0>How accurate is it?</0>": "弦とフレットは映像から読み取り、タイミングとチューニングは音から見つけました。数字を読み間違えることもあります。「元の録音」と「ギター」を切り替えて聞き比べ、違う音はタップして直してください。<0>どのくらい正確？</0>",
- "Up to 20 minutes / 300 MB. Longer files: trim first.": "20分 / 300 MBまで。長いファイルは先に短くしてください。"
+ "Up to 20 minutes / 300 MB. Longer files: trim first.": "20分 / 300 MBまで。長いファイルは先に短くしてください。",
+ "Picked": "ピッキング",
+ "Hammer-on": "ハンマリング・オン",
+ "Pull-off": "プリング・オフ",
+ "Slide": "スライド",
+ "Tap": "タッピング",
+ "How it is played": "弾き方",
+ "Vibrato": "ビブラート"
 }

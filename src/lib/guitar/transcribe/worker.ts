@@ -13,6 +13,9 @@ import { CQT_BINS } from './cqt';
 import { measureExpression } from './expression';
 import { pitchStarts } from './starts';
 import { fitTab } from '../video/match';
+import { soundOfTab } from '../video/sound';
+import { measureBend } from './bends';
+import { FPS } from './decode';
 import { guitarDownloadFailed, type GuitarProgressMessage, type GuitarRunRequest, type GuitarWorkerResponse } from './protocol';
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -148,7 +151,7 @@ async function run(req: GuitarRunRequest): Promise<void> {
       return { tab: tab.data as Float32Array, onset: onset.data as Float32Array, classes, ...pitch };
     },
     req.params,
-    { progress: (p) => progress(p), window: req.window, rescue: req.rescue ?? null, shift: req.shift ?? 0 },
+    { progress: (p) => progress(p), window: req.window, rescue: req.rescue ?? null, shift: req.shift ?? 0, keepMag: !!req.tab },
   );
   // once more with the notes known: how each one was played (in the recording's own pitch: the model may have
   // heard it moved by `shift` semitones, and tuned)
@@ -158,7 +161,18 @@ async function run(req: GuitarRunRequest): Promise<void> {
     r.tuning?.cents ?? 0,
   );
   const notes = r.notes.map((n, i) => ({ ...n, how: how[i] }));
-  const fit = req.tab ? fitTab(req.tab, pitchStarts(r.probs, Math.pow(2, (r.tuningCorrection - 100 * r.shift) / 1200), r.shift), req.open, req.openPicked) : undefined;
+  const fit = req.tab ? fitTab(req.tab, pitchStarts(r.probs, r.rate, r.shift), req.open, req.openPicked) : undefined;
+  // every note of the tab as it sounds here (the model hears only a part of them)
+  if (fit)
+    fit.sound = soundOfTab(fit, {
+      model: r.notes.map((n) => ({ pitch: n.pitch - r.shift, onset: n.onset, ...(n.bend ? { bend: n.bend } : {}) })),
+      measure: (list) => measureExpression(req.audio, list, r.tuning?.cents ?? 0),
+      bend: (pitch, from, to, others) => {
+        const b = r.mag ? measureBend(r.mag, pitch + r.shift, Math.round(from * r.rate * FPS), Math.round(to * r.rate * FPS), others.map((o) => ({ pitch: o.pitch + r.shift, onset: from, offset: to }))) : null;
+        return b ? { ...b, at: b.at / r.rate, ...(b.release !== undefined ? { release: b.release / r.rate } : {}) } : null;
+      },
+      duration: req.audio.length / 22050,
+    });
   const threads = sessionThreads;
   if (req.release) {
     await session?.release().catch(() => undefined);

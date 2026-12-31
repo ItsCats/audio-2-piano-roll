@@ -19,6 +19,7 @@ import {
   type IRNote,
   type IRPart,
   type ScoreIR,
+  type TabPlace,
 } from './ir';
 import { child, childNum, childText, childrenNamed, parseXml, type XmlElement } from './xml';
 
@@ -64,6 +65,22 @@ const typeQuarters = (unit: string, dots: number) => {
   const q = TYPE_QUARTERS[unit] ?? 1;
   return q * (2 - 1 / 2 ** dots);
 };
+
+/** How a tab note is played, from its <notations>: hammer-on, pull-off, slide, tap, vibrato, bend. */
+function howPlayed(nots: readonly XmlElement[], tech: readonly XmlElement[]): Omit<TabPlace, 'string' | 'fret'> {
+  const ends = (els: readonly XmlElement[], name: string) => els.some((e) => childrenNamed(e, name).some((x) => x.attrs.type === 'stop'));
+  const from = ends(tech, 'hammer-on') ? 'hammer' : ends(tech, 'pull-off') ? 'pull' : ends(nots, 'slide') || ends(nots, 'glissando') ? 'slide' : tech.some((t) => child(t, 'tap')) ? 'tap' : null;
+  const vibrato = nots.some((n) => childrenNamed(n, 'ornaments').some((o) => childrenNamed(o, 'wavy-line').some((w) => w.attrs.type === 'start')));
+  // <bend> up, then maybe one back down (<release>, or a negative <bend-alter>)
+  const bends = tech.flatMap((t) => childrenNamed(t, 'bend')).map((b) => ({ by: childNum(b, 'bend-alter'), release: !!child(b, 'release') }));
+  const up = bends.find((b) => b.by > 0 && !b.release);
+  const back = up ? bends.some((b) => b !== up && (b.release || b.by < 0)) : false;
+  return {
+    ...(from ? { from } : {}),
+    ...(vibrato ? { vibrato: true as const } : {}),
+    ...(up && up.by <= 4 ? { bend: { amount: up.by, at: 0.15, ...(back ? { release: 0.6 } : {}) } } : {}),
+  };
+}
 
 function parseTimeBeats(s: string): number {
   // "3+2" → 5; "3" → 3
@@ -422,7 +439,7 @@ export function musicXmlToIR(text: string): ScoreIR {
             const tech = nots.flatMap((n) => childrenNamed(n, 'technical'));
             const tabString = tech.map((t) => childNum(t, 'string')).find((x) => Number.isFinite(x) && x >= 1);
             const tabFret = tech.map((t) => childNum(t, 'fret')).find((x) => Number.isFinite(x) && x >= 0);
-            const tab = tabString !== undefined && tabFret !== undefined ? { string: Math.round(tabString), fret: Math.round(tabFret) } : undefined;
+            const tab = tabString !== undefined && tabFret !== undefined ? { string: Math.round(tabString), fret: Math.round(tabFret), ...howPlayed(nots, tech) } : undefined;
             if (tab || tabStaff.has(staff)) hadTab = true;
             const note: RawNote = {
               part: pi,

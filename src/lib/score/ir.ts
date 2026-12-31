@@ -5,6 +5,17 @@
  * start of the measure.
  */
 
+/** Where a guitar file's tab puts a note, and how it says it is played. */
+export interface TabPlace {
+  string: number;
+  fret: number;
+  /** reached from the note before on the string without a pick, or tapped */
+  from?: 'hammer' | 'pull' | 'slide' | 'tap';
+  vibrato?: true;
+  /** semitones; when it has risen and when it starts back down (parts of the note's length, 0..1) */
+  bend?: { amount: number; at: number; release?: number };
+}
+
 export interface IRNote {
   /** Index into ScoreIR.parts. */
   part: number;
@@ -34,7 +45,7 @@ export interface IRNote {
   /** Extra velocity from an accent mark (0..1). */
   accent?: number;
   /** Guitar tab: the string (1 = the highest) and fret the file gives for this note. */
-  tab?: { string: number; fret: number };
+  tab?: TabPlace;
 }
 
 export interface IRDynamic {

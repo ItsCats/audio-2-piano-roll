@@ -14,7 +14,8 @@
  */
 import { renderElectric, renderPluck } from './pluck';
 import type { PlayerVoice } from '../audio/player';
-import type { GuitarSound, NoteHow } from './types';
+import type { GuitarSound, NoteFrom, NoteHow } from './types';
+import { reachedFrom, vibratoCents } from './playing';
 import { CENTS_STEP, ENV_STEP } from './transcribe/expression';
 import { buildAmp } from './amp';
 import { loadGuitarSamples, pickSample, pickString, type GuitarSampleNote, type GuitarStringNote, type LoadedGuitarSample } from './samples';
@@ -163,10 +164,14 @@ const FOLLOW_MIN = -30;
 const FOLLOW_MAX = 10;
 /** a hammer-on or a short slide: the time the string takes to its new pitch (s) */
 const LEGATO_GLIDE = 0.022;
+/** a slide is heard on its way (s) */
+const SLIDE_GLIDE = 0.075;
 /** a note this soon after the one before on its string (s) can go on from it */
 const LEGATO_GAP = 0.08;
 /** the strongest pitch change one ringing recording is stretched to (semitones) */
 const LEGATO_MAX = 5;
+/** a slide marked in the tab may go farther */
+const SLIDE_MAX = 12;
 
 /** A sound's own level over time (dB against its loudest start), every ENV_STEP. */
 function ownLevel(b: AudioBuffer, offset: number): Float32Array {
@@ -208,6 +213,9 @@ export interface SynthNote {
   dur?: number;
   bend?: { amount: number; at: number; release?: number };
   how?: NoteHow;
+  fret?: number;
+  from?: NoteFrom;
+  vibrato?: true;
 }
 
 interface Voice {
@@ -267,6 +275,8 @@ export class GuitarSynth implements PlayerVoice {
   /** notes that go on into the next one on their string (its id), and back */
   private into = new Map<number, number>();
   private from = new Map<number, number>();
+  /** notes slid to */
+  private slid = new Set<number>();
   private levels = new WeakMap<AudioBuffer, Float32Array>();
   private warmTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -376,12 +386,19 @@ export class GuitarSynth implements PlayerVoice {
     this.stringOf = new Map(notes.map((n) => [n.id, n.string]));
     this.bendOf = new Map(notes.filter((n) => n.bend).map((n) => [n.id, n.bend!]));
     this.howOf = new Map(notes.filter((n) => n.how).map((n) => [n.id, n.how!]));
+    // vibrato marked in the tab, where the recording's own wasn't measured
+    for (const n of notes) if (n.vibrato && !n.bend && !n.how?.cents) this.howOf.set(n.id, { ...n.how, cents: vibratoCents(n.dur ?? 1, CENTS_STEP) });
     this.into.clear();
     this.from.clear();
+    this.slid.clear();
+    const marked = reachedFrom(notes.filter((n): n is SynthNote & { start: number; dur: number; fret: number } => n.start !== undefined && n.dur !== undefined && n.fret !== undefined));
     const last = new Map<number, SynthNote>();
     for (const n of [...notes].sort((a, b) => (a.start ?? 0) - (b.start ?? 0))) {
       const p = last.get(n.string);
-      if (n.how?.legato && p?.start !== undefined && n.start !== undefined && n.start - p.start - (p.dur ?? 0) < LEGATO_GAP && Math.abs(n.midi - p.midi) <= LEGATO_MAX) {
+      const mark = marked.get(n.id);
+      const joined = mark?.before && mark.how !== 'tap' ? Math.abs(n.midi - p!.midi) <= (mark.how === 'slide' ? SLIDE_MAX : LEGATO_MAX + 2) : n.how?.legato && p?.start !== undefined && n.start !== undefined && n.start - p.start - (p.dur ?? 0) < LEGATO_GAP && Math.abs(n.midi - p.midi) <= LEGATO_MAX;
+      if (joined && p) {
+        if (mark?.how === 'slide') this.slid.add(n.id);
         this.into.set(p.id, n.id);
         this.from.set(n.id, p.id);
       }
@@ -461,13 +478,14 @@ export class GuitarSynth implements PlayerVoice {
     const start = Math.max(time, this.ctx.currentTime);
     const before = this.from.get(tag);
     const ringing = before !== undefined ? this.byTag.get(before) : undefined;
-    if (ringing && Math.abs(midi - ringing.root) <= LEGATO_MAX + 2) {
+    const slid = this.slid.has(tag);
+    if (ringing && Math.abs(midi - ringing.root) <= (slid ? SLIDE_MAX : LEGATO_MAX) + 2) {
       // not picked: the ringing string goes to the new pitch
       this.byTag.delete(ringing.tag);
       ringing.tag = tag;
       ringing.midi = midi;
       this.byTag.set(tag, ringing);
-      this.play(ringing, midi, velocity, start, tag, how, LEGATO_GLIDE);
+      this.play(ringing, midi, velocity, start, tag, how, slid ? SLIDE_GLIDE : LEGATO_GLIDE);
       return;
     }
     for (const v of [...this.voices]) if (v.string === string) this.stop(v, time, 0.012);

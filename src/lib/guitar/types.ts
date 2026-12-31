@@ -37,7 +37,17 @@ export interface GuitarNote {
   bend?: GuitarBend;
   /** how the note was played in the recording (transcribe/expression.ts): the guitar sound follows it */
   how?: NoteHow;
+  /**
+   * As marked in a tab: hammered on, pulled off or slid to from the note before on its string (not picked), or
+   * tapped. Only means something while that note is there and fits (playing.ts reachedFrom).
+   */
+  from?: NoteFrom;
+  /** marked with vibrato in a tab */
+  vibrato?: true;
 }
+
+export type NoteFrom = 'hammer' | 'pull' | 'slide' | 'tap';
+export const NOTE_FROM: readonly NoteFrom[] = ['hammer', 'pull', 'slide', 'tap'];
 
 /** (seconds are song time: they stretch with the playback speed) */
 export interface NoteHow {

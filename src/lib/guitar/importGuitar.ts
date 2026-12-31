@@ -14,8 +14,9 @@ import { estimateTempo } from '../music/beats';
 import { buildSong } from '../songs';
 import { newId } from '../storage/db';
 import type { Song, SongSource, TranscriptionInfo } from '../music/types';
-import type { GuitarNote, GuitarPart, GuitarSound, NoteHow } from './types';
-import type { NoteExpression } from './transcribe/expression';
+import type { GuitarNote, GuitarPart, GuitarSound } from './types';
+import { heardLength, howOf, velocityOf } from './heard';
+export { heardLength, howOf, velocityOf } from './heard';
 import { STANDARD_TUNING, tuningPreset } from './tuning';
 import { WavWriter } from '../audio/wav';
 import { assignFingering, assignFingers } from './fingering';
@@ -126,24 +127,6 @@ export function notesFromModel(raw: readonly RawGuitarNote[]): GuitarNote[] {
     ...(n.bend ? { bend: { amount: n.bend.amount, at: Math.round(n.bend.at * 1e3) / 1e3, ...(n.bend.release !== undefined ? { release: Math.round(n.bend.release * 1e3) / 1e3 } : {}) } } : {}),
   }));
   return assignFingers(notes);
-}
-
-/** A note's length (s): as heard, but never ending before its bend does. */
-export function heardLength(seconds: number, bend?: { at: number; release?: number }): number {
-  const least = bend ? (bend.release ?? bend.at) + 0.05 : 0.03;
-  return Math.max(0.03, Math.round(Math.max(least, seconds) * 1e4) / 1e4);
-}
-
-/** What was heard of a note, as it is stored (nothing when there is nothing to say). */
-export function howOf(h: NoteExpression | undefined): { how?: NoteHow } {
-  if (!h || !(h.env.length || h.cents || h.legato)) return {};
-  return { how: { ...(h.env.length ? { env: h.env } : {}), ...(h.cents ? { cents: h.cents } : {}), ...(h.legato ? { legato: true as const } : {}) } };
-}
-
-/** The velocity the guitar sound (synth.ts: gain 0.25 + 0.75 v²) plays at a level `db` under the loudest notes. */
-export function velocityOf(db: number): number {
-  const gain = 10 ** (Math.max(-12, db) / 20);
-  return Math.round(Math.sqrt(Math.max(0.01, (gain - 0.25) / 0.75)) * 100) / 100;
 }
 
 /** The separated guitar as a file, its loudest peak brought up (a guitar deep in a mix comes out quiet), at most four times. */

@@ -2,20 +2,23 @@
 /**
  * Dedicated module worker: reads the tab a guitar video shows (read.ts). The frames come from the file with
  * mediabunny (WebCodecs) and are drawn small and gray; the numbers are read by our own small network
- * (public/models/guitar/tab-digits.onnx) on onnxruntime-web. The video never leaves the device.
+ * (public/models/guitar/tab-digits.onnx and tab-marks.onnx) on onnxruntime-web. The video never leaves the device.
  */
 import { ALL_FORMATS, BlobSource, Input, VideoSampleSink } from 'mediabunny';
 import * as ort from 'onnxruntime-web/wasm';
 import ortWasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import { readTab, type FrameSource, type TabRead } from './read';
 import type { RunDigits } from './digits';
+import type { RunMarks } from './marks';
 import type { Gray } from './gray';
 
 declare const self: DedicatedWorkerGlobalScope;
 
 export interface TabVideoRequest {
   file: Blob;
+  /** the number reader, and the mark reader */
   modelUrl: string;
+  marksUrl: string;
 }
 export type TabVideoResponse = { type: 'progress'; progress: number } | { type: 'done'; read: TabRead | null; why?: 'no-video' | 'cannot-decode' } | { type: 'error'; message: string };
 
@@ -63,18 +66,33 @@ async function run(req: TabVideoRequest): Promise<void> {
         }
       },
     };
-    let session: ort.InferenceSession | null = null;
-    // the network loads when the first page is read, not for a video without a tab
+    // the networks load when the first page is read, not for a video without a tab
+    const load = async (url: string) => {
+      ort.env.wasm.wasmPaths = { wasm: new URL(ortWasmUrl, self.location.href).href };
+      ort.env.wasm.numThreads = 1;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`Could not download the number reader (HTTP ${res.status}).`);
+      return ort.InferenceSession.create(new Uint8Array(await res.arrayBuffer()), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+    };
+    let forNumbers: ort.InferenceSession | null = null;
+    let forMarks: ort.InferenceSession | null = null;
+    let noMarks = false;
     const digits: RunDigits = async (x, n, width) => {
-      if (!session) {
-        ort.env.wasm.wasmPaths = { wasm: new URL(ortWasmUrl, self.location.href).href };
-        ort.env.wasm.numThreads = 1;
-        const res = await fetch(req.modelUrl);
-        if (!res.ok) throw new Error(`Could not download the number reader (HTTP ${res.status}).`);
-        session = await ort.InferenceSession.create(new Uint8Array(await res.arrayBuffer()), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+      forNumbers ??= await load(req.modelUrl);
+      return (await forNumbers.run({ strip: new ort.Tensor('float32', x, [n, 1, 40, width]) })).numbers.data as Float32Array;
+    };
+    // (the numbers are what matters: when the marks can't be read, the tab goes on without them)
+    const marks: RunMarks = async (x, n, width) => {
+      try {
+        if (!noMarks) {
+          forMarks ??= await load(req.marksUrl);
+          return (await forMarks.run({ band: new ort.Tensor('float32', x, [n, 1, 64, width]) })).marks.data as Float32Array;
+        }
+      } catch (err) {
+        noMarks = true;
+        console.warn('[guitar] the marks in the tab could not be read', err);
       }
-      const out = await session.run({ strip: new ort.Tensor('float32', x, [n, 1, 40, width]) });
-      return out.numbers.data as Float32Array;
+      return new Float32Array((n * 16 * width) / 4).fill(-20);
     };
     let last = 0;
     const read = await readTab(src, digits, (f) => {
@@ -82,8 +100,8 @@ async function run(req: TabVideoRequest): Promise<void> {
       if (now - last < 100 && f < 1) return;
       last = now;
       post({ type: 'progress', progress: f });
-    });
-    await (session as ort.InferenceSession | null)?.release().catch(() => undefined);
+    }, marks);
+    for (const s of [forNumbers, forMarks] as (ort.InferenceSession | null)[]) await s?.release().catch(() => undefined);
     post({ type: 'done', read });
   } finally {
     input.dispose();

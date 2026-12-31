@@ -14,7 +14,19 @@ export interface TabVideoLook {
   font?: string;
   /** a guitar neck in the picture too: six more straight lines, and frets */
   neck?: boolean;
+  /** bows, a slide, a bend and vibrato written over some notes (MARKS), and a name over the tab */
+  marks?: boolean;
 }
+
+/** what is marked: how the note that starts at `t` (s) is played, joined to the one before it on its string */
+export const MARKS: { t: number; string: number; how: 'hammer' | 'pull' | 'slide' | 'vibrato' | 'bend' }[] = [
+  { t: 2.1, string: 5, how: 'hammer' },
+  { t: 3.75, string: 3, how: 'slide' },
+  { t: 4.65, string: 2, how: 'vibrato' },
+  { t: 6.35, string: 2, how: 'pull' },
+  { t: 6.7, string: 3, how: 'bend' },
+  { t: 11.3, string: 1, how: 'hammer' },
+];
 
 const W = 960;
 const H = 540;
@@ -22,7 +34,7 @@ const S = 22;
 const TOP = 390;
 const FPS = 20;
 
-export async function makeTabVideo({ kind, down = 0, dark = true, font = '600 20px sans-serif', neck = false }: TabVideoLook): Promise<Uint8Array> {
+export async function makeTabVideo({ kind, down = 0, dark = true, font = '600 20px sans-serif', neck = false, marks = false }: TabVideoLook): Promise<Uint8Array> {
   const canvas = new OffscreenCanvas(W, H);
   const c = canvas.getContext('2d')!;
   const target = new BufferTarget();
@@ -83,6 +95,42 @@ export async function makeTabVideo({ kind, down = 0, dark = true, font = '600 20
         c.fillStyle = ink;
         c.fillText(String(f), k.x + dx, y);
       }
+    if (marks) {
+      c.strokeStyle = c.fillStyle = ink;
+      c.lineWidth = 2;
+      const text = (s: string, x: number, y: number) => {
+        c.font = `italic 15px serif`;
+        c.fillText(s, x, y);
+      };
+      for (const m of MARKS) {
+        const i = show.findIndex((k) => Math.abs(k.t - m.t) < 0.05);
+        if (i < 0) continue;
+        const x = show[i].x + dx;
+        const y = TOP + (m.string - 1) * S;
+        const from = (show[i - 1]?.x ?? x) + dx;
+        c.beginPath();
+        if (m.how === 'hammer' || m.how === 'pull') {
+          c.moveTo(from + 4, y - 11);
+          c.quadraticCurveTo((from + x) / 2, y - 25, x - 4, y - 11);
+          text(m.how === 'hammer' ? 'H' : 'P', (from + x) / 2, TOP - 26);
+        } else if (m.how === 'slide') {
+          c.moveTo(from + 14, y + 6);
+          c.lineTo(x - 14, y - 6);
+          text('sl.', (from + x) / 2, TOP - 26);
+        } else if (m.how === 'bend') {
+          c.moveTo(x + 12, y - 3);
+          c.quadraticCurveTo(x + 40, y - 3, x + 40, TOP - 14);
+          c.moveTo(x + 36, TOP - 7);
+          c.lineTo(x + 40, TOP - 14);
+          c.lineTo(x + 44, TOP - 7);
+          text('full', x + 40, TOP - 26);
+        } else for (let u = 0; u <= 60; u++) c.lineTo(x - 6 + u, TOP - 28 + 3 * Math.sin(u * 0.7));
+        c.stroke();
+      }
+      c.font = '700 22px sans-serif';
+      c.fillStyle = '#ffffff';
+      c.fillText('@OUR_TEST_RIFF', 130, TOP - 58);
+    }
     // the playing line: a quarter of a second late, as in real videos
     let x = 300;
     if (kind === 'pages') {

@@ -3,7 +3,7 @@
  * notes, applies dynamics / accents, builds the tempo map (tempo marks, fermatas) and the beat
  * grid, and converts everything to seconds.
  */
-import { DEFAULT_QPM, DEFAULT_VEL, type IRMeasure, type IRNote, type ScoreIR } from './ir';
+import { DEFAULT_QPM, DEFAULT_VEL, type IRMeasure, type IRNote, type ScoreIR, type TabPlace } from './ir';
 import { unroll, type PerformedMeasure } from './unroll';
 
 const EPS = 1e-6;
@@ -27,7 +27,7 @@ export interface PerformedNote {
   /** Index into the performance order of the measure the note starts in. */
   perf: number;
   /** Guitar tab: string (1 = the highest) and fret, as the file gives them. */
-  tab?: { string: number; fret: number };
+  tab?: TabPlace;
 }
 
 export interface TempoMap {

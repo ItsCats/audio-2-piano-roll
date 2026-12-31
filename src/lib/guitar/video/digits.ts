@@ -6,6 +6,7 @@
  */
 import { boxBlur, type Gray } from './gray';
 import { SP, rowOf } from './strip';
+import type { NumberMarks } from './marks';
 
 /** px of the strip per answer */
 export const STEP = 4;
@@ -21,7 +22,7 @@ const BAND = 2 * SP;
 /** x is [bands, 1, 40, width]; returns [bands, 28, width / 4]: the 27 answers and "in parentheses", before softmax */
 export type RunDigits = (x: Float32Array, bands: number, width: number) => Promise<Float32Array>;
 
-export interface ReadNumber {
+export interface ReadNumber extends NumberMarks {
   /** 0: the top line */
   string: number;
   /** its middle on the strip (px) */

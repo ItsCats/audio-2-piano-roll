@@ -6,6 +6,7 @@
  * The videos are made in the browser from our own test riff (tests/e2e/tabVideo.ts):
  *  - pages with a playing line that runs late, light on dark over a moving picture with a guitar neck in it, tuned half a step down:
  *    strings, frets and times are right and the tuning is found by listening;
+ *  - the same with bows, a slide, a bend and vibrato written over it: each on its note, drawn in both looks;
  *  - a scrolling tab, dark on light, standard tuning;
  *  - a video without a tab, only a guitar neck: the notes come from the sound, as before, and the song says so;
  *  - the switch "Read the tab shown in a video" turned off.
@@ -94,6 +95,33 @@ try {
     ok(r.warnings.some((w) => w.includes('Half step down (Eb)')), 'the song says so', r.warnings);
     ok((await page.getByTestId('guitar-part-source').textContent()).includes('read from the tab in your video'), 'the Guitar panel says where the tab came from');
     ok(r.said, 'the import says “Reading the tab in the video”');
+  }
+  {
+    const r = await importVideo('marks.webm', await make({ kind: 'pages', marks: true }));
+    const s = score(r.part.notes, 0);
+    ok(s.found >= 0.95 && s.extra <= 1, 'a tab with marks: strings, frets and times are right', s);
+    const how = (n) => [n.from, n.vibrato && 'vibrato', n.bend && `bend ${n.bend.amount}`].filter(Boolean).join();
+    const got = r.part.notes.filter((n) => how(n)).map((n) => `${n.string}-${n.fret} ${how(n)}`);
+    const want = ['5-2 hammer', '3-7 slide', '2-8 vibrato', '2-5 pull', '3-7 bend 2', '1-10 hammer'];
+    ok(JSON.stringify(got) === JSON.stringify(want), 'hammer-ons, a pull-off, a slide, a bend and vibrato are read, on their notes', got);
+    for (const look of ['Guitar neck', 'Printed tab']) {
+      await page.getByRole('radio', { name: look }).click();
+      await page.evaluate(() => window.__pv.getPlayer().seek(2.2));
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: path.join(shots, `marks-${look.split(' ')[0]}.png`) });
+      ok((await page.getByTestId('guitar-view').textContent()).includes('Now: A string, fret 2, hammer-on'), `${look}: in words too`);
+    }
+    // the card of a note: the hammer-on is on, and can be taken off
+    const view = page.getByTestId('guitar-view').locator('canvas').first();
+    const [hitX, pps, y0, gap] = (await view.getAttribute('data-layout')).split(',').map(Number);
+    const note = r.part.notes.find((n) => n.string === 5 && n.fret === 2 && n.from);
+    await view.click({ position: { x: hitX + (note.start - 2.2) * pps, y: y0 + 4 * gap } });
+    const played = page.getByTestId('guitar-played');
+    ok((await played.getByRole('button', { pressed: true }).allTextContents()).join() === 'Hammer-on', 'the note card says how it is played', await played.getByRole('button').allTextContents());
+    await page.screenshot({ path: path.join(shots, 'marks-card.png') });
+    await played.getByRole('button', { name: 'Picked' }).click();
+    const after = await page.evaluate((id) => window.__studio.getState().song.guitar.parts[0].notes.find((n) => n.id === id), note.id);
+    ok(after.from === undefined && !after.how?.legato && (await played.getByRole('button', { pressed: true }).allTextContents()).join() === 'Picked', 'and changes it', after);
   }
   {
     const r = await importVideo('scroll.webm', await make({ kind: 'scroll', dark: false, font: '19px serif' }));

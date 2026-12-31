@@ -226,4 +226,36 @@ describe('the guitar sound follows it', () => {
     alone.s.noteOn(66, 0.8, 1.5, 2);
     expect(alone.sources).toHaveLength(1);
   });
+
+  it('marks from a tab: a slide travels on the ringing string, farther than a hammer-on may; a mark that no longer fits is picked', () => {
+    const slide = [
+      { id: 1, string: 3, midi: 57, fret: 2, start: 0, dur: 0.5 },
+      { id: 2, string: 3, midi: 64, fret: 9, start: 0.5, dur: 0.5, from: 'slide' as const },
+    ];
+    const { s, sources } = make();
+    s.setStrings(slide, false);
+    s.noteOn(57, 0.8, 1, 1);
+    s.noteOff(57, 1.5, 1);
+    s.noteOn(64, 0.8, 1.5, 2);
+    expect(sources).toHaveLength(1);
+    const [, v, t] = sources[0].rate.at(-1)!;
+    expect(1200 * Math.log2(v)).toBeCloseTo(700, 0);
+    expect(t).toBeGreaterThan(1.55);
+    // a "hammer-on" down to a lower fret (the note was moved): picked again
+    const wrong = make();
+    wrong.s.setStrings([slide[0], { ...slide[1], midi: 56, fret: 1, from: 'hammer' as const }], false);
+    wrong.s.noteOn(57, 0.8, 1, 1);
+    wrong.s.noteOff(57, 1.5, 1);
+    wrong.s.noteOn(56, 0.8, 1.5, 2);
+    expect(wrong.sources).toHaveLength(2);
+  });
+
+  it('vibrato marked in a tab is played, the recorded one when it was heard', () => {
+    const { s, sources } = make();
+    s.setStrings([{ id: 1, string: 3, midi: 60, fret: 5, start: 0, dur: 1, vibrato: true }], false);
+    s.noteOn(60, 0.8, 1, 1);
+    const cents = sources[0].rate.filter((e) => e[0] === 'ramp').map((e) => 1200 * Math.log2(e[1]));
+    expect(Math.max(...cents)).toBeGreaterThan(20);
+    expect(Math.min(...cents)).toBeGreaterThan(-1);
+  });
 });
