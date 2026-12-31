@@ -13,7 +13,8 @@ The model is provided as is, without warranty of any kind (CC BY 4.0, section 5)
 
 The network was trained from scratch (random starting weights; no weights of any other model were used) on
 the following data (version 1, 2026-12-10), then trained further on the same data plus the Lakh MIDI Dataset and
-VocalSet below (version 2, 2026-12-12, this file). None of the data is included in this file.
+VocalSet below (version 2, 2026-12-12). Version 3 (2026-12-30, this file) is halfway between version 2 and the same
+network trained further with LibriSpeech below as well. None of the data is included in this file.
 
 Slakh2100 (Slakh2100-redux) — Ethan Manilow, Gordon Wichern, Prem Seetharaman, Jonathan Le Roux, "Cutting
 Music Source Separation Some Slakh: A Dataset to Study the Impact of Training Data Quality and Quantity",
@@ -60,3 +61,8 @@ ISMIR 2018, https://zenodo.org/records/1442513 (v1.2), licensed CC BY 4.0
 (https://creativecommons.org/licenses/by/4.0/). Changes (version 2): its singing recordings were mixed over band
 songs, with their notes found by pitch tracking. Four singers (male9, female8, male11, female9) were left out for
 tests and checks.
+
+LibriSpeech — Vassil Panayotov, Guoguo Chen, Daniel Povey, Sanjeev Khudanpur, "LibriSpeech: an ASR corpus based on
+public domain audio books", ICASSP 2015, https://www.openslr.org/12/, licensed CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Changes (version 3): recordings of train-clean-100 were cut into
+syllables and re-pitched to sing the tunes of band songs. The voices of dev-clean were used only for checks and tests.
