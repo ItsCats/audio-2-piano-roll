@@ -149,8 +149,11 @@ function once(rows: readonly Run[][]): Run[] {
   return out.sort((p, q) => p.a - q.a);
 }
 
-function letterBetween(m: Record<Kind, Run[]>, x0: number, x1: number): Kind | undefined {
-  const seen = (['h', 'p', 's', 'b', 'r'] as const).flatMap((k) => m[k].filter((r) => mid(r) > x0 && mid(r) < x1).map((r) => ({ k, p: r.p })));
+/** A letter typed between two numbers: it fills the small gap between them (an arrowhead somewhere after a number is none). */
+function letterBetween(m: Record<Kind, Run[]>, a: ReadNumber, b: ReadNumber): Kind | undefined {
+  const [x0, x1] = [a.x + halfOf(a), b.x - halfOf(b)];
+  if (x1 - x0 > 1.8 * SP) return undefined;
+  const seen = (['h', 'p', 's', 'b', 'r'] as const).flatMap((k) => m[k].filter((r) => mid(r) > x0 - 4 && mid(r) < x1 + 4).map((r) => ({ k, p: r.p })));
   return seen.sort((p, q) => q.p - p.p)[0]?.k;
 }
 
@@ -183,7 +186,7 @@ export function giveMarks(numbers: readonly ReadNumber[], found: readonly Record
       // (numbers side by side: what runs over them)
       if (x1 - x0 < 8) [x0, x1] = [a.x, b.x];
       // the letter between them ("5h7"), read one way: an h looks a little like a b
-      const letter = letterBetween(m, a.x, b.x);
+      const letter = letterBetween(m, a, b);
       const slides = [...m.slide_up, ...m.slide_down].filter((r) => r.p >= SURE_LINE);
       const slide = share(slides, x0, x1) >= 0.35 || letter === 's';
       const slur = share(m.slur, x0, x1) >= 0.6 || letter === 'h' || letter === 'p';
@@ -192,7 +195,7 @@ export function giveMarks(numbers: readonly ReadNumber[], found: readonly Record
         a.bend = { amount: b.fret - a.fret };
         gone.add(b);
         const c = line[i + 1];
-        if (c && letterBetween(m, b.x, c.x) === 'r') {
+        if (c && letterBetween(m, b, c) === 'r') {
           a.bend.release = true;
           if (c.fret === a.fret) gone.add(c);
           i++;

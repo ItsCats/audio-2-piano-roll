@@ -126,6 +126,9 @@ describe('giving marks to numbers', () => {
     m[HEAD + 2].b.push({ a: 112, b: 120, p: 0.6 });
     expect(giveMarks([num(2, 100, 5), num(2, 130, 7)], m).map(said)).toEqual(['5', '7 slur']);
   });
+  it('something like a letter in a wide gap is none', () => {
+    expect(giveMarks([num(2, 100, 5), num(2, 190, 7)], found(6, [[2, 'p', 114, 122]])).map(said)).toEqual(['5', '7']);
+  });
   it('vibrato: a wave over the tab where it begins, or right after a number', () => {
     const n = [num(2, 100, 7), num(1, 100, 8), num(3, 180, 5), num(3, 300, 5)];
     expect(giveMarks(n, found(6, [[-2, 'wave', 98, 170], [-3, 'wave', 98, 168], [3, 'wave', 188, 230]])).map(said)).toEqual(['7 vibrato', '8 vibrato', '5 vibrato', '5']);
