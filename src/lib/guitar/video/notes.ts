@@ -7,6 +7,7 @@ import type { GuitarNote } from '../types';
 import { MAX_FRET } from '../tuning';
 import { howOf, velocityOf } from '../heard';
 import type { NoteBend } from '../transcribe/bends';
+import { CENTS_STEP } from '../transcribe/expression';
 import { MUTED } from './digits';
 import type { Column, ColumnNote } from './join';
 import type { TabFit } from './match';
@@ -137,6 +138,12 @@ function partnerOver(c: Column, n: ColumnNote, open: readonly number[]): number 
   return up >= 1 && up <= 3 ? up : null;
 }
 
+/** Whether a measured pitch curve has the whole bend in it: all the way up, to the end of the note, and back down when it is let go. */
+function showsBend(cents: readonly number[], dur: number, amount: number, back: boolean): boolean {
+  const top = Math.max(...cents);
+  return top >= 75 * amount && cents.length * CENTS_STEP >= 0.8 * dur && (!back || cents[cents.length - 1] < 0.5 * top);
+}
+
 /** The bend a tab marks: as far as it says, else as far as it was heard, else a full one; when, from the sound. */
 function bendNote(note: N, mark: NonNullable<ColumnNote['bend']>, heard: NoteBend | undefined, partner: number | null, room: number): void {
   const amount = mark.amount ?? partner ?? heard?.amount ?? FULL_BEND;
@@ -144,8 +151,7 @@ function bendNote(note: N, mark: NonNullable<ColumnNote['bend']>, heard: NoteBen
   const at = heard && heard.at < note.dur * 0.8 ? heard.at : Math.min(0.1, note.dur * 0.2);
   const release = mark.release ? (heard?.release !== undefined && heard.release < note.dur ? heard.release : Math.max(at + 0.08, note.dur * 0.6)) : undefined;
   note.bend = { amount, at: round(at, 3), ...(release !== undefined && release < note.dur ? { release: round(release, 3) } : {}) };
-  // a measured pitch curve that doesn't show the bend is of something else
-  if (note.how?.cents && Math.max(...note.how.cents) < 60 * amount) {
+  if (note.how?.cents && !showsBend(note.how.cents, note.dur, amount, note.bend.release !== undefined)) {
     const { cents: _c, ...how } = note.how;
     void _c;
     if (Object.keys(how).length) note.how = how;

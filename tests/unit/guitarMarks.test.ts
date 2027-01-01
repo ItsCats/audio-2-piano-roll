@@ -203,6 +203,20 @@ describe('from the video to notes', () => {
     const one = notesFromTab({ ...fit, columns: fit.columns.map((c, i) => (i ? c : { ...c, notes: [{ ...c.notes[0], bend: {} }] })), sound }, [[0, 9]], [], 9).notes[0];
     expect([one.start, one.bend]).toEqual([1.02, { amount: 1, at: 0.05 }]);
   });
+  it('the measured pitch is played only when the whole bend is in it', () => {
+    const bent = (cents: number[], release?: true) => {
+      const columns = columnsOf([{ ...num(1, 0, 7), bend: { amount: 2, ...(release ? { release } : {}) } }], 0, 9);
+      const sound: (NoteSound | null)[][] = [[{ onset: 1, how: { db: -3, offset: 1.5, env: [], cents } }]];
+      return notesFromTab({ columns, times: [1], heard: [1], open: STANDARD, sound }, [[0, 9]], [], 9).notes[0];
+    };
+    const up = Array.from({ length: 20 }, (_, i) => Math.min(200, i * 25));
+    expect(bent(up).how?.cents).toEqual(up);
+    // cut off half way, or never let down again though the tab says so
+    expect(bent(up.slice(0, 6)).how?.cents).toBeUndefined();
+    expect(bent(up, true).how?.cents).toBeUndefined();
+    expect(bent(up, true).bend).toMatchObject({ amount: 2 });
+    expect(bent([...up.slice(0, 12), 150, 100, 50, 20, 0, 0, 0, 0], true).how?.cents).toHaveLength(20);
+  });
   it('every note is measured in the sound, held-over and muted ones aside', () => {
     const columns = columnsOf([num(2, 0, 4), num(2, 40, 4, true), num(3, 80, MUTED), num(2, 120, 6)], 0, 9);
     const seen: number[] = [];
