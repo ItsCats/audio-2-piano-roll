@@ -147,6 +147,14 @@ describe('which video is next', () => {
     expect(postedOn([], Date.parse('2026-12-31T20:17:00Z'))).toBe(false);
   });
 
+  it('a post that GitHub started after midnight belongs to the evening before', () => {
+    const at = (s: string) => Date.parse(s) / 1000;
+    const late = [`yt/posted/a ${at('2027-01-01T01:28:00Z')}`];
+    expect(postedOn(late, Date.parse('2027-01-01T01:57:00Z'))).toBe(true); // the same evening's next try
+    expect(postedOn(late, Date.parse('2027-01-01T20:17:00Z'))).toBe(false); // the next day's video still goes up
+    expect(postedOn(late, Date.parse('2027-01-02T03:47:00Z'))).toBe(false); // … also when that one is late too
+  });
+
   it('posts only approved ones, in order, each once, from the latest approved run', () => {
     expect(next('post', [], list, [])).toBe('id=\nrun=');
     expect(next('post', [], list, ['yt/ok/c/9', 'yt/ok/b/7', 'yt/ok/b/12'])).toBe('id=b\nrun=12');

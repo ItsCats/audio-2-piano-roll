@@ -3,7 +3,7 @@
  *
  *   next.mjs make [ID …]   ids=["…"]      the given pieces, or the next 5 that are neither posted nor waiting
  *   next.mjs post          id=… run=…     the first approved piece that is not posted, and the run that made it
- *            --once-a-day  nothing when a piece was already posted today (UTC): the schedule tries several times a day
+ *            --once-a-day  nothing when a piece was already posted that day (postedOn): the schedule tries several times a day
  *   next.mjs known ID …    ID ID          the ids, checked against pieces.json
  */
 import { execFileSync } from 'node:child_process';
@@ -32,9 +32,12 @@ export function next(what, ids, list, tags) {
   throw new Error(`Unknown: ${what}`);
 }
 
-/** Whether something was posted on the UTC day of `now` (ms). @param {string[]} dated "tag unix-seconds" @param {number} now */
+/**
+ * Whether something was posted on the posting day of `now` (ms). That day runs from noon to noon UTC: GitHub can start the
+ * evening's tries 5 hours late, after midnight, and such a post belongs to the day before. @param {string[]} dated "tag unix-seconds" @param {number} now
+ */
 export function postedOn(dated, now) {
-  const day = (/** @type {number} */ ms) => new Date(ms).toISOString().slice(0, 10);
+  const day = (/** @type {number} */ ms) => new Date(ms - 12 * 3600_000).toISOString().slice(0, 10);
   return dated.some((t) => t.startsWith('yt/posted/') && day(+t.split(' ')[1] * 1000) === day(now));
 }
 
