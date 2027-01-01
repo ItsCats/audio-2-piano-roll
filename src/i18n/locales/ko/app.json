@@ -2017,5 +2017,20 @@
  "Slide": "슬라이드",
  "Tap": "태핑",
  "How it is played": "연주 방법",
- "Vibrato": "비브라토"
+ "Vibrato": "비브라토",
+ "Stops with the key": "건반을 떼면 멈춤",
+ "Rings ½ second": "½초 울림",
+ "Rings 1 second": "1초 울림",
+ "Rings 2 seconds": "2초 울림",
+ "Rings 4 seconds": "4초 울림",
+ "No reverb": "리버브 없음",
+ "Less reverb": "리버브 적게",
+ "More reverb": "리버브 많이",
+ "Lots of reverb": "리버브 아주 많이",
+ "Off in the Sound tab": "소리 탭에서 꺼짐",
+ "Mixed": "여러 설정",
+ "Select the notes from A to B": "A부터 B까지의 노트 선택",
+ "Select all notes": "모든 노트 선택",
+ "Sustain": "서스테인",
+ "Reverb": "리버브"
 }

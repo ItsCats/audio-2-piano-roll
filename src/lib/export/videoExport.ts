@@ -963,8 +963,8 @@ async function exportWithMediaRecorder(job: ExportJob): Promise<ExportResult> {
         pedalAtStart = false;
       }
       const when = startCtx + intro + lead + (e.t - range.start) / rate;
-      if (e.kind === 'on') engine.noteOn(e.midi, e.vel, when, e.tag);
-      else if (e.kind === 'off') engine.noteOff(e.midi, when, e.tag);
+      if (e.kind === 'on') engine.noteOn(e.midi, e.vel, when, e.tag, undefined, e.reverb);
+      else if (e.kind === 'off') engine.noteOff(e.midi, when, e.tag, e.ring === undefined ? undefined : e.ring / rate);
       else engine.setPedal(e.down, when);
     }
     if (cards && intro > 0) {

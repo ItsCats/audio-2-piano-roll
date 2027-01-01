@@ -42,7 +42,16 @@ export interface Note {
   art?: Articulation[];
   /** Sounding values before articulations changed them; restored when the last one is removed. */
   artBase?: { dur?: number; vel?: number };
+  /**
+   * How long the string sounds on after the key is let go (s), whatever the pedal does; 0: it stops right there.
+   * Absent: the pedal decides. Changes the sound only, never the written length.
+   */
+  ring?: number;
+  /** The note's own share of the song's reverb: 0 none, 1 (or absent) the normal amount, up to REVERB_MAX times it. */
+  reverb?: number;
 }
+export const RING_MAX = 10;
+export const REVERB_MAX = 4;
 
 export type Articulation = 'staccato' | 'accent' | 'tenuto' | 'marcato';
 export const ARTICULATIONS: Articulation[] = ['staccato', 'accent', 'tenuto', 'marcato'];

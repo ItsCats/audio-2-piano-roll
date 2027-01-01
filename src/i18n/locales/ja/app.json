@@ -2017,5 +2017,20 @@
  "Slide": "スライド",
  "Tap": "タッピング",
  "How it is played": "弾き方",
- "Vibrato": "ビブラート"
+ "Vibrato": "ビブラート",
+ "Stops with the key": "鍵を離すと止まる",
+ "Rings ½ second": "0.5秒響く",
+ "Rings 1 second": "1秒響く",
+ "Rings 2 seconds": "2秒響く",
+ "Rings 4 seconds": "4秒響く",
+ "No reverb": "リバーブなし",
+ "Less reverb": "リバーブ少なめ",
+ "More reverb": "リバーブ多め",
+ "Lots of reverb": "リバーブたっぷり",
+ "Off in the Sound tab": "サウンドタブでオフ",
+ "Mixed": "複数の設定",
+ "Select the notes from A to B": "AからBまでのノートを選択",
+ "Select all notes": "すべてのノートを選択",
+ "Sustain": "サステイン",
+ "Reverb": "リバーブ"
 }

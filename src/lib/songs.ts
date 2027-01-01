@@ -111,7 +111,7 @@ export const pedalEditedLevels = (song: Song): Difficulty[] => DIFFICULTIES.filt
  */
 export function easyMediumFromHard(song: Song): Song {
   const hardArr = song.arrangements.hard;
-  const hard = hardArr.notes.map(({ pin: _pin, finger: _f, art: _a, artBase: _b, ...n }) => (void _pin, void _f, void _a, void _b, n));
+  const hard = hardArr.notes.map(({ pin: _pin, finger: _f, art: _a, artBase: _b, ring: _r, reverb: _v, ...n }) => (void _pin, void _f, void _a, void _b, void _r, void _v, n));
   const opts = arrangementOptions(song);
   // a piano cover's Easy and Medium are made from the cover itself (here, Hard as it now is)
   const all = generateAllArrangements(hard, song.basePedal, song.tempo, song.duration, opts, opts.cover ? hard : undefined);
@@ -314,7 +314,7 @@ function sameNotesAsPlayed(kept: { base: Note[]; pedal: PedalRange[] }, heard: N
 /** A rebuilt level with the old one's fingering, markings and sheet pedal (carryMarks); still `edited` when any came along. */
 function keepMarkings(old: Arrangement, rebuilt: Arrangement): Arrangement {
   const out = carryMarks(old, rebuilt);
-  const carried = !!out.marks?.length || !!out.pedalEdited || out.notes.some((n) => n.finger || n.art?.length);
+  const carried = !!out.marks?.length || !!out.pedalEdited || out.notes.some((n) => n.finger || n.art?.length || n.ring !== undefined || n.reverb !== undefined);
   return carried && old.edited ? { ...out, edited: true } : out;
 }
 
@@ -568,7 +568,7 @@ export interface ResetResult {
   userEdited: boolean;
 }
 
-const noteKey = (n: Note) => `${n.midi}|${Math.round(n.start * 1000)}|${Math.round(n.dur * 1000)}|${n.hand}|${Math.round(n.vel * 1000)}`;
+const noteKey = (n: Note) => `${n.midi}|${Math.round(n.start * 1000)}|${Math.round(n.dur * 1000)}|${n.hand}|${Math.round(n.vel * 1000)}|${n.ring ?? ''}|${n.reverb ?? ''}`;
 const pedalKey = (p: PedalRange[]) => p.map((r) => `${Math.round(r.start * 1000)}-${Math.round(r.end * 1000)}`).join(',');
 
 /**

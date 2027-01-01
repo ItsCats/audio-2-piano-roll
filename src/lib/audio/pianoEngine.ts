@@ -27,6 +27,36 @@ interface Voice {
   releaseAt: number;
 }
 
+/** The way from the strings to the speakers (and to the reverb): the preset's tone and the chorus. */
+class ToneChain {
+  readonly input: GainNode;
+  readonly chorus: Chorus;
+  private low: BiquadFilterNode;
+  private high: BiquadFilterNode;
+  private presence: BiquadFilterNode;
+  constructor(ctx: BaseAudioContext) {
+    this.input = ctx.createGain();
+    this.low = ctx.createBiquadFilter();
+    this.low.type = 'lowshelf';
+    this.low.frequency.value = 180;
+    this.high = ctx.createBiquadFilter();
+    this.high.type = 'highshelf';
+    this.high.frequency.value = 4500;
+    this.presence = ctx.createBiquadFilter();
+    this.presence.type = 'peaking';
+    this.presence.frequency.value = 2600;
+    this.presence.Q.value = 0.8;
+    this.chorus = new Chorus(ctx);
+    this.input.connect(this.low).connect(this.high).connect(this.presence).connect(this.chorus.input);
+  }
+  set(p: PianoPreset, s: AudioSettings, t: number): void {
+    this.low.gain.setValueAtTime(p.eq.lowShelfDb - s.brightness * 1.5, t);
+    this.high.gain.setValueAtTime(p.eq.highShelfDb + s.brightness * 5, t);
+    this.presence.gain.setValueAtTime(p.eq.presenceDb + s.brightness * 1.5, t);
+    this.chorus.set(s.chorus, t);
+  }
+}
+
 const MAX_VOICES = 96;
 const UNDAMPED_FROM = 90; // F#6 and above have no dampers
 
@@ -49,12 +79,11 @@ export class PianoEngine {
   private voices: Voice[] = [];
   private pedalDown = false;
   private voiceBus: GainNode;
-  private lowShelf: BiquadFilterNode;
-  private highShelf: BiquadFilterNode;
-  private presence: BiquadFilterNode;
+  private main: ToneChain;
+  /** notes with a reverb of their own (Note.reverb): one way to the speakers, one to the reverb; made when the first one plays */
+  private own: { dry: ToneChain; wet: ToneChain } | null = null;
   private reverb: ConvolverNode;
   private reverbSend: GainNode;
-  private chorus: Chorus;
   private compressor: DynamicsCompressorNode;
   private limiter: DynamicsCompressorNode;
   private noiseBus: GainNode;
@@ -67,17 +96,7 @@ export class PianoEngine {
     this.voiceBus = ctx.createGain();
     this.voiceBus.gain.value = 0.42;
     this.noiseBus = ctx.createGain();
-    this.lowShelf = ctx.createBiquadFilter();
-    this.lowShelf.type = 'lowshelf';
-    this.lowShelf.frequency.value = 180;
-    this.highShelf = ctx.createBiquadFilter();
-    this.highShelf.type = 'highshelf';
-    this.highShelf.frequency.value = 4500;
-    this.presence = ctx.createBiquadFilter();
-    this.presence.type = 'peaking';
-    this.presence.frequency.value = 2600;
-    this.presence.Q.value = 0.8;
-    this.chorus = new Chorus(ctx);
+    this.main = new ToneChain(ctx);
     this.reverb = ctx.createConvolver();
     this.reverbSend = ctx.createGain();
     this.compressor = ctx.createDynamicsCompressor();
@@ -94,11 +113,10 @@ export class PianoEngine {
     this.limiter.release.value = 0.12;
     this.output = ctx.createGain();
 
-    this.voiceBus.connect(this.lowShelf);
-    this.noiseBus.connect(this.lowShelf);
-    this.lowShelf.connect(this.highShelf).connect(this.presence).connect(this.chorus.input);
-    this.chorus.output.connect(this.compressor);
-    this.chorus.output.connect(this.reverbSend).connect(this.reverb).connect(this.compressor);
+    this.voiceBus.connect(this.main.input);
+    this.noiseBus.connect(this.main.input);
+    this.main.chorus.output.connect(this.compressor);
+    this.main.chorus.output.connect(this.reverbSend).connect(this.reverb).connect(this.compressor);
     this.compressor.connect(this.limiter).connect(this.output).connect(destination);
     this.applyParams();
   }
@@ -144,11 +162,8 @@ export class PianoEngine {
     const s = this.settings;
     const t = this.ctx.currentTime;
     const p = this.preset;
-    this.lowShelf.gain.setValueAtTime(p.eq.lowShelfDb - s.brightness * 1.5, t);
-    this.highShelf.gain.setValueAtTime(p.eq.highShelfDb + s.brightness * 5, t);
-    this.presence.gain.setValueAtTime(p.eq.presenceDb + s.brightness * 1.5, t);
+    for (const c of [this.main, this.own?.dry, this.own?.wet]) c?.set(p, s, t);
     this.output.gain.setValueAtTime(s.volume * dbToGain(p.gainDb), t);
-    this.chorus.set(s.chorus, t);
     if (s.reverbType === 'off' || s.reverbMix <= 0) {
       this.reverbSend.gain.setValueAtTime(0, t);
     } else {
@@ -174,9 +189,9 @@ export class PianoEngine {
   /**
    * Start a note. `velocity` is 0..1. `tag` identifies the note so its note-off releases
    * exactly this voice even when same-pitch notes overlap. `hand`: the note's hand, for the
-   * per-hand volume (live playing has none).
+   * per-hand volume (live playing has none). `reverb`: the note's own share of the reverb (Note.reverb).
    */
-  noteOn(midi: number, velocity: number, time: number, tag = -1, hand?: Hand): void {
+  noteOn(midi: number, velocity: number, time: number, tag = -1, hand?: Hand, reverb = 1): void {
     const lib = this.library;
     if (!lib) return;
     const t = Math.max(time, this.ctx.currentTime);
@@ -189,7 +204,8 @@ export class PianoEngine {
 
     // damp a still-ringing voice of the same key (hammer re-strike)
     for (const voice of this.voices) {
-      if (voice.midi === midi && !voice.released) this.releaseVoice(voice, t, 0.035);
+      // (one that was told to ring on is cut too: it is the same string)
+      if (voice.midi === midi && (!voice.released || voice.releaseAt > t)) this.releaseVoice(voice, t, 0.035, true);
     }
     this.enforcePolyphony(t);
 
@@ -212,18 +228,40 @@ export class PianoEngine {
       node.connect(f);
       node = f;
     }
-    node.connect(gain).connect(this.voiceBus);
+    node.connect(gain);
+    const ends = reverb === 1 ? [gain] : [gain, ...this.sendOwn(gain, reverb)];
+    if (reverb === 1) gain.connect(this.voiceBus);
     src.start(t, pick.sample.offset);
     const voice: Voice = { midi, tag, src, gain, start: t, keyDown: true, released: false, releaseAt: Infinity };
     src.onended = () => {
       const i = this.voices.indexOf(voice);
       if (i >= 0) this.voices.splice(i, 1);
-      gain.disconnect();
+      for (const n of ends) n.disconnect();
     };
     this.voices.push(voice);
   }
 
-  noteOff(midi: number, time: number, tag = -1, releaseVelocity = 0.5): void {
+  /** A note with its own share of the reverb: the same tone, but how much goes into the room is its own. */
+  private sendOwn(from: GainNode, reverb: number): GainNode[] {
+    if (!this.own) {
+      this.own = { dry: new ToneChain(this.ctx), wet: new ToneChain(this.ctx) };
+      for (const c of [this.own.dry, this.own.wet]) {
+        c.input.gain.value = this.voiceBus.gain.value;
+        c.set(this.preset, this.settings, this.ctx.currentTime);
+      }
+      this.own.dry.chorus.output.connect(this.compressor);
+      this.own.wet.chorus.output.connect(this.reverbSend);
+    }
+    from.connect(this.own.dry.input);
+    if (!(reverb > 0)) return [];
+    const send = this.ctx.createGain();
+    send.gain.value = reverb;
+    from.connect(send).connect(this.own.wet.input);
+    return [send];
+  }
+
+  /** `ring`: the string sounds on this long (s) whatever the pedal does, then stops; absent: the pedal decides. */
+  noteOff(midi: number, time: number, tag = -1, ring?: number, releaseVelocity = 0.5): void {
     const t = Math.max(time, this.ctx.currentTime);
     // release this note's voice (or, untagged, the oldest held voice for this key)
     const voice =
@@ -232,6 +270,10 @@ export class PianoEngine {
         : this.voices.find((v) => v.midi === midi && v.keyDown && !v.released);
     if (!voice) return;
     voice.keyDown = false;
+    if (ring !== undefined) {
+      this.damp(voice, t + Math.max(0, ring), releaseVelocity, ring <= 0);
+      return;
+    }
     if (this.pedalDown && this.settings.pedalEnabled) return; // sustained by the pedal
     this.damp(voice, t, releaseVelocity);
   }
@@ -309,11 +351,11 @@ export class PianoEngine {
   }
 
   private enforcePolyphony(t: number) {
-    const active = this.voices.filter((v) => !v.released);
+    const active = this.voices.filter((v) => !v.released || v.releaseAt > t);
     if (active.length < MAX_VOICES) return;
     // steal the oldest non-held voices first
     const victims = active.sort((a, b) => Number(a.keyDown) - Number(b.keyDown) || a.start - b.start);
-    for (let i = 0; i <= active.length - MAX_VOICES; i++) this.releaseVoice(victims[i], t, 0.02);
+    for (let i = 0; i <= active.length - MAX_VOICES; i++) this.releaseVoice(victims[i], t, 0.02, true);
   }
 
   /**

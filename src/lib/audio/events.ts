@@ -1,8 +1,8 @@
 import type { Hand, Note, PedalRange } from '../music/types';
 
 export type PlayEvent =
-  | { t: number; kind: 'on'; midi: number; vel: number; tag: number; hand: Hand }
-  | { t: number; kind: 'off'; midi: number; tag: number }
+  | { t: number; kind: 'on'; midi: number; vel: number; tag: number; hand: Hand; reverb?: number }
+  | { t: number; kind: 'off'; midi: number; tag: number; ring?: number }
   | { t: number; kind: 'pedal'; down: boolean };
 
 const ORDER = { off: 0, pedal: 1, on: 2 } as const;
@@ -12,8 +12,8 @@ export function buildEvents(notes: Note[], pedal: PedalRange[], hands: Record<Ha
   const ev: PlayEvent[] = [];
   for (const n of notes) {
     if (!hands[n.hand]) continue;
-    ev.push({ t: n.start, kind: 'on', midi: n.midi, vel: n.vel, tag: n.id, hand: n.hand });
-    ev.push({ t: n.start + n.dur, kind: 'off', midi: n.midi, tag: n.id });
+    ev.push({ t: n.start, kind: 'on', midi: n.midi, vel: n.vel, tag: n.id, hand: n.hand, ...(n.reverb !== undefined ? { reverb: n.reverb } : {}) });
+    ev.push({ t: n.start + n.dur, kind: 'off', midi: n.midi, tag: n.id, ...(n.ring !== undefined ? { ring: n.ring } : {}) });
   }
   for (const p of pedal) {
     ev.push({ t: p.start, kind: 'pedal', down: true });

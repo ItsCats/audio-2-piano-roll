@@ -10,7 +10,7 @@
  * A note is a tuple, [id, midi, start, dur, vel, hand (0 = left, 1 = right), extra?], so a whole song
  * stays small; `extra` holds the sheet fields (pin, fingering, articulations) and the note's role.
  */
-import { ARTICULATIONS, COVER_STYLE_IDS, DIFFICULTIES, type Articulation, type CoverStyle, type Difficulty, type KeyInfo, type SheetMark, type SongSheet, type TempoInfo, type TranscriptionInfo } from '../music/types';
+import { ARTICULATIONS, COVER_STYLE_IDS, DIFFICULTIES, REVERB_MAX, RING_MAX, type Articulation, type CoverStyle, type Difficulty, type KeyInfo, type SheetMark, type SongSheet, type TempoInfo, type TranscriptionInfo } from '../music/types';
 import { cleanText, validMark, validSheet } from '../sheet/sanitize';
 
 export const SHARE_FORMAT = 'p2v-share';
@@ -41,6 +41,10 @@ export interface ShareNoteExtra {
   a?: Articulation[];
   /** Note.artBase */
   b?: { dur?: number; vel?: number };
+  /** Note.ring (s) */
+  g?: number;
+  /** Note.reverb */
+  v?: number;
 }
 
 export type ShareNote = [id: number, midi: number, start: number, dur: number, vel: number, hand: 0 | 1, extra?: ShareNoteExtra];
@@ -179,6 +183,14 @@ function checkExtra(raw: unknown, sheet: SongSheet | undefined): ShareNoteExtra 
     need(b.dur === undefined || (isNum(b.dur) && b.dur > 0 && b.dur <= 3600), 'note artBase');
     need(b.vel === undefined || (isNum(b.vel) && b.vel >= 0 && b.vel <= 1), 'note artBase');
     out.b = { ...(b.dur !== undefined ? { dur: b.dur as number } : {}), ...(b.vel !== undefined ? { vel: b.vel as number } : {}) };
+  }
+  if (x.g !== undefined) {
+    need(isNum(x.g) && x.g >= 0 && x.g <= RING_MAX, 'note ring');
+    out.g = x.g as number;
+  }
+  if (x.v !== undefined) {
+    need(isNum(x.v) && x.v >= 0 && x.v <= REVERB_MAX, 'note reverb');
+    out.v = x.v as number;
   }
   return Object.keys(out).length ? out : undefined;
 }

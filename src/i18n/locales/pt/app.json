@@ -2017,5 +2017,20 @@
  "Slide": "Slide",
  "Tap": "Tapping",
  "How it is played": "Como se toca",
- "Vibrato": "Vibrato"
+ "Vibrato": "Vibrato",
+ "Stops with the key": "Para junto com a tecla",
+ "Rings ½ second": "Soa por ½ segundo",
+ "Rings 1 second": "Soa por 1 segundo",
+ "Rings 2 seconds": "Soa por 2 segundos",
+ "Rings 4 seconds": "Soa por 4 segundos",
+ "No reverb": "Sem reverb",
+ "Less reverb": "Menos reverb",
+ "More reverb": "Mais reverb",
+ "Lots of reverb": "Muito reverb",
+ "Off in the Sound tab": "Desligado na aba Som",
+ "Mixed": "Vários",
+ "Select the notes from A to B": "Selecionar as notas de A a B",
+ "Select all notes": "Selecionar todas as notas",
+ "Sustain": "Sustain",
+ "Reverb": "Reverb"
 }

@@ -12,7 +12,7 @@ export function newMarkId(): string {
 }
 
 /**
- * Carries the markings of Hard over to a level derived from it: fingering and articulations to
+ * Carries the markings of Hard over to a level derived from it: fingering, articulations, and a note's own sustain and reverb to
  * notes of the same pitch and hand starting within 1 ms; dynamics, hairpins and words by position;
  * slurs only when both their notes match; pedal only when it was edited on the sheet. Pins are not
  * copied (the derived notes are written on their own level's grid).
@@ -31,9 +31,11 @@ export function carryMarks(hard: Arrangement, derived: Arrangement): Arrangement
     const d = byKey.get(key(h))?.find((x) => Math.abs(x.start - h.start) < 0.001);
     if (!d) continue;
     match.set(h.id, d.id);
-    if (!h.finger && !h.art?.length) continue;
+    if (!h.finger && !h.art?.length && h.ring === undefined && h.reverb === undefined) continue;
     patch.set(d.id, {
       ...(h.finger ? { finger: h.finger } : {}),
+      ...(h.ring !== undefined ? { ring: h.ring } : {}),
+      ...(h.reverb !== undefined ? { reverb: h.reverb } : {}),
       ...(h.art?.length ? { art: [...h.art], ...(h.artBase ? { artBase: { ...h.artBase } } : {}) } : {}),
     });
   }

@@ -3,7 +3,7 @@
  * damaged grid lock drops the whole `song.sheet` and every pin (the sheet is then generated as for
  * an older song); a damaged pin is dropped on its own. Run by getSong and importProject.
  */
-import { ARTICULATIONS, DYNAMIC_VALUES, type Articulation, type Note, type SheetMark, type Song, type SongSheet, type TempoUnit } from '../music/types';
+import { ARTICULATIONS, DYNAMIC_VALUES, REVERB_MAX, RING_MAX, type Articulation, type Note, type SheetMark, type Song, type SongSheet, type TempoUnit } from '../music/types';
 
 const isInt = (x: unknown, min = 0, max = Number.MAX_SAFE_INTEGER): x is number => typeof x === 'number' && Number.isInteger(x) && x >= min && x <= max;
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
@@ -118,6 +118,8 @@ function cleanNote(n: Note, sheet: SongSheet | null): void {
     if (out.dur !== undefined || out.vel !== undefined) n.artBase = out;
     else delete n.artBase;
   }
+  if ('ring' in n && !(isNum(n.ring) && n.ring >= 0 && n.ring <= RING_MAX)) delete n.ring;
+  if ('reverb' in n && !(isNum(n.reverb) && n.reverb >= 0 && n.reverb <= REVERB_MAX)) delete n.reverb;
 }
 
 function validPin(p: unknown): p is NonNullable<Note['pin']> {
