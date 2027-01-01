@@ -136,6 +136,58 @@
    }
   },
   {
+   "id": "chopin-ballade-no1",
+   "title": "Ballade No. 1 in G minor, Op. 23",
+   "short": "Ballade No. 1",
+   "composer": "Frédéric Chopin",
+   "about": "Chopin was one of the first to write a ballade for piano alone. This is the most famous of his four.",
+   "audio": "https://archive.org/download/musopen-chopin/Ballade%20no.%201%20-%20Op.%2023.mp3",
+   "recording": {
+    "by": "Musopen",
+    "license": "public domain, CC0",
+    "page": "https://archive.org/details/musopen-chopin"
+   }
+  },
+  {
+   "id": "chopin-ballade-no2",
+   "title": "Ballade No. 2 in F major, Op. 38",
+   "short": "Ballade No. 2",
+   "composer": "Frédéric Chopin",
+   "about": "It starts like a quiet lullaby, then a storm breaks out. Chopin dedicated it to Robert Schumann.",
+   "audio": "https://archive.org/download/musopen-chopin/Ballade%20no.%202%20-%20Op.%2038.mp3",
+   "recording": {
+    "by": "Musopen",
+    "license": "public domain, CC0",
+    "page": "https://archive.org/details/musopen-chopin"
+   }
+  },
+  {
+   "id": "chopin-ballade-no3",
+   "title": "Ballade No. 3 in A-flat major, Op. 47",
+   "short": "Ballade No. 3",
+   "composer": "Frédéric Chopin",
+   "about": "The brightest of Chopin’s four ballades, and the only one that ends in a major key.",
+   "audio": "https://archive.org/download/musopen-chopin/Ballade%20no.%203%20-%20Op.%2047.mp3",
+   "recording": {
+    "by": "Musopen",
+    "license": "public domain, CC0",
+    "page": "https://archive.org/details/musopen-chopin"
+   }
+  },
+  {
+   "id": "chopin-ballade-no4",
+   "title": "Ballade No. 4 in F minor, Op. 52",
+   "short": "Ballade No. 4",
+   "composer": "Frédéric Chopin",
+   "about": "Chopin’s last ballade. It begins very quietly and ends with one of the hardest pages he wrote.",
+   "audio": "https://archive.org/download/musopen-chopin/Ballade%20no.%204%20-%20Op.%2052.mp3",
+   "recording": {
+    "by": "Musopen",
+    "license": "public domain, CC0",
+    "page": "https://archive.org/details/musopen-chopin"
+   }
+  },
+  {
    "id": "schubert-sonata-d664-andante",
    "title": "Andante from the Piano Sonata in A major, D. 664",
    "short": "Sonata D. 664: Andante",
@@ -169,19 +221,6 @@
    "composer": "Frédéric Chopin",
    "about": "One of the shortest pieces by Chopin, only 16 bars long. A good one to learn first.",
    "audio": "https://archive.org/download/musopen-chopin/Prelude%20Op.%2028%20no.%207.mp3",
-   "recording": {
-    "by": "Musopen",
-    "license": "public domain, CC0",
-    "page": "https://archive.org/details/musopen-chopin"
-   }
-  },
-  {
-   "id": "chopin-ballade-no1",
-   "title": "Ballade No. 1 in G minor, Op. 23",
-   "short": "Ballade No. 1",
-   "composer": "Frédéric Chopin",
-   "about": "Chopin was one of the first to write a ballade for piano alone. This is the most famous of his four.",
-   "audio": "https://archive.org/download/musopen-chopin/Ballade%20no.%201%20-%20Op.%2023.mp3",
    "recording": {
     "by": "Musopen",
     "license": "public domain, CC0",

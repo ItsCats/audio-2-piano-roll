@@ -58,7 +58,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.ids != '[]'
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    # (a 13-minute piece can take 3 hours: the video is drawn without a graphics card)
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
