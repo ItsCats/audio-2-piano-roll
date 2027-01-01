@@ -157,7 +157,7 @@ export const DEFAULT_VISUAL: VisualSettings = {
   showPedal: true,
   hitLine: true,
   labels: {
-    style: 'letter',
+    style: 'auto',
     accidentals: 'auto',
     font: 'Inter Variable, Inter, system-ui, sans-serif',
     size: 15,
@@ -283,7 +283,7 @@ export function applyTheme(v: VisualSettings, themeId: string): VisualSettings {
     labels: labels
       ? { ...v.labels, ...labels }
       : v.labelsHiddenByTheme
-        ? { ...v.labels, style: 'letter', showOnKeys: true } // undo the previous theme's hiding
+        ? { ...v.labels, style: 'auto', showOnKeys: true } // undo the previous theme's hiding
         : v.labels,
     labelsHiddenByTheme: labels ? labels.style === 'none' : false,
     background: { ...v.background, ...(background ?? {}) },

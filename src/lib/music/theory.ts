@@ -8,6 +8,8 @@ const FLAT_NAMES = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A'
 const ASCII_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const SOLFEGE_SHARP = ['Do', 'Do♯', 'Re', 'Re♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'];
 const SOLFEGE_FLAT = ['Do', 'Re♭', 'Re', 'Mi♭', 'Mi', 'Fa', 'Sol♭', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
+const KANA_SHARP = ['ド', 'ド♯', 'レ', 'レ♯', 'ミ', 'ファ', 'ファ♯', 'ソ', 'ソ♯', 'ラ', 'ラ♯', 'シ'];
+const KANA_FLAT = ['ド', 'レ♭', 'レ', 'ミ♭', 'ミ', 'ファ', 'ソ♭', 'ソ', 'ラ♭', 'ラ', 'シ♭', 'シ'];
 const BLACK = [false, true, false, true, false, false, true, false, true, false, true, false];
 
 export const isBlack = (midi: number): boolean => BLACK[((midi % 12) + 12) % 12];
@@ -28,18 +30,24 @@ export function parseNoteName(name: string): number | null {
   return base + acc + (parseInt(m[3], 10) + 1) * 12;
 }
 
-export type LabelStyle = 'none' | 'letter' | 'letter-octave' | 'solfege' | 'number' | 'custom';
+/** 'auto' (the default): the names used where the visitor's language is spoken (shownStyle). */
+export type LabelStyle = 'auto' | 'none' | 'letter' | 'letter-octave' | 'solfege' | 'number' | 'custom';
 export type Accidentals = 'sharps' | 'flats' | 'auto';
 
+/** The style 'auto' stands for: ドレミ in Japanese, letters elsewhere. */
+export const shownStyle = (style: LabelStyle, language: string): Exclude<LabelStyle, 'auto'> => (style === 'auto' ? (language === 'ja' ? 'solfege' : 'letter') : style);
+
+/** `language`: the site's language; Japanese writes Do, Re, Mi as ド, レ, ミ. */
 export function formatLabel(
   midi: number,
   style: LabelStyle,
   accidentals: 'sharps' | 'flats',
   custom?: string[],
+  language = 'en',
 ): string {
   const pc = pitchClass(midi);
   const flats = accidentals === 'flats';
-  switch (style) {
+  switch (shownStyle(style, language)) {
     case 'none':
       return '';
     case 'letter':
@@ -47,6 +55,7 @@ export function formatLabel(
     case 'letter-octave':
       return noteName(midi, { flats });
     case 'solfege':
+      if (language === 'ja') return (flats ? KANA_FLAT : KANA_SHARP)[pc];
       return (flats ? SOLFEGE_FLAT : SOLFEGE_SHARP)[pc];
     case 'number':
       return String(midi);
@@ -54,6 +63,12 @@ export function formatLabel(
       return custom?.[pc] ?? '';
   }
 }
+
+/** A note's name without its octave, as the visitor's language has it: F♯, in Japanese ファ♯. */
+export const shortName = (midi: number, language: string): string => formatLabel(midi, 'auto', 'sharps', undefined, language);
+
+/** The landmark on a C key: C4, or ド where the notes are named that way. */
+export const keyMark = (midi: number, style: LabelStyle, language: string): string => (language === 'ja' && shownStyle(style, language) === 'solfege' ? 'ド' : `C${octaveOf(midi)}`);
 
 export const midiToFreq = (midi: number): number => 440 * 2 ** ((midi - 69) / 12);
 

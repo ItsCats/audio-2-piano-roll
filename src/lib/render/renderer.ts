@@ -6,7 +6,9 @@
  * song time, which keeps seeking stable and video export frame-exact.
  */
 import type { Note, PedalRange, TempoInfo } from '../music/types';
-import { formatLabel, isBlack, pitchClass, prefersFlats } from '../music/theory';
+import { formatLabel, isBlack, keyMark, pitchClass, prefersFlats } from '../music/theory';
+import { lang } from '../../i18n';
+import { fitLabel, LINE } from './noteLabel';
 import { computeLayout, rangeFor, type KeyboardLayout } from './layout';
 import { getBackgroundPreset } from './backgrounds';
 import { PITCH_COLORS, type VisualSettings } from './settings';
@@ -560,27 +562,28 @@ export class PianoRollRenderer {
       // label
       let labelTop: number | null = null;
       if (showLabels && r.h >= s.labels.minNoteHeight * sc && r.w >= labelSize * 0.8) {
-        const text = formatLabel(n.midi, s.labels.style, flats ? 'flats' : 'sharps', s.labels.custom);
+        const text = formatLabel(n.midi, s.labels.style, flats ? 'flats' : 'sharps', s.labels.custom, lang());
         if (text) {
           let size = labelSize;
           ctx.font = `${s.labels.bold ? 650 : 450} ${size}px ${s.labels.font}`;
-          let tw = ctx.measureText(text).width;
-          if (tw > r.w - 4 * sc) {
-            size = Math.max(7 * sc, (size * (r.w - 4 * sc)) / tw);
+          const fit = fitLabel(text, (x) => ctx.measureText(x).width, size, r.w - 4 * sc, r.h - 8 * sc, 7 * sc);
+          if (fit.size !== size) {
+            size = fit.size;
             ctx.font = `${s.labels.bold ? 650 : 450} ${size}px ${s.labels.font}`;
-            tw = ctx.measureText(text).width;
           }
+          // (names written downwards: the lines after the first)
+          const more = (fit.lines.length - 1) * size * LINE;
           const pad = 4 * sc + size * 0.15;
           const ty =
             s.labels.position === 'bottom'
-              ? Math.min(r.y + r.h, hitY) - pad
+              ? Math.min(r.y + r.h, hitY) - pad - more
               : s.labels.position === 'top'
                 ? Math.max(r.y, 0) + pad + size * 0.8
-                : Math.max(r.y, 0) + (Math.min(r.y + r.h, hitY) - Math.max(r.y, 0)) / 2 + size * 0.35;
+                : Math.max(r.y, 0) + (Math.min(r.y + r.h, hitY) - Math.max(r.y, 0)) / 2 + size * 0.35 - more / 2;
           if (ty > Math.max(r.y, 0) + size * 0.6 && ty < hitY) {
             ctx.globalAlpha = alpha * s.labels.opacity;
             ctx.fillStyle = s.labels.color;
-            ctx.fillText(text, r.x + r.w / 2, ty);
+            fit.lines.forEach((x, i) => ctx.fillText(x, r.x + r.w / 2, ty + i * size * LINE));
             if (s.labels.position === 'bottom') labelTop = ty - size * 0.85;
           }
         }
@@ -665,7 +668,7 @@ export class PianoRollRenderer {
           white: hexToRgb(s.whiteKeyColor),
           black: hexToRgb(s.blackKeyColor),
           border: s.keyBorderColor,
-          showOctaveLabels: s.labels.showOnKeys,
+          keyMark: s.labels.showOnKeys ? (m) => keyMark(m, s.labels.style, lang()) : null,
           glow: s.glow,
           hitLine: s.hitLine,
         });
@@ -892,7 +895,7 @@ export class PianoRollRenderer {
         if (white.r + white.g + white.b < 300) ctx.fillStyle = 'rgba(255,255,255,0.5)';
         ctx.font = `600 ${Math.min(12 * sc, k.w * 0.45)}px Inter Variable, Inter, system-ui, sans-serif`;
         ctx.textAlign = 'center';
-        ctx.fillText(`C${Math.floor(m / 12) - 1}`, k.x + k.w / 2, ky + kh - 8 * sc);
+        ctx.fillText(keyMark(m, s.labels.style, lang()), k.x + k.w / 2, ky + kh - 8 * sc);
       }
       if (pressed && s.glow > 0) {
         const gg = ctx.createLinearGradient(0, ky, 0, ky + kh * 0.4);

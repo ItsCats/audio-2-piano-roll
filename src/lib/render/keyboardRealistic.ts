@@ -24,8 +24,8 @@ export interface RealisticKeyboardOptions {
   white: RGB;
   black: RGB;
   border: string;
-  /** draw "C4"-style labels on C keys */
-  showOctaveLabels: boolean;
+  /** what to write on a C key (C4, or ド); null: nothing */
+  keyMark: ((midi: number) => string) | null;
   /** 0..1 glow strength for pressed keys */
   glow: number;
   hitLine: boolean;
@@ -51,7 +51,7 @@ interface Geo {
   black: RGB;
   border: RGB;
   darkTheme: boolean;
-  labels: boolean;
+  labels: ((midi: number) => string) | null;
 }
 
 const FONT = 'Inter Variable, Inter, system-ui, sans-serif';
@@ -101,7 +101,7 @@ function geometry(layout: KeyboardLayout, o: RealisticKeyboardOptions): Geo {
     black: o.black,
     border: parseColor(o.border, shade(o.black, 0.05)),
     darkTheme: lum(o.white) < 0.45,
-    labels: o.showOctaveLabels,
+    labels: o.keyMark,
   };
 }
 
@@ -207,7 +207,7 @@ function drawWhiteLabel(ctx: Ctx2D, g: Geo, midi: number, x: number, w: number, 
     ctx.font = `600 ${size}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'alphabetic';
-    ctx.fillText(`C${Math.floor(midi / 12) - 1}`, xl + kw / 2, ySurf - 5 * g.sc);
+    ctx.fillText(g.labels(midi), xl + kw / 2, ySurf - 5 * g.sc);
   }
 }
 
@@ -517,7 +517,7 @@ export function drawRealisticKeyboard(
   if (o.height <= 0 || o.width <= 0) return;
   const g = geometry(layout, o);
   const top = Math.round(o.top);
-  const key = [g.w, g.h, g.sc.toFixed(4), layout.lo, layout.hi, layout.width.toFixed(2), css(g.white), css(g.black), css(g.border), g.labels].join('|');
+  const key = [g.w, g.h, g.sc.toFixed(4), layout.lo, layout.hi, layout.width.toFixed(2), css(g.white), css(g.black), css(g.border), g.labels?.(60) ?? ''].join('|');
   const st = lru(staticCache, key, 4, () => buildStatic(layout, g));
 
   const n = layout.hi - layout.lo + 1;
