@@ -108,8 +108,8 @@ export async function renderOfflineChunks(
       const t = Math.max(0, ct);
       if (e.kind === 'on') {
         if (e.t < opts.start - 0.001 || e.t > opts.end) continue;
-        engine.noteOn(e.midi, e.vel, t, e.tag, e.hand);
-      } else if (e.kind === 'off') engine.noteOff(e.midi, t, e.tag);
+        engine.noteOn(e.midi, e.vel, t, e.tag, e.hand, e.reverb);
+      } else if (e.kind === 'off') engine.noteOff(e.midi, t, e.tag, e.ring === undefined ? undefined : e.ring / rate);
       else if (e.t <= opts.end) engine.setPedal(e.down, t);
     }
     // release the pedal at the end of the range so the tail decays naturally

@@ -7,7 +7,7 @@
  * sees the bars the sharer saw without the song's detected-note list being uploaded. Times are
  * rounded to 0.1 ms (and a pinned note's pin with them, so the pin stays valid).
  */
-import { DIFFICULTIES, type Arrangement, type Difficulty, type Note, type Song, type SongSource } from '../music/types';
+import { DIFFICULTIES, REVERB_MAX, RING_MAX, type Arrangement, type Difficulty, type Note, type Song, type SongSource } from '../music/types';
 import { ensureSheet } from '../sheet/lock';
 import { bumpNoteIds } from '../music/cleanup';
 import { fromWholeSong } from '../songs';
@@ -25,6 +25,8 @@ function noteOut(n: Note): ShareNote {
   if (n.art?.length) x.a = [...n.art];
   if (n.artBase && (n.artBase.dur !== undefined || n.artBase.vel !== undefined))
     x.b = { ...(n.artBase.dur !== undefined ? { dur: r4(n.artBase.dur) } : {}), ...(n.artBase.vel !== undefined ? { vel: r3(n.artBase.vel) } : {}) };
+  if (n.ring !== undefined) x.g = r3(Math.min(RING_MAX, Math.max(0, n.ring)));
+  if (n.reverb !== undefined) x.v = r3(Math.min(REVERB_MAX, Math.max(0, n.reverb)));
   const base: ShareNote = [n.id, n.midi, r4(n.start), Math.max(1e-4, r4(n.dur)), Math.min(1, Math.max(0, r3(n.vel))), n.hand === 'L' ? 0 : 1];
   if (Object.keys(x).length) base.push(x);
   return base;
@@ -101,6 +103,8 @@ function noteIn(n: ShareNote): Note {
   if (x?.f) note.finger = x.f;
   if (x?.a?.length) note.art = [...x.a];
   if (x?.b) note.artBase = { ...x.b };
+  if (x?.g !== undefined) note.ring = x.g;
+  if (x?.v !== undefined) note.reverb = x.v;
   return note;
 }
 
@@ -127,7 +131,7 @@ export function sharePayloadToSong(p: SharePayload, opts: { id: string; now?: nu
   const arrangements = {} as Record<Difficulty, Arrangement>;
   for (const d of DIFFICULTIES) arrangements[d] = levelIn(p.levels[d] ?? shared, now);
   const hard = arrangements.hard;
-  const base = hard.notes.map(({ pin: _p, finger: _f, art: _a, artBase: _b, ...n }) => (void _p, void _f, void _a, void _b, { ...n }));
+  const base = hard.notes.map(({ pin: _p, finger: _f, art: _a, artBase: _b, ring: _r, reverb: _v, ...n }) => (void _p, void _f, void _a, void _b, void _r, void _v, { ...n }));
   for (const d of DIFFICULTIES) bumpNoteIds(arrangements[d].notes);
   const song: Song = {
     id: opts.id,

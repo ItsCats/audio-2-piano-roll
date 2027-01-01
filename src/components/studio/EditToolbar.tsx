@@ -1,14 +1,81 @@
-import { Undo2, Redo2, Trash2, Magnet, ArrowUp, ArrowDown, Hand, Wand2, MousePointer2 } from 'lucide-react';
+import { Undo2, Redo2, Trash2, Magnet, ArrowUp, ArrowDown, Hand, Wand2, MousePointer2, BoxSelect } from 'lucide-react';
 import { currentArrangement, useStudio } from '../../state/studioStore';
 import { useTransport } from '../../state/transportStore';
+import { useSettings } from '../../state/settingsStore';
 import { IconButton, Select, cn } from '../ui';
 import { noteName } from '../../lib/music/theory';
+import type { Note } from '../../lib/music/types';
+
+/** How long a note sounds after its key is let go (Note.ring, s); 'normal': the pedal decides. */
+const SUSTAIN: { value: string; label: string }[] = [
+  { value: 'normal', label: 'Normal' },
+  { value: '0', label: 'Stops with the key' },
+  { value: '0.5', label: 'Rings ½ second' },
+  { value: '1', label: 'Rings 1 second' },
+  { value: '2', label: 'Rings 2 seconds' },
+  { value: '4', label: 'Rings 4 seconds' },
+];
+/** A note's share of the song's reverb (Note.reverb). */
+const REVERB: { value: string; label: string }[] = [
+  { value: '0', label: 'No reverb' },
+  { value: '0.5', label: 'Less reverb' },
+  { value: 'normal', label: 'Normal' },
+  { value: '2', label: 'More reverb' },
+  { value: '4', label: 'Lots of reverb' },
+];
+
+/** One setting of the selected notes: what they have now ("Mixed" when they differ), and a choice for all of them. */
+function NoteSelect({ label, field, options, notes, off }: { label: string; field: 'ring' | 'reverb'; options: { value: string; label: string }[]; notes: Note[]; off?: boolean }) {
+  const edit = useStudio((s) => s.edit);
+  const of = (n: Note) => (n[field] === undefined ? 'normal' : String(n[field]));
+  const first = of(notes[0]);
+  const same = notes.every((n) => of(n) === first);
+  const now = same && options.some((o) => o.value === first) ? first : 'mixed';
+  return (
+    <label className="flex items-center gap-1.5 text-ink-300">
+      {label}
+      <select
+        value={off ? 'off' : now}
+        disabled={off}
+        data-testid={`note-${field}`}
+        onChange={(e) => {
+          const ids = new Set(notes.map((n) => n.id));
+          const v = e.target.value;
+          edit((all) =>
+            all.map((n) => {
+              if (!ids.has(n.id)) return n;
+              const next = { ...n };
+              if (v === 'normal') delete next[field];
+              else next[field] = Number(v);
+              return next;
+            }),
+          );
+        }}
+        className={cn(field === 'ring' ? 'w-[146px]' : 'w-[118px]', 'focus-ring h-8 rounded-md sm:w-auto border border-ink-700 bg-ink-850 px-2 text-[12.5px] text-ink-100 disabled:opacity-60')}
+      >
+        {off && <option value="off">Off in the Sound tab</option>}
+        {now === 'mixed' && (
+          <option value="mixed" disabled>
+            Mixed
+          </option>
+        )}
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 export function EditToolbar() {
   const s = useStudio();
   const tr = useTransport();
   const arr = useStudio(currentArrangement);
+  const reverbOff = useSettings((x) => x.audio.reverbType === 'off' || x.audio.reverbMix <= 0);
   const sel = s.selection;
+  const loop = tr.loopEnabled ? tr.loop : null;
   const selected = arr?.notes.filter((n) => sel.has(n.id)) ?? [];
   const single = selected.length === 1 ? selected[0] : null;
   const avgVel = selected.length ? selected.reduce((a, n) => a + n.vel, 0) / selected.length : 0;
@@ -39,6 +106,13 @@ export function EditToolbar() {
         ]}
       />
       <div className="mx-1 h-5 w-px bg-ink-700" />
+      <IconButton
+        size="sm"
+        label={loop ? 'Select the notes from A to B' : 'Select all notes'}
+        onClick={() => s.select((arr?.notes ?? []).filter((n) => !loop || (n.start >= loop.start - 0.001 && n.start < loop.end)).map((n) => n.id))}
+      >
+        <BoxSelect size={16} />
+      </IconButton>
       <IconButton size="sm" label="Transpose up (↑, Shift = octave)" disabled={!sel.size} onClick={() => s.transposeSelected(1)}>
         <ArrowUp size={16} />
       </IconButton>
@@ -81,6 +155,8 @@ export function EditToolbar() {
             />
             <span className="w-8 font-mono text-[11.5px] text-ink-100">{Math.round(avgVel * 127)}</span>
           </label>
+          <NoteSelect label="Sustain" field="ring" options={SUSTAIN} notes={selected} />
+          <NoteSelect label="Reverb" field="reverb" options={REVERB} notes={selected} off={reverbOff} />
         </>
       )}
       <span className={cn('ml-auto text-[11.5px] text-ink-300', !selected.length && 'hidden sm:inline')}>

@@ -74,8 +74,10 @@ type Listener = () => void;
  * strings, lib/guitar/synth.ts) set with setVoice. `tag` is the note's id.
  */
 export interface PlayerVoice {
-  noteOn(midi: number, velocity: number, time: number, tag?: number, hand?: Hand): void;
-  noteOff(midi: number, time: number, tag?: number): void;
+  /** `reverb`: the note's own share of the reverb (Note.reverb) */
+  noteOn(midi: number, velocity: number, time: number, tag?: number, hand?: Hand, reverb?: number): void;
+  /** `ring`: seconds the note sounds on, whatever the pedal does (Note.ring, at the playing speed) */
+  noteOff(midi: number, time: number, tag?: number, ring?: number): void;
   allNotesOff(time?: number, fast?: boolean): void;
   setPedal(down: boolean, time: number): void;
 }
@@ -616,7 +618,7 @@ export class PlaybackController {
     const recent = this.notes.filter(
       (n) => this.playHands[n.hand] && n.start < songTime && n.start > songTime - 0.06 && n.start + n.dur > songTime,
     );
-    for (const n of recent) this.voice.noteOn(n.midi, n.vel, ctxStart, n.id, n.hand);
+    for (const n of recent) this.voice.noteOn(n.midi, n.vel, ctxStart, n.id, n.hand, n.reverb);
     if (pedalDownAt(this.pedal, songTime)) this.voice.setPedal(true, ctxStart);
     this.beatIdx = this.tempo ? this.tempo.beats.findIndex((b) => b >= songTime) : -1;
     this.syncOriginal(ctxStart);
@@ -751,8 +753,8 @@ export class PlaybackController {
       if (e.t < from - 1e-6) continue;
       const when = this.songToCtx(e.t);
       const v = this.voice;
-      if (e.kind === 'on') v.noteOn(e.midi, e.vel, when, e.tag, e.hand);
-      else if (e.kind === 'off') v.noteOff(e.midi, when, e.tag);
+      if (e.kind === 'on') v.noteOn(e.midi, e.vel, when, e.tag, e.hand, e.reverb);
+      else if (e.kind === 'off') v.noteOff(e.midi, when, e.tag, e.ring === undefined ? undefined : e.ring / this.opts.rate);
       else v.setPedal(e.down, when);
     }
     if (this.opts.metronome && this.tempo && this.beatIdx >= 0) {
