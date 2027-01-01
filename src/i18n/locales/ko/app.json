@@ -1057,9 +1057,9 @@
  "This part": "이 파트",
  "Part": "파트",
  "{0} {1} notes.": "{0} 음 {1}개.",
- "It’s a best guess. Tap a note to fix its string, or delete it. A dotted orange underline marks the {0} note the model was least sure of.": "최선의 추정입니다. 음을 탭해서 줄을 고치거나 삭제하세요. 주황색 점선 밑줄은 모델이 가장 확신하지 못한 음 {0}개를 표시합니다.",
- "It’s a best guess. Tap a note to fix its string, or delete it. A dotted orange underline marks the {0} notes the model was least sure of.": "최선의 추정입니다. 음을 탭해서 줄을 고치거나 삭제하세요. 주황색 점선 밑줄은 모델이 가장 확신하지 못한 음 {0}개를 표시합니다.",
- "It’s a best guess. Tap a note to fix its string, or delete it.": "최선의 추정입니다. 음을 탭해서 줄을 고치거나 삭제하세요.",
+ "It’s a best guess. Tap a note to fix its string or how it is played, or delete it. A dotted orange underline marks the {0} note the model was least sure of.": "최선의 추정입니다. 음을 탭해서 줄이나 연주 방법을 고치거나 삭제하세요. 주황색 점선 밑줄은 모델이 가장 확신하지 못한 음 {0}개를 표시합니다.",
+ "It’s a best guess. Tap a note to fix its string or how it is played, or delete it. A dotted orange underline marks the {0} notes the model was least sure of.": "최선의 추정입니다. 음을 탭해서 줄이나 연주 방법을 고치거나 삭제하세요. 주황색 점선 밑줄은 모델이 가장 확신하지 못한 음 {0}개를 표시합니다.",
+ "It’s a best guess. Tap a note to fix its string or how it is played, or delete it.": "최선의 추정입니다. 음을 탭해서 줄이나 연주 방법을 고치거나 삭제하세요.",
  "Puts the {0} moved note back on their first string.": "옮긴 음 {0}개를 원래 줄로 되돌립니다.",
  "Puts the {0} moved notes back on their first string.": "옮긴 음 {0}개를 원래 줄로 되돌립니다.",
  "Nothing moved yet.": "아직 옮긴 음이 없습니다.",
@@ -2010,5 +2010,12 @@
  "Found by listening. Not right? Pick the tuning on the Import page and import the video again.": "소리를 듣고 찾은 튜닝입니다. 맞지 않나요? 가져오기 페이지에서 튜닝을 고르고 영상을 다시 가져오세요.",
  "Read from the tab in the video": "영상의 타브 악보에서 읽음",
  "The strings and frets were read from the picture, the times and the tuning were found by listening. A number can be misread. Switch between Original and Guitar to compare, then tap a note to fix it. <0>How accurate is it?</0>": "줄과 프렛은 화면에서 읽었고, 타이밍과 튜닝은 소리를 듣고 찾았습니다. 숫자를 잘못 읽을 수 있습니다. 원본과 기타를 바꿔 가며 비교한 다음, 음을 탭해서 고치세요. <0>얼마나 정확한가요?</0>",
- "Up to 20 minutes / 300 MB. Longer files: trim first.": "최대 20분 / 300MB. 더 긴 파일은 먼저 자르세요."
+ "Up to 20 minutes / 300 MB. Longer files: trim first.": "최대 20분 / 300MB. 더 긴 파일은 먼저 자르세요.",
+ "Picked": "피킹",
+ "Hammer-on": "해머링 온",
+ "Pull-off": "풀링 오프",
+ "Slide": "슬라이드",
+ "Tap": "태핑",
+ "How it is played": "연주 방법",
+ "Vibrato": "비브라토"
 }

@@ -382,7 +382,7 @@ export const LANDING_PAGES: LandingPage[] = [
       {
         h2: 'Guitar videos that show a tab',
         body: [
-          'Many guitar videos show the tab on the screen. Import such a video as guitar and the strings and frets are read from the picture, while the times and the tuning come from the sound. This is much more exact than listening alone. It works with most styles: a white page or a see-through tab, a moving line, or a tab that scrolls by.',
+          'Many guitar videos show the tab on the screen. Import such a video as guitar and the strings and frets are read from the picture, while the times and the tuning come from the sound. This is much more exact than listening alone. It works with most styles: a white page or a see-through tab, a moving line, or a tab that scrolls by. Hammer-ons, pull-offs, slides, bends and vibrato written in the tab are read too.',
         ],
       },
     ],

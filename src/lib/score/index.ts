@@ -15,7 +15,7 @@ import { assignHands } from '../music/hands';
 import { newNoteId, sortNotes } from '../music/cleanup';
 import { guessMode, PIANO_MAX, PIANO_MIN } from '../music/theory';
 import { keyFromSignature } from '../music/keySignature';
-import { meterTempoUnit, TEMPO_UNIT_QUARTERS, type ScoreIR, type WrittenTempoUnit } from './ir';
+import { meterTempoUnit, TEMPO_UNIT_QUARTERS, type ScoreIR, type TabPlace, type WrittenTempoUnit } from './ir';
 import { musicXmlToIR } from './musicxml';
 import { MscxError, mscxToIR } from './mscx';
 import { perform, qToSec, type Performance, type PerformOptions } from './perform';
@@ -67,7 +67,7 @@ export interface ScoreGuitarPart {
   /** open strings' sounding MIDI pitches, string 1 (the highest) first */
   tuning: number[];
   capo: number;
-  notes: { midi: number; start: number; dur: number; vel: number; string: number | null; fret: number | null }[];
+  notes: { midi: number; start: number; dur: number; vel: number; string: number | null; fret: number | null; play?: Omit<TabPlace, 'string' | 'fret'> }[];
 }
 
 export interface ScoreMeta {
@@ -380,15 +380,19 @@ export function fromIR(ir: ScoreIR, meta: ScoreMeta = {}): ParsedScore {
       if (start >= MAX_SCORE_SECONDS - 0.05) continue;
       let string: number | null = null;
       let fret: number | null = null;
+      let play: Omit<TabPlace, 'string' | 'fret'> | null = null;
       if (pn.tab && pn.tab.string <= tuning.length) {
-        string = pn.tab.string;
+        const { string: on, fret: _f, ...how } = pn.tab;
+        void _f;
+        string = on;
+        play = how;
         const open = tuning[string - 1];
         // frets count from the capo here; files write them from the nut or from the capo, and some
         // write guitar an octave off: the pitch says which, else the tab is trusted as written
         const cands = [pn.tab.fret, pn.tab.fret - capo];
         fret = cands.find((f) => f >= 0 && [0, 12, -12].some((o) => open + capo + f + o === pn.midi)) ?? Math.max(0, pn.tab.fret - capo);
       }
-      gn.push({ midi: pn.midi, start, dur: Math.max(0.03, Math.min(sec(pn.off), MAX_SCORE_SECONDS) - start), vel: pn.vel, string, fret });
+      gn.push({ midi: pn.midi, start, dur: Math.max(0.03, Math.min(sec(pn.off), MAX_SCORE_SECONDS) - start), vel: pn.vel, string, fret, ...(play && Object.keys(play).length ? { play } : {}) });
     }
     // a note written on a notation staff and again on the tab staff is one note: the tab's
     const tabbed = new Set(gn.filter((n) => n.string !== null).map((n) => `${Math.round(n.start * 1e4)}|${n.midi}`));

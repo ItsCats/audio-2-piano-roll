@@ -138,7 +138,7 @@ export function GuitarPanel() {
         </p>
         {part.estimated && (
           <p className="text-[11.5px] text-ink-400" data-testid="guitar-unsure-text">
-            It’s a best guess. Tap a note to fix its string, or delete it.
+            It’s a best guess. Tap a note to fix its string or how it is played, or delete it.
             {unsure > 0 ? ` A dotted orange underline marks the ${unsure} note${unsure === 1 ? '' : 's'} the model was least sure of.` : ''}
           </p>
         )}

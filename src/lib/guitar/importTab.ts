@@ -11,6 +11,8 @@ import { assignFingering, assignFingers } from './fingering';
 import { MAX_FRET } from './tuning';
 import type { GuitarNote, GuitarPart } from './types';
 
+const round3 = (x: number) => Math.round(x * 1e3) / 1e3;
+
 export function guitarPartsFromScore(parts: readonly ScoreGuitarPart[], format: string): GuitarPart[] {
   const out: GuitarPart[] = [];
   for (const p of parts) {
@@ -26,7 +28,19 @@ export function guitarPartsFromScore(parts: readonly ScoreGuitarPart[], format: 
     given.forEach((g, i) => {
       const pos = g.fixed ? { string: g.string!, fret: g.fret! } : placed[i];
       if (!pos) return;
-      notes.push({ id: 0, midi: p.tuning[pos.string - 1] + p.capo + pos.fret, start: g.start, dur: g.dur, vel: g.vel, string: pos.string, fret: pos.fret });
+      const bend = g.play?.bend;
+      notes.push({
+        id: 0,
+        midi: p.tuning[pos.string - 1] + p.capo + pos.fret,
+        start: g.start,
+        dur: g.dur,
+        vel: g.vel,
+        string: pos.string,
+        fret: pos.fret,
+        ...(g.play?.from ? { from: g.play.from } : {}),
+        ...(g.play?.vibrato ? { vibrato: true as const } : {}),
+        ...(bend ? { bend: { amount: Math.max(0.5, Math.round(bend.amount * 2) / 2), at: round3(bend.at * g.dur), ...(bend.release !== undefined ? { release: round3(bend.release * g.dur) } : {}) } } : {}),
+      });
     });
     // one note per string at a time: the same string again cuts the one before (a unison written on
     // two staves becomes one note)
@@ -36,7 +50,10 @@ export function guitarPartsFromScore(parts: readonly ScoreGuitarPart[], format: 
       const prev = kept[kept.length - 1];
       if (prev && prev.string === x.string) {
         if (Math.abs(x.start - prev.start) < 0.002) continue;
-        if (prev.start + prev.dur > x.start) prev.dur = Math.max(0.03, x.start - prev.start);
+        if (prev.start + prev.dur > x.start) {
+          prev.dur = Math.max(0.03, x.start - prev.start);
+          if (prev.bend && (prev.bend.release ?? prev.bend.at) >= prev.dur) delete prev.bend;
+        }
       }
       kept.push(x);
     }

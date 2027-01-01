@@ -3,7 +3,7 @@
  * → 5 s windows → probabilities → notes. The worker passes onnxruntime-web's session; the parity test
  * (tests/unit/guitarParity.test.ts) runs the same function in Node. No DOM, no onnxruntime here.
  */
-import { CQT_BINS, cqtMagnitudes, cqtScale, type Loudness } from './cqt';
+import { CQT_BINS, cqtMagnitudes, cqtScale, type CqtMagnitudes, type Loudness } from './cqt';
 import { markBends } from './bends';
 import { bandEvidence, estimateTuning, lowNoteEvidence, resampleBy, tuningCorrection, type TuningEstimate } from './tuning';
 import { extractNotes, predict, OPEN_PITCH, WINDOW, type DecodeParams, type RawGuitarNote, type TabProbs, type WindowOut } from './decode';
@@ -38,6 +38,9 @@ export interface PipelineResult {
   lowNotes: { share: number; midi: number | null };
   /** bass or kick drum energy under any guitar's range (tuning.ts bandEvidence): a full song, not a guitar alone */
   band: { low: number; likely: boolean };
+  /** the magnitudes the model heard (`keepMag`), and how much faster than the recording that was */
+  mag?: CqtMagnitudes;
+  rate: number;
 }
 
 export async function runGuitarPipeline(
@@ -63,6 +66,7 @@ export async function runGuitarPipeline(
     shift?: number;
     /** mark bends (bends.ts; default on) */
     bends?: boolean;
+    keepMag?: boolean;
   } = {},
 ): Promise<PipelineResult> {
   const win = opts.window ?? WINDOW;
@@ -116,5 +120,5 @@ export async function runGuitarPipeline(
       ...(n.bend ? { bend: { ...n.bend, at: n.bend.at / rate, ...(n.bend.release !== undefined ? { release: n.bend.release / rate } : {}) } } : {}),
     }));
   const t3 = performance.now();
-  return { notes, probs, featureMs: t1 - t0, inferMs: t2 - t1, decodeMs: t3 - t2, windows, tuning, tuningCorrection: fix, shift, lowNotes, band };
+  return { notes, probs, featureMs: t1 - t0, inferMs: t2 - t1, decodeMs: t3 - t2, windows, tuning, tuningCorrection: fix, shift, lowNotes, band, rate, ...(opts.keepMag ? { mag } : {}) };
 }

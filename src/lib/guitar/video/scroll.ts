@@ -7,7 +7,7 @@
 import { medianOf, standOut, type Gray } from './gray';
 import { findStaves, type Stave } from './stave';
 import type { TabPage } from './pages';
-import { PAD, SP, cutStrip, half } from './strip';
+import { HEAD, PAD, SP, cutTall, half, lowPart } from './strip';
 
 /** frames before and after that a frame is compared with to see what moves */
 const GAPS = [4, 7, 10, 14];
@@ -18,6 +18,8 @@ const FAR = 24;
 const APART = 8;
 /** samples per column of the long strip */
 const SAMPLES = 11;
+/** frames after which the strips are thinned out */
+const THIN_AT = 200;
 
 /** How far b moved to the left against a (half-size px, with parts; within `far` of `about`), and how well they match there. */
 export function shiftOf(a: Gray, b: Gray, far = FAR, about = 0): [number, number] {
@@ -60,7 +62,9 @@ export class ScrollReader {
   private moves: { t: number; v: number; sure: number; mean: number | null }[] = [];
   private moving: { t: number; g: Gray }[] = [];
   /** strips that go into the long one, with their times */
-  private kept: { t: number; strip: Gray }[] = [];
+  private kept: { t: number; strip: Gray | null }[] = [];
+  /** only every so many strips is kept, once the pace is known: a column needs SAMPLES of them, not all */
+  private every = 1;
   private lost = 0;
   /** the picture's width on the strip */
   view = 0;
@@ -82,9 +86,9 @@ export class ScrollReader {
         return;
       }
     }
-    const strip = cutStrip(g, this.stave);
+    const strip = cutTall(g, this.stave);
     this.view = strip.w;
-    const small = half(strip);
+    const small = half(lowPart(strip));
     const y1 = (PAD * SP) / 2 - 8;
     const y2 = small.h - y1;
     const rows: Gray = { w: small.w, h: y2 - y1, data: small.data.subarray(y1 * small.w, y2 * small.w) };
@@ -92,7 +96,18 @@ export class ScrollReader {
     if (this.frames.length > 2 * BACK + 1) this.frames.shift();
     if (this.frames.length === 2 * BACK + 1) this.judge(BACK);
     else if (this.frames.length > BACK && this.moves.length < this.frames.length - BACK) this.judge(this.frames.length - 1 - BACK);
-    this.kept.push({ t, strip });
+    this.kept.push({ t, strip: this.kept.length % this.every ? null : strip });
+    if (this.kept.length === THIN_AT) this.thin();
+  }
+
+  private thin(): void {
+    const v = medianOf(Float32Array.from(this.moves.filter((x) => x.sure > 0.2 && x.v > 0), (x) => x.v));
+    const step = (this.kept[this.kept.length - 1].t - this.kept[0].t) / (this.kept.length - 1);
+    if (!(v > 0) || !(step > 0)) return;
+    this.every = Math.max(1, Math.min(12, Math.floor(this.view / (v * step) / (1.5 * SAMPLES))));
+    this.kept.forEach((k, i) => {
+      if (i % this.every) k.strip = null;
+    });
   }
 
   /** how frame i of the window moved against the one before */
@@ -166,7 +181,9 @@ export class ScrollReader {
       }
       edge[i] = edge[i - 1] + v * (m[i].t - m[i - 1].t);
     }
-    const { w, h } = this.kept[0].strip;
+    const { w, h } = this.kept[0].strip!;
+    // the frames whose strips were kept
+    const have = Array.from({ length: n }, (_, i) => i).filter((i) => this.kept[i].strip);
     const W = Math.ceil(edge[n - 1]) + w;
     const out = new Float32Array(W * h).fill(0);
     const v = new Float32Array(SAMPLES);
@@ -174,23 +191,24 @@ export class ScrollReader {
     let b = 0;
     for (let x = 0; x < W; x++) {
       // the frames that show this column (not at the very ends of the picture, which often fade)
-      while (b < n && edge[b] <= x) b++;
-      while (a < b && edge[a] + w - 1.01 <= x) a++;
+      while (b < have.length && edge[have[b]] <= x) b++;
+      while (a < b && edge[have[a]] + w - 1.01 <= x) a++;
       const cnt = b - a;
       if (cnt <= 0) continue;
       const use = Math.min(SAMPLES, cnt);
       for (let y = 0; y < h; y++) {
         for (let k = 0; k < use; k++) {
-          const i = a + Math.floor(((k + 0.5) * cnt) / use);
+          const i = have[a + Math.floor(((k + 0.5) * cnt) / use)];
           const fx = x - edge[i];
           const c = Math.floor(fx);
           const o = y * w + c;
-          const data = this.kept[i].strip.data;
+          const { data } = this.kept[i].strip!;
           v[k] = data[o] + (data[o + 1] - data[o]) * (fx - c);
         }
         out[y * W + x] = medianOf(v, use);
       }
     }
-    return { kind: 'scroll', t0: this.kept[0].t, t1: this.kept[n - 1].t, n: (h / SP) - 2 * PAD + 1, pic: { w: W, h, data: out }, line: null, edge: Array.from(edge, (e, i): [number, number] => [this.kept[i].t, e]) };
+    const tall: Gray = { w: W, h, data: out };
+    return { kind: 'scroll', t0: this.kept[0].t, t1: this.kept[n - 1].t, n: h / SP - 2 * PAD - HEAD + 1, tall, pic: lowPart(tall), line: null, edge: Array.from(edge, (e, i): [number, number] => [this.kept[i].t, e]) };
   }
 }

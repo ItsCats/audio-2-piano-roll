@@ -5,7 +5,7 @@
  */
 import { alike, boxBlur, marks, medianOf, medianPicture, type Gray } from './gray';
 import { findAgain, findStaves, type Stave } from './stave';
-import { PAD, SP, cutStrip, half } from './strip';
+import { HEAD, PAD, SP, cutTall, half, lowPart } from './strip';
 
 export interface TabPage {
   kind: 'page' | 'scroll';
@@ -16,6 +16,8 @@ export interface TabPage {
   n: number;
   /** the clean strip: string i (0: top) on row rowOf(i) */
   pic: Gray;
+  /** the same with more room on top (strip.ts HEAD), for the marks over the tab */
+  tall: Gray;
   /** the playing line: [time, x on the strip], rising; null: none seen */
   line: [number, number][] | null;
   /** scrolling: the strip's x at the left edge of the picture, over time */
@@ -36,7 +38,7 @@ const bytes = (g: Gray): Gray => ({ w: g.w, h: g.h, data: Uint8Array.from(g.data
 
 interface Row {
   stave: Stave;
-  /** a few whole strips, spread over the page */
+  /** a few whole strips (tall ones), spread over the page */
   whole: Gray[];
   /** half-size strips and their times */
   small: Gray[];
@@ -69,8 +71,8 @@ export class PageReader {
       if (this.tick++ % 2 === 0) this.start(g, t);
       return;
     }
-    const strips = this.rows.map((r) => cutStrip(g, r.stave));
-    const small = strips.map(half);
+    const strips = this.rows.map((r) => cutTall(g, r.stave));
+    const small = strips.map((s) => half(lowPart(s)));
     const now = small.map(marks);
     const same = alike(now, this.last);
     const back = this.ago.length >= this.fps ? this.ago[0] : null;
@@ -112,8 +114,8 @@ export class PageReader {
     this.frames = 0;
     this.every = 1;
     this.t0 = t;
-    const strips = found.map((s) => cutStrip(g, s));
-    const small = strips.map(half);
+    const strips = found.map((s) => cutTall(g, s));
+    const small = strips.map((s) => half(lowPart(s)));
     this.add(strips, small, small.map(marks), t);
   }
 
@@ -146,7 +148,8 @@ export class PageReader {
     if (!rows || this.frames < LEAST) return;
     const read = rows.map((r) => {
       const k = r.whole.length > KEEP ? r.whole.filter((_, i) => i % Math.ceil(r.whole.length / KEEP) === 0) : r.whole;
-      let pic = medianPicture(k);
+      let tall = medianPicture(k);
+      const pic = lowPart(tall);
       const lines = sweep(r.small, this.times, half(pic));
       // the clean picture says exactly where the lines are, and how many
       let n = r.stave.n;
@@ -154,24 +157,24 @@ export class PageReader {
       if (again) {
         const f = again.s / SP;
         const pageW = pic.w;
-        pic = cutStrip(pic, again);
+        tall = cutTall(tall, { ...again, y0: again.y0 + HEAD * SP });
         n = again.n;
         for (const line of lines) for (const p of line) p[1] = Math.min(pageW, p[1]) / f;
       }
-      return { n, pic, lines };
+      return { n, tall, lines };
     });
     const { t0 } = this;
     if (read.length === 1 && read[0].lines.length > 1) {
       // the line passed more than once: a page each time
-      const { n, pic, lines } = read[0];
-      lines.forEach((line, i) => this.pages.push({ kind: 'page', t0: i ? line[0][0] : t0, t1: lines[i + 1]?.[0][0] ?? t, n, pic, line }));
+      const { n, tall, lines } = read[0];
+      lines.forEach((line, i) => this.pages.push({ kind: 'page', t0: i ? line[0][0] : t0, t1: lines[i + 1]?.[0][0] ?? t, n, tall, pic: lowPart(tall), line }));
       return;
     }
     // with several rows the line is in one after the other; seen in two at a time, it is something else
     const one = read.map((x) => (read.length === 1 || x.lines.length === 1 ? (x.lines[0] ?? null) : null));
     const ends = one.filter((l) => l !== null).map((l) => [l[0][0], l[l.length - 1][0]]);
     const inTurn = ends.every((e, i) => !i || e[0] > ends[i - 1][1] - 0.5);
-    read.forEach(({ n, pic }, i) => this.pages.push({ kind: 'page', t0, t1: t, n, pic, line: inTurn ? one[i] : null }));
+    read.forEach(({ n, tall }, i) => this.pages.push({ kind: 'page', t0, t1: t, n, tall, pic: lowPart(tall), line: inTurn ? one[i] : null }));
   }
 }
 

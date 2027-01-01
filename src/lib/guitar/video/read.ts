@@ -6,9 +6,10 @@
 import { alike, marks, medianOf, type Gray } from './gray';
 import { findStaves, type Stave } from './stave';
 import { cutStrip, half } from './strip';
-import { PageReader } from './pages';
+import { PageReader, type TabPage } from './pages';
 import { ScrollReader } from './scroll';
-import { readNumbers, type RunDigits } from './digits';
+import { readNumbers, type ReadNumber, type RunDigits } from './digits';
+import { findMarks, giveMarks, type RunMarks } from './marks';
 import { pageOf, type Sheet, type SheetPage } from './join';
 
 export interface FrameSource {
@@ -101,7 +102,14 @@ export async function scout(src: FrameSource, run: RunDigits): Promise<Scouted |
   };
 }
 
-export async function readTab(src: FrameSource, run: RunDigits, onProgress: (f: number) => void = () => {}): Promise<TabRead | null> {
+/** The numbers of a page with their marks (without them when the marks can't be read). */
+async function withMarks(p: TabPage, numbers: ReadNumber[], run: RunMarks | null): Promise<ReadNumber[]> {
+  if (!run || !numbers.length) return numbers;
+  return giveMarks(numbers, await findMarks(p.tall, p.n, run));
+}
+
+/** `runMarks`: null leaves the marks out. */
+export async function readTab(src: FrameSource, run: RunDigits, onProgress: (f: number) => void = () => {}, runMarks: RunMarks | null = null): Promise<TabRead | null> {
   const s = await scout(src, run);
   if (!s) return null;
   onProgress(0.05);
@@ -119,8 +127,9 @@ export async function readTab(src: FrameSource, run: RunDigits, onProgress: (f: 
     await go((g, t) => r.push(g, t));
     const p = r.finish();
     if (p) {
-      const nums = await readNumbers(p.pic, p.n, run, (f) => onProgress(0.9 + 0.1 * f));
-      if (nums.length < LEAST_NUMBERS) return null;
+      const read = await readNumbers(p.pic, p.n, run, (f) => onProgress(0.9 + 0.05 * f));
+      if (read.length < LEAST_NUMBERS) return null;
+      const nums = await withMarks(p, read, runMarks);
       return { sheet: { pages: [pageOf(p, nums)], scroll: { edge: p.edge ?? [], view: r.view } }, kind: 'scroll', pages: 1, numbers: nums.length, shown: [[p.t0, p.t1]] };
     }
   }
@@ -130,7 +139,7 @@ export async function readTab(src: FrameSource, run: RunDigits, onProgress: (f: 
   const kept: SheetPage[] = [];
   for (let i = 0; i < pages.length; i++) {
     const got = await readNumbers(pages[i].pic, pages[i].n, run);
-    if (got.length) kept.push(pageOf(pages[i], got));
+    if (got.length) kept.push(pageOf(pages[i], await withMarks(pages[i], got, runMarks)));
     onProgress(0.9 + (0.1 * (i + 1)) / pages.length);
   }
   const count = kept.reduce((a, p) => a + p.numbers.length, 0);

@@ -11,7 +11,7 @@
  * Guitar Pro and alphaTab play them: each jump once, repeats not taken again on the pass after it.
  */
 import { fromIR, ScoreImportError, type ParsedScore, type ScoreFormat } from '../score';
-import type { IRJump, IRMeasure, IRNote, IRPart, ScoreIR } from '../score/ir';
+import type { IRJump, IRMeasure, IRNote, IRPart, ScoreIR, TabPlace } from '../score/ir';
 
 export const GUITAR_PRO_EXTENSIONS = ['gp', 'gpx', 'gp5', 'gp4', 'gp3'];
 const MAX_BYTES = 30 * 1024 * 1024;
@@ -20,6 +20,26 @@ const TICKS = 960;
 const DYN_VEL = [0.2, 0.3, 0.4, 0.5, 0.6, 0.72, 0.84, 0.92, 0.15, 0.12, 0.1, 0.96, 0.98, 1];
 
 export const isGuitarProFileName = (name: string): boolean => GUITAR_PRO_EXTENSIONS.includes(/\.([a-z0-9]+)$/i.exec(name)?.[1].toLowerCase() ?? '');
+
+/** How a note is played, as its tab says. A slide is marked on the note it goes to (`slidTo`). */
+function howPlayed(n: AtNote, beat: AtBeat, slidTo: ReadonlySet<AtNote>): Omit<TabPlace, 'string' | 'fret'> {
+  const o = n.hammerPullOrigin;
+  const from = o && o.fret !== n.fret ? (n.fret > o.fret ? 'hammer' : 'pull') : slidTo.has(n) ? 'slide' : beat.tap || n.isLeftHandTapped ? 'tap' : null;
+  // quarter steps over the note; the first time it is at the top, and when it leaves it to come back down
+  const pts = n.isTieDestination ? [] : [...(n.bendPoints ?? [])].sort((a, b) => a.offset - b.offset);
+  const top = pts.reduce((m, p) => Math.max(m, p.value), 0);
+  let bend: TabPlace['bend'];
+  if (top > 0 && top <= 8) {
+    const first = pts.findIndex((p) => p.value === top);
+    let leave = first;
+    while (leave + 1 < pts.length && pts[leave + 1].value === top) leave++;
+    const back = pts.slice(leave + 1).some((p) => p.value <= top * 0.3);
+    // (the rise starts at the point before the top)
+    const at = first > 0 ? pts[first - 1].offset : 0;
+    bend = { amount: top / 2, at: Math.min(0.9, at / 60), ...(back ? { release: Math.min(0.95, Math.max(pts[leave].offset, at + 6) / 60) } : {}) };
+  }
+  return { ...(from ? { from } : {}), ...(n.vibrato || beat.vibrato ? { vibrato: true as const } : {}), ...(bend ? { bend } : {}) };
+}
 
 /** The parts of alphaTab's model this reader uses (kept loose: the library's own types are large). */
 interface AtNote {
@@ -30,12 +50,21 @@ interface AtNote {
   isTieDestination: boolean;
   isTieOrigin: boolean;
   dynamics: number;
+  hammerPullOrigin?: AtNote | null;
+  slideTarget?: AtNote | null;
+  slideOutType?: number;
+  isLeftHandTapped?: boolean;
+  vibrato?: number;
+  /** offset 0..60 over the note, value in quarter steps */
+  bendPoints?: { offset: number; value: number }[] | null;
 }
 interface AtBeat {
   notes: AtNote[];
   isRest: boolean;
   isEmpty?: boolean;
   graceType: number;
+  tap?: boolean;
+  vibrato?: number;
   playbackStart: number;
   playbackDuration: number;
 }
@@ -209,6 +238,9 @@ export function guitarProToIR(score: AtScore): ScoreIR {
   score.tracks.forEach((t, ti) => {
     const pi = partOf[ti];
     if (parts[pi].ignored) return;
+    // notes a slide goes to (a shift or a legato slide)
+    const slidTo = new Set<AtNote>();
+    for (const st of t.staves) for (const bar of st.bars) for (const v of bar.voices) for (const beat of v.beats) for (const n of beat.notes) if (n.slideTarget && (n.slideOutType === 1 || n.slideOutType === 2)) slidTo.add(n.slideTarget);
     const guitar = parts[pi].guitar;
     t.staves.forEach((st, si) => {
       const strings = st.tuning.length;
@@ -238,7 +270,7 @@ export function guitarProToIR(score: AtScore): ScoreIR {
                 ...(DYN_VEL[n.dynamics] !== undefined ? { vel: DYN_VEL[n.dynamics] } : {}),
               };
               // the app counts strings from the highest
-              if (guitar && st === tabStaffOf[ti] && strings >= 4 && n.string >= 1 && n.string <= strings && n.fret >= 0) note.tab = { string: strings - n.string + 1, fret: n.fret };
+              if (guitar && st === tabStaffOf[ti] && strings >= 4 && n.string >= 1 && n.string <= strings && n.fret >= 0) note.tab = { string: strings - n.string + 1, fret: n.fret, ...howPlayed(n, beat, slidTo) };
               M.notes.push(note);
             });
           }

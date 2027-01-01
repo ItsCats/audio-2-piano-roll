@@ -5,6 +5,7 @@
  * either way (JoinHow) and the sound decides (match.ts).
  */
 import type { ReadNumber } from './digits';
+import type { NumberMarks } from './marks';
 import type { TabPage } from './pages';
 
 /** What was read on one page (its picture is no longer needed). */
@@ -42,7 +43,7 @@ export interface JoinHow {
 
 export const pageOf = (p: TabPage, numbers: ReadNumber[]): SheetPage => ({ t0: p.t0, t1: p.t1, n: p.n, w: p.pic.w, line: p.line, numbers });
 
-export interface ColumnNote {
+export interface ColumnNote extends NumberMarks {
   /** 0: the top line */
   string: number;
   fret: number;
@@ -80,7 +81,8 @@ export function columnsOf(numbers: readonly ReadNumber[], lo: number, hi: number
   const out: Column[] = [];
   for (const n of [...numbers].sort((a, b) => a.x - b.x)) {
     const c = out[out.length - 1];
-    const note: ColumnNote = { string: n.string, fret: n.fret, sure: n.sure, tied: n.tied, ...(n.or ? { or: n.or } : {}) };
+    const { x: _x, ...note } = n;
+    void _x;
     if (c && n.x - c.x <= TOGETHER && !c.notes.some((k) => k.string === n.string)) c.notes.push(note);
     else out.push({ x: n.x, notes: [note], lo, hi });
   }
@@ -152,6 +154,8 @@ export function joinPages(pages: readonly SheetPage[], how: JoinHow): LongTab {
   const strings = Math.max(6, ...pages.map((p) => p.n));
   let prev: { t0: number; t1: number } | null = null;
   const placed: number[] = [];
+  // the last column of a page is often half cut off by the edge of the picture: how it reads on the next page counts
+  const atEdge = new Set<Column>();
   let end = 0;
   let lined = 0;
   let total = 0;
@@ -168,16 +172,25 @@ export function joinPages(pages: readonly SheetPage[], how: JoinHow): LongTab {
     for (const c of cols) {
       const x = c.x + at;
       const old = d !== null ? columns.find((k) => Math.abs(k.x - x) <= 7) : undefined;
+      const edge = c === cols[cols.length - 1];
       if (!old) {
-        columns.push({ ...c, x });
+        const added = { ...c, x };
+        columns.push(added);
+        if (edge) atEdge.add(added);
         continue;
       }
+      const cut = atEdge.has(old) && !edge;
       old.hi = Math.max(old.hi, p.t1);
       for (const n of c.notes) {
         const k = old.notes.findIndex((q) => q.string === n.string);
         if (k < 0) old.notes.push(n);
-        else if (old.notes[k].sure < n.sure) old.notes[k] = n;
+        else {
+          // (a bow or an arrow may be cut off on one of the two pages)
+          const [keep, other] = cut || old.notes[k].sure < n.sure ? [n, old.notes[k]] : [old.notes[k], n];
+          old.notes[k] = { ...(other.from ? { from: other.from } : {}), ...(other.bend ? { bend: other.bend } : {}), ...(other.vibrato ? { vibrato: true as const } : {}), ...keep };
+        }
       }
+      if (!edge) atEdge.delete(old);
     }
     columns.sort((a, b) => a.x - b.x);
     total += cols.length;

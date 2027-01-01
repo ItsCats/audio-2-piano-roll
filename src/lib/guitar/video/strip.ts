@@ -9,6 +9,15 @@ export const PAD = 2;
 /** the row of string i (0: the top line) */
 export const rowOf = (i: number) => (PAD + i) * SP;
 
+/** strings of room over the tall strip's usual room: bends, waves and letters stand over the tab */
+export const HEAD = 4;
+
+/** As cutStrip, with HEAD more strings of room on top. */
+export const cutTall = (g: Gray, t: Pick<Stave, 'y0' | 's' | 'n'>): Gray => cutStrip(g, { y0: t.y0 - HEAD * t.s, s: t.s, n: t.n + HEAD });
+
+/** The usual strip out of a tall one (the same pixels). */
+export const lowPart = (tall: Gray): Gray => ({ w: tall.w, h: tall.h - HEAD * SP, data: tall.data.subarray(HEAD * SP * tall.w) });
+
 export function cutStrip(g: Gray, t: Pick<Stave, 'y0' | 's' | 'n'>): Gray {
   const f = t.s / SP;
   const w = Math.max(8, Math.floor(g.w / f));

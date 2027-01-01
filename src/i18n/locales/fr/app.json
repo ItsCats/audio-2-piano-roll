@@ -1057,9 +1057,9 @@
  "This part": "Cette partie",
  "Part": "Partie",
  "{0} {1} notes.": "{0} {1} notes.",
- "It’s a best guess. Tap a note to fix its string, or delete it. A dotted orange underline marks the {0} note the model was least sure of.": "C’est une estimation. Appuie sur une note pour corriger sa corde ou la supprimer. Un pointillé orange souligne la note dont le modèle était le moins sûr ({0}).",
- "It’s a best guess. Tap a note to fix its string, or delete it. A dotted orange underline marks the {0} notes the model was least sure of.": "C’est une estimation. Appuie sur une note pour corriger sa corde ou la supprimer. Un pointillé orange souligne les {0} notes dont le modèle était le moins sûr.",
- "It’s a best guess. Tap a note to fix its string, or delete it.": "C’est une estimation. Appuie sur une note pour corriger sa corde ou la supprimer.",
+ "It’s a best guess. Tap a note to fix its string or how it is played, or delete it. A dotted orange underline marks the {0} note the model was least sure of.": "C’est une estimation. Appuie sur une note pour corriger sa corde ou la façon de la jouer, ou la supprimer. Un pointillé orange souligne la note dont le modèle était le moins sûr ({0}).",
+ "It’s a best guess. Tap a note to fix its string or how it is played, or delete it. A dotted orange underline marks the {0} notes the model was least sure of.": "C’est une estimation. Appuie sur une note pour corriger sa corde ou la façon de la jouer, ou la supprimer. Un pointillé orange souligne les {0} notes dont le modèle était le moins sûr.",
+ "It’s a best guess. Tap a note to fix its string or how it is played, or delete it.": "C’est une estimation. Appuie sur une note pour corriger sa corde ou la façon de la jouer, ou la supprimer.",
  "Puts the {0} moved note back on their first string.": "Remet la note déplacée ({0}) sur sa première corde.",
  "Puts the {0} moved notes back on their first string.": "Remet les {0} notes déplacées sur leur première corde.",
  "Nothing moved yet.": "Rien n’a encore été déplacé.",
@@ -2010,5 +2010,12 @@
  "Found by listening. Not right? Pick the tuning on the Import page and import the video again.": "Trouvé à l’écoute. Ce n’est pas ça ? Choisis l’accordage sur la page Importer et importe la vidéo à nouveau.",
  "Read from the tab in the video": "Lu sur la tablature de la vidéo",
  "The strings and frets were read from the picture, the times and the tuning were found by listening. A number can be misread. Switch between Original and Guitar to compare, then tap a note to fix it. <0>How accurate is it?</0>": "Les cordes et les cases ont été lues sur l’image, les moments et l’accordage trouvés à l’écoute. Un chiffre peut être mal lu. Passe d’Original à Guitare pour comparer, puis appuie sur une note pour la corriger. <0>Quelle est la précision ?</0>",
- "Up to 20 minutes / 300 MB. Longer files: trim first.": "Jusqu’à 20 minutes / 300 Mo. Fichiers plus longs : coupe-les d’abord."
+ "Up to 20 minutes / 300 MB. Longer files: trim first.": "Jusqu’à 20 minutes / 300 Mo. Fichiers plus longs : coupe-les d’abord.",
+ "Picked": "Attaquée",
+ "Hammer-on": "Hammer-on",
+ "Pull-off": "Pull-off",
+ "Slide": "Slide",
+ "Tap": "Tapping",
+ "How it is played": "Façon de la jouer",
+ "Vibrato": "Vibrato"
 }

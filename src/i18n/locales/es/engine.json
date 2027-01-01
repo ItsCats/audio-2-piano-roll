@@ -712,5 +712,11 @@
  "This browser can’t read pictures from the video.": "Este navegador no puede leer imágenes del video.",
  "Could not download the number reader (HTTP {0}).": "No se pudo descargar el lector de números (HTTP {0}).",
  "No tab was found in the video’s picture, so the notes were found by listening.": "No se encontró ninguna tablatura en la imagen del video, así que las notas se encontraron escuchando.",
- "The video’s picture could not be read, so the notes were found by listening.": "No se pudo leer la imagen del video, así que las notas se encontraron escuchando."
+ "The video’s picture could not be read, so the notes were found by listening.": "No se pudo leer la imagen del video, así que las notas se encontraron escuchando.",
+ ", hammer-on": ", hammer-on",
+ ", pull-off": ", pull-off",
+ ", slide": ", slide",
+ ", tapped": ", tapping",
+ ", with vibrato": ", con vibrato",
+ "open {0} string": "Cuerda {0} al aire"
 }

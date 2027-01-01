@@ -712,5 +712,11 @@
  "This browser can’t read pictures from the video.": "이 브라우저에서는 영상의 화면을 읽을 수 없습니다.",
  "Could not download the number reader (HTTP {0}).": "숫자 인식 모델을 다운로드하지 못했습니다(HTTP {0}).",
  "No tab was found in the video’s picture, so the notes were found by listening.": "영상 화면에서 타브 악보를 찾지 못해서, 음은 소리를 듣고 찾았습니다.",
- "The video’s picture could not be read, so the notes were found by listening.": "영상 화면을 읽을 수 없어서, 음은 소리를 듣고 찾았습니다."
+ "The video’s picture could not be read, so the notes were found by listening.": "영상 화면을 읽을 수 없어서, 음은 소리를 듣고 찾았습니다.",
+ ", hammer-on": ", 해머링 온",
+ ", pull-off": ", 풀링 오프",
+ ", slide": ", 슬라이드",
+ ", tapped": ", 태핑",
+ ", with vibrato": ", 비브라토",
+ "open {0} string": "{0} 줄 개방현"
 }
