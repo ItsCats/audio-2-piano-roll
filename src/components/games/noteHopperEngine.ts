@@ -1,6 +1,8 @@
 /** "Note Hopper" on a canvas: the rules are lib/games/noteHopper; this draws them and plays the notes. */
 import { HOPPER_FLOOR, HOPPER_H, hopperConfig, newHopper, queueHop, resizeHopper, stepHopper, type HopperConfig, type HopperEvent, type HopperState } from '../../lib/games/noteHopper';
-import { isBlackKey, noteName } from '../../lib/games/melodies';
+import { isBlackKey } from '../../lib/games/melodies';
+import { shortName } from '../../lib/music/theory';
+import { lang } from '../../i18n';
 import { C, drawEighthNote, type EngineOptions, type GameEngine } from './engine';
 
 /** the keyboard strip: white keys from G3 to G5 (every tune's range) */
@@ -99,7 +101,7 @@ export function createNoteHopper({ synth, reducedMotion }: EngineOptions): GameE
         ctx.fillStyle = C.ink50;
         ctx.font = `600 ${Math.round(4.2 * k)}px Inter Variable, Inter, system-ui, sans-serif`;
         ctx.textAlign = 'center';
-        ctx.fillText(noteName(lit), cfg.x * k, (s.y - cfg.radius * 3.6) * k);
+        ctx.fillText(shortName(lit, lang()), cfg.x * k, (s.y - cfg.radius * 3.6) * k);
       }
     },
     input(i) {

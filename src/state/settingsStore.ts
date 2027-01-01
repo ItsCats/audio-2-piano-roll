@@ -97,7 +97,8 @@ interface SettingsState {
  * sound picked on purpose, or a changed reverb, is kept. v5 (2026-12-29): the default look, Studio Blue, has
  * no falling glow (it could make the roll stutter), so a saved Studio Blue look with the old default glow
  * loses it once; a glow set by hand is kept. v6 (2026-12-29): no theme has it anymore, so the other themes' old
- * glow goes the same way.
+ * glow goes the same way. v8 (2027-01-01): note names follow the language ('auto': ドレミ in Japanese, letters elsewhere);
+ * saved letters were the old default, so they move once; letters picked after that, and every other style, are kept.
  */
 export function migrateSettings(persisted: unknown, version: number): unknown {
   const p = (persisted && typeof persisted === 'object' ? { ...(persisted as Record<string, unknown>) } : {}) as Record<string, unknown>;
@@ -115,6 +116,8 @@ export function migrateSettings(persisted: unknown, version: number): unknown {
   // v7 (2026-12-30): the key and pedal noises are off for everyone; whoever wants them switches them on again
   const sound = p.audio as Record<string, unknown> | undefined;
   if (version < 7 && sound?.mechanicalNoise) p.audio = { ...sound, mechanicalNoise: false };
+  const look = p.visual as Partial<VisualSettings> | undefined;
+  if (version < 8 && look?.labels?.style === 'letter') p.visual = { ...look, labels: { ...look.labels, style: 'auto' } };
   return p;
 }
 
@@ -148,7 +151,7 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: 'pianovision-settings', // storage key predates the rename; keep so saved settings survive
-      version: 7,
+      version: 8,
       migrate: migrateSettings,
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<SettingsState>;

@@ -6,7 +6,8 @@ import { useSettings } from '../../state/settingsStore';
 import { Button, IconButton, Select, cn } from '../ui';
 import { editPoint, notesFrom } from '../../state/editPoint';
 import { beatsInBar, insertTime } from '../../lib/sheet/insertTime';
-import { noteName } from '../../lib/music/theory';
+import { formatLabel, noteName } from '../../lib/music/theory';
+import { lang } from '../../i18n';
 import type { Note } from '../../lib/music/types';
 
 /** How long a note sounds after its key is let go (Note.ring, s); 'normal': the pedal decides. */
@@ -69,6 +70,9 @@ function InsertTime({ onClose }: { onClose: () => void }) {
     </div>
   );
 }
+
+/** C4, or ド (C4) where notes are named that way. */
+const nameOf = (midi: number) => (lang() === 'ja' ? `${formatLabel(midi, 'solfege', 'sharps', undefined, 'ja')} (${noteName(midi)})` : noteName(midi));
 
 /** One setting of the selected notes: what they have now ("Mixed" when they differ), and a choice for all of them. */
 function NoteSelect({ label, field, options, notes, off }: { label: string; field: 'ring' | 'reverb'; options: { value: string; label: string }[]; notes: Note[]; off?: boolean }) {
@@ -214,7 +218,7 @@ export function EditToolbar() {
       )}
       <span className={cn('ml-auto text-[11.5px] text-ink-300', !selected.length && 'hidden sm:inline')}>
         {single
-          ? `${noteName(single.midi)} · ${single.start.toFixed(2)}s · ${single.dur.toFixed(2)}s · ${single.hand === 'L' ? 'left' : 'right'}`
+          ? `${nameOf(single.midi)} · ${single.start.toFixed(2)}s · ${single.dur.toFixed(2)}s · ${single.hand === 'L' ? 'left' : 'right'}`
           : selected.length
             ? `${selected.length} notes selected`
             : 'Double-click to add · drag to move · drag ends to resize · shift-drag to select'}

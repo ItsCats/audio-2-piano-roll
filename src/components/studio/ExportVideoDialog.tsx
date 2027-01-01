@@ -622,7 +622,7 @@ export function ExportVideoDialog({ open, onClose }: { open: boolean; onClose: (
                 { value: 'full', label: 'Full 88 keys' },
               ]}
             />
-            <Toggle label="Note labels" checked={visual.labels.style !== 'none'} onChange={(on) => setLabels({ style: on ? 'letter' : 'none' })} />
+            <Toggle label="Note labels" checked={visual.labels.style !== 'none'} onChange={(on) => setLabels({ style: on ? 'auto' : 'none' })} />
             {song.arrangements[difficulty]?.notes.some((n) => n.finger) && (
               <Toggle label="Fingering" hint="The finger numbers added on the sheet music" checked={visual.labels.fingering !== false} onChange={(fingering) => setLabels({ fingering })} />
             )}

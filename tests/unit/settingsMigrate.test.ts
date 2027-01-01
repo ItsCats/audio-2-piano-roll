@@ -64,3 +64,17 @@ describe('settings migration (no theme has a falling glow)', () => {
     expect(DEFAULT_AUDIO_SETTINGS.mechanicalNoise).toBe(false);
   });
 });
+
+describe('settings migration (note names follow the language)', () => {
+  const look = (style: string) => ({ ...DEFAULT_VISUAL, labels: { ...DEFAULT_VISUAL.labels, style, size: 20 } });
+  const move = (visual: unknown, version: number) => (migrateSettings({ defaultDifficulty: 'hard', visual }, version) as { visual: unknown }).visual;
+  it('saved letters were the old default: they move once, the rest of the labels stays', () => {
+    expect(move(look('letter'), 7)).toEqual(look('auto'));
+    expect(move(look('letter'), 8)).toEqual(look('letter')); // picked after the change
+  });
+  it('every other style was picked and is kept; settings without labels too', () => {
+    for (const style of ['letter-octave', 'solfege', 'number', 'custom', 'none']) expect(move(look(style), 7)).toEqual(look(style));
+    expect(migrateSettings({ defaultDifficulty: 'hard' }, 7)).toEqual({ defaultDifficulty: 'hard' });
+    expect(move({ noteWidth: 1 }, 7)).toEqual({ noteWidth: 1 });
+  });
+});

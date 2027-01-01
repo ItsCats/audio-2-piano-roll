@@ -36,7 +36,7 @@ describe('themes', () => {
     const blossom = apply(DEFAULT_VISUAL, 'blossom');
     expect(blossom.labels.style).toBe('none');
     const back = applyTheme(blossom, 'studio');
-    expect(back.labels.style).toBe('letter');
+    expect(back.labels.style).toBe(DEFAULT_VISUAL.labels.style);
     expect(back.labels.showOnKeys).toBe(true);
   });
   it('respect labels the user turned off themselves', () => {

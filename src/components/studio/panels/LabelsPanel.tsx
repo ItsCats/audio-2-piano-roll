@@ -1,5 +1,6 @@
 import { useSettings } from '../../../state/settingsStore';
-import type { LabelStyle } from '../../../lib/music/theory';
+import { shownStyle, type LabelStyle } from '../../../lib/music/theory';
+import { lang } from '../../../i18n';
 import { ColorInput, Section, Segmented, Select, Slider, Toggle } from '../../ui';
 
 const FONTS = [
@@ -19,7 +20,7 @@ export function LabelsPanel() {
   return (
     <div>
       <Section title="Note labels">
-        <Toggle label="Show labels on notes" checked={on} onChange={(v) => setLabels({ style: v ? 'letter' : 'none' })} />
+        <Toggle label="Show labels on notes" checked={on} onChange={(v) => setLabels({ style: v ? 'auto' : 'none' })} />
         <Toggle
           label="Fingering"
           hint="Finger numbers added on the sheet music, on their falling notes and in videos"
@@ -28,7 +29,7 @@ export function LabelsPanel() {
         />
         <Select<LabelStyle>
           label="Style"
-          value={l.style}
+          value={shownStyle(l.style, lang())}
           onChange={(style) => setLabels({ style })}
           options={[
             { value: 'letter', label: 'Letters (C, D, E)' },

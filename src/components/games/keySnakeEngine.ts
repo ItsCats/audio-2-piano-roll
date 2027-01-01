@@ -3,7 +3,9 @@
  * white key, a keyboard below it) and plays the notes. It only redraws when something moved.
  */
 import { newSnake, pitchColumn, snakeConfig, steer, startSnake, stepSnake, type SnakeConfig, type SnakeEvent, type SnakeState } from '../../lib/games/keySnake';
-import { isBlackKey, noteName, whiteKeyIndex } from '../../lib/games/melodies';
+import { isBlackKey, whiteKeyIndex } from '../../lib/games/melodies';
+import { keyMark, shortName } from '../../lib/music/theory';
+import { lang } from '../../i18n';
 import { C, type EngineOptions, type GameEngine } from './engine';
 
 /** board layout in CSS pixels */
@@ -94,7 +96,7 @@ export function createKeySnake({ synth, reducedMotion }: EngineOptions): GameEng
           ctx.fillStyle = C.ink400;
           ctx.font = `600 ${Math.round(cell * 0.42)}px Inter Variable, Inter, system-ui, sans-serif`;
           ctx.textAlign = 'center';
-          ctx.fillText(`C${colInfo[i].octave}`, x + cell / 2, ky + stripH - Math.max(5, cell * 0.35));
+          ctx.fillText(keyMark((colInfo[i].octave + 1) * 12, 'auto', lang()), x + cell / 2, ky + stripH - Math.max(5, cell * 0.35));
         }
       }
       for (let i = 0; i < cfg.cols - 1; i++) {
@@ -134,7 +136,7 @@ export function createKeySnake({ synth, reducedMotion }: EngineOptions): GameEng
           ctx.fillStyle = C.ink50;
           ctx.font = `700 ${Math.round(cell * 0.36)}px Inter Variable, Inter, system-ui, sans-serif`;
           ctx.textAlign = 'center';
-          ctx.fillText(noteName(tk.pitch), cx + cell * 0.36, cy - cell * 0.2);
+          ctx.fillText(shortName(tk.pitch, lang()), cx + cell * 0.36, cy - cell * 0.2);
         }
       }
     },
