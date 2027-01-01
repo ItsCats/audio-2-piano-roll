@@ -8,7 +8,7 @@ Makes piano tutorial videos from free recordings with the app itself and posts o
 - **Check:** `make.mjs` stops a video that is the wrong size or length, goes silent, or doesn't follow the recording's
   loudness. Then someone looks it over and starts the workflow with **approve**, the pieces and the run's number.
 - **Monday to Friday, from 20:17 UTC:** (tried every half hour until 22:47, because GitHub can start a schedule late or skip
-  it; at most one goes up a day) the first approved piece that hasn't been posted goes up, public. Nothing approved,
+  it; at most one goes up a day, counted from noon to noon UTC) the first approved piece that hasn't been posted goes up, public. Nothing approved,
   nothing posted. **post** does it by hand.
 
 What was approved and posted is kept as git tags (`yt/ok/<piece>/<run>`, `yt/posted/<piece>`). To make a posted piece again,
