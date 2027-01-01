@@ -46,7 +46,7 @@ export const LEVEL_SHAPE = {
  * a beat to its off-beat 8th), so a dotted rhythm gets simpler and keeps its notes. Steps are used once, in order.
  */
 export function fitTune(line: Note[], tempo: TempoInfo, div: number): { n: Note; slot: number; end: number }[] {
-  const ns = sortNotes(line);
+  const ns = sortNotes(line).filter((n) => Number.isFinite(n.start) && Number.isFinite(n.dur));
   if (!ns.length) return [];
   const P = LEVEL_SHAPE;
   const vels = ns.map((n) => n.vel).sort((a, b) => a - b);

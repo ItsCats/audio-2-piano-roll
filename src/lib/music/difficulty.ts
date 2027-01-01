@@ -441,11 +441,12 @@ export function generateMedium(allNotes: Note[], tempo: TempoInfo, band = false,
         const over = own ?? lineNoteNear(tune, tuneStarts, c[0].start, 0);
         const low = r[r.length - 1];
         const mate = r[r.length - 2];
-        if (over && over.midi - low.midi >= 8 && mate.midi <= 65 && mate.midi - low.midi <= 9 && over.midi - mate.midi >= 3) {
+        if (over && over.midi - low.midi >= 7 && mate.midi <= 65 && mate.midi - low.midi <= 9 && over.midi - mate.midi >= 3) {
           const g = [low, mate].map((n) => ({ ...n, hand: 'L' as const }));
           handed.add(g);
           lh.push(g);
-          r.splice(r.length - 2, 2);
+          // (two notes and the bass carry the harmony: the rest of the chord is left out)
+          r.length = 0;
         }
       }
       const on = !calm || onBeat(c[0].start);

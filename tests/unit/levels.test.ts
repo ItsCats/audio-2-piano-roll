@@ -150,6 +150,12 @@ describe('the tune finder', () => {
     expect(right).toBeGreaterThanOrEqual(13);
     expect(right / line.length).toBeGreaterThan(0.85);
   });
+  it('damaged notes (no real time) never stop it', () => {
+    const bad = [...notes, { ...n(60, NaN, 1) }, { ...n(61, 1, NaN) }];
+    expect(netLine(bad).length).toBe(netLine(notes).length);
+    // (a song of only such notes opens, empty)
+    expect(generateAllArrangements([n(60, NaN, NaN), n(64, NaN, 1)], [], tempo(100, 4), 3).easy.notes).toEqual([]);
+  }, 3000);
   it('gives every note a score, whatever the order they come in', () => {
     const a = tuneScores(notes);
     const b = tuneScores([...notes].reverse());

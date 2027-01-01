@@ -10,6 +10,9 @@ import { TUNE_NET } from './tuneNet.weights';
 /** Features per note (tuneFeatures). */
 export const TUNE_FEATURES = 27;
 
+/** A note with real times (damaged data must not stop the song from opening). */
+const usable = (n: Note) => Number.isFinite(n.start) && Number.isFinite(n.dur) && Number.isFinite(n.midi);
+
 const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 
 /** TUNE_FEATURES numbers per note, for notes in time order (sortNotes). */
@@ -25,7 +28,8 @@ export function tuneFeatures(ns: Note[]): Float32Array {
   // the top note of each strike, for the height of the upper voice around a note
   const isTop = new Uint8Array(N);
   for (let i = 0; i < N; ) {
-    let j = i;
+    // (always moves on, whatever the times are)
+    let j = i + 1;
     let top = i;
     while (j < N && ns[j].start - ns[i].start <= TOL) {
       if (ns[j].midi > ns[top].midi) top = j;
@@ -215,7 +219,7 @@ function forward(net: Layer[], x: Float32Array, size: number): Float32Array {
 
 /** Each note's tune score (log odds: above 0 = more likely the tune than not), by note id. */
 export function tuneScores(notes: Note[]): Map<number, number> {
-  const ns = sortNotes(notes);
+  const ns = sortNotes(notes).filter(usable);
   const x = tuneFeatures(ns);
   const first = forward(layers('first'), x, TUNE_FEATURES);
   const c = context(ns, first);
@@ -266,7 +270,7 @@ export const NET_LINE = {
 
 /** The tune as one line: the path through the notes with the best scores and few big jumps. `written`: sheet music, hands known. */
 export function netLine(notes: Note[], scores: Map<number, number> = tuneScores(notes), written = false): Note[] {
-  const all = sortNotes(notes);
+  const all = sortNotes(notes).filter(usable);
   const above = voicesAbove(all);
   const o = NET_LINE;
   if (written) return bestPath(all, above, scores, o.topWritten, o.belowWritten);
