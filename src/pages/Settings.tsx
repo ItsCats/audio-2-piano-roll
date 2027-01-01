@@ -30,6 +30,7 @@ const SHORTCUTS: [string, string][] = [
   ['L / R / H', 'Left hand / right hand / swap'],
   ['Q', 'Quantize to grid'],
   ['Ctrl/⌘ + A', 'Select all'],
+  ['Shift + A', 'Select every note from here on (edit mode)'],
   ['Ctrl + wheel', 'Zoom (note speed)'],
   ['Double-click', 'Add a note (edit mode)'],
   ['Shift-drag timeline', 'Set loop region'],

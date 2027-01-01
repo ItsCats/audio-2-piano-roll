@@ -1,8 +1,11 @@
-import { Undo2, Redo2, Trash2, Magnet, ArrowUp, ArrowDown, Hand, Wand2, MousePointer2, BoxSelect } from 'lucide-react';
+import { useState } from 'react';
+import { Undo2, Redo2, Trash2, Magnet, ArrowUp, ArrowDown, Hand, Wand2, MousePointer2, BoxSelect, ArrowUpFromLine, BetweenHorizontalStart } from 'lucide-react';
 import { currentArrangement, useStudio } from '../../state/studioStore';
 import { useTransport } from '../../state/transportStore';
 import { useSettings } from '../../state/settingsStore';
-import { IconButton, Select, cn } from '../ui';
+import { Button, IconButton, Select, cn } from '../ui';
+import { editPoint, notesFrom } from '../../state/editPoint';
+import { beatsInBar, insertTime } from '../../lib/sheet/insertTime';
 import { noteName } from '../../lib/music/theory';
 import type { Note } from '../../lib/music/types';
 
@@ -23,6 +26,49 @@ const REVERB: { value: string; label: string }[] = [
   { value: '2', label: 'More reverb' },
   { value: '4', label: 'Lots of reverb' },
 ];
+
+/** How much time to put in: [beats, or bars]. */
+const AMOUNTS: { value: string; label: string; beats?: number; bars?: number }[] = [
+  { value: 'b0.25', label: '¼ beat', beats: 0.25 },
+  { value: 'b0.5', label: '½ beat', beats: 0.5 },
+  { value: 'b1', label: '1 beat', beats: 1 },
+  { value: 'b2', label: '2 beats', beats: 2 },
+  { value: 'm1', label: '1 bar', bars: 1 },
+  { value: 'm2', label: '2 bars', bars: 2 },
+  { value: 'm4', label: '4 bars', bars: 4 },
+  { value: 'm8', label: '8 bars', bars: 8 },
+];
+
+/** Empty time put in at one point: everything from there on moves up (lib/sheet/insertTime.ts). */
+function InsertTime({ onClose }: { onClose: () => void }) {
+  const song = useStudio((s) => s.song);
+  const picked = useStudio((s) => s.selection.size > 0);
+  const [amount, setAmount] = useState('m1');
+  if (!song) return null;
+  const insert = () => {
+    const at = editPoint();
+    const a = AMOUNTS.find((x) => x.value === amount)!;
+    if (at === null) return;
+    const beats = a.beats ?? a.bars! * beatsInBar(song, at);
+    useStudio.getState().editSong((s) => insertTime(s, at, beats, useStudio.getState().difficulty) ?? {});
+  };
+  return (
+    <div className="flex basis-full flex-wrap items-center gap-2 rounded-lg border border-ink-700 bg-ink-850 px-2.5 py-2" role="group" aria-label="Insert time" data-testid="insert-time">
+      <span className="text-ink-200">Empty time</span>
+      <Select value={amount} onChange={setAmount} options={AMOUNTS.map(({ value, label }) => ({ value, label }))} />
+      <Button size="sm" variant="primary" onClick={insert}>
+        Insert
+      </Button>
+      <span className="min-w-0 flex-1 basis-[220px] text-[12px] leading-snug text-ink-300">
+        {picked ? 'Goes in before the first picked note.' : 'Goes in at the line above the keys. Or pick a note to put it before that one.'} Everything after it moves up, on every level.
+        {(song.hasAudio || song.handVideo) && <span className="text-warn"> The original recording can’t move with it, so from there on it won’t match the notes.</span>}
+      </span>
+      <Button size="sm" variant="ghost" onClick={onClose}>
+        Done
+      </Button>
+    </div>
+  );
+}
 
 /** One setting of the selected notes: what they have now ("Mixed" when they differ), and a choice for all of them. */
 function NoteSelect({ label, field, options, notes, off }: { label: string; field: 'ring' | 'reverb'; options: { value: string; label: string }[]; notes: Note[]; off?: boolean }) {
@@ -74,6 +120,7 @@ export function EditToolbar() {
   const tr = useTransport();
   const arr = useStudio(currentArrangement);
   const reverbOff = useSettings((x) => x.audio.reverbType === 'off' || x.audio.reverbMix <= 0);
+  const [inserting, setInserting] = useState(false);
   const sel = s.selection;
   const loop = tr.loopEnabled ? tr.loop : null;
   const selected = arr?.notes.filter((n) => sel.has(n.id)) ?? [];
@@ -112,6 +159,12 @@ export function EditToolbar() {
         onClick={() => s.select((arr?.notes ?? []).filter((n) => !loop || (n.start >= loop.start - 0.001 && n.start < loop.end)).map((n) => n.id))}
       >
         <BoxSelect size={16} />
+      </IconButton>
+      <IconButton size="sm" label="Select every note from here on (Shift+A)" onClick={() => s.select(notesFrom())}>
+        <ArrowUpFromLine size={16} />
+      </IconButton>
+      <IconButton size="sm" label="Insert time here" active={inserting} onClick={() => setInserting(!inserting)}>
+        <BetweenHorizontalStart size={16} />
       </IconButton>
       <IconButton size="sm" label="Transpose up (↑, Shift = octave)" disabled={!sel.size} onClick={() => s.transposeSelected(1)}>
         <ArrowUp size={16} />
@@ -166,6 +219,7 @@ export function EditToolbar() {
             ? `${selected.length} notes selected`
             : 'Double-click to add · drag to move · drag ends to resize · shift-drag to select'}
       </span>
+      {inserting && <InsertTime onClose={() => setInserting(false)} />}
     </div>
   );
 }

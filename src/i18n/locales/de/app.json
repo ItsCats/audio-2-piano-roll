@@ -2032,5 +2032,22 @@
  "Select the notes from A to B": "Noten von A bis B auswählen",
  "Select all notes": "Alle Noten auswählen",
  "Sustain": "Nachklang",
- "Reverb": "Hall"
+ "Reverb": "Hall",
+ "¼ beat": "¼ Schlag",
+ "½ beat": "½ Schlag",
+ "2 beats": "2 Schläge",
+ "1 bar": "1 Takt",
+ "2 bars": "2 Takte",
+ "4 bars": "4 Takte",
+ "8 bars": "8 Takte",
+ "Insert time": "Zeit einfügen",
+ "Insert": "Einfügen",
+ "Empty time": "Leere Zeit",
+ "The original recording can’t move with it, so from there on it won’t match the notes.": "Die Originalaufnahme kann nicht mitwandern und passt ab dort nicht mehr zu den Noten.",
+ "Goes in before the first picked note. Everything after it moves up, on every level.{0}": "Kommt vor die erste ausgewählte Note. Alles danach rückt nach hinten, in jeder Stufe.{0}",
+ "Goes in at the line above the keys. Or pick a note to put it before that one. Everything after it moves up, on every level.{0}": "Kommt an die Linie über den Tasten. Oder wähle eine Note, dann kommt es davor. Alles danach rückt nach hinten, in jeder Stufe.{0}",
+ "Select every note from here on (Shift+A)": "Alle Noten ab hier auswählen (Shift+A)",
+ "Select every note from here on (edit mode)": "Alle Noten ab hier auswählen (Bearbeiten-Modus)",
+ "Insert time here": "Hier Zeit einfügen",
+ "Shift + A": "Shift + A"
 }

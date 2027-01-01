@@ -2032,5 +2032,22 @@
  "Select the notes from A to B": "A부터 B까지의 노트 선택",
  "Select all notes": "모든 노트 선택",
  "Sustain": "서스테인",
- "Reverb": "리버브"
+ "Reverb": "리버브",
+ "¼ beat": "¼박",
+ "½ beat": "½박",
+ "2 beats": "2박",
+ "1 bar": "1마디",
+ "2 bars": "2마디",
+ "4 bars": "4마디",
+ "8 bars": "8마디",
+ "Insert time": "시간 삽입",
+ "Insert": "삽입",
+ "Empty time": "빈 시간",
+ "The original recording can’t move with it, so from there on it won’t match the notes.": "원본 녹음은 함께 옮길 수 없어서 그 지점부터는 음과 맞지 않습니다.",
+ "Goes in before the first picked note. Everything after it moves up, on every level.{0}": "고른 첫 음 앞에 들어갑니다. 그 뒤의 모든 음이 모든 레벨에서 뒤로 밀립니다.{0}",
+ "Goes in at the line above the keys. Or pick a note to put it before that one. Everything after it moves up, on every level.{0}": "건반 위의 선 위치에 들어갑니다. 음을 고르면 그 음 앞에 들어갑니다. 그 뒤의 모든 음이 모든 레벨에서 뒤로 밀립니다.{0}",
+ "Select every note from here on (Shift+A)": "여기부터 모든 노트 선택 (Shift+A)",
+ "Select every note from here on (edit mode)": "여기부터 모든 노트 선택 (편집 모드)",
+ "Insert time here": "여기에 시간 삽입",
+ "Shift + A": "Shift + A"
 }

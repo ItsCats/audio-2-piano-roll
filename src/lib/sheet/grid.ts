@@ -2,7 +2,7 @@
  * Measures and the time map of a song: song seconds ↔ positions in divisions, from the song's
  * beat grid (tracked beats, a MIDI tempo map, or a regular grid when there is none).
  */
-import { beatToTime, estimateTempo, regularBeats, timeToBeat, upperBound } from '../music/beats';
+import { beatPeriodAt, beatToTime, estimateTempo, regularBeats, timeToBeat, upperBound } from '../music/beats';
 import type { Note, SheetGridLock, SheetMeter, TempoInfo } from '../music/types';
 import { DIV, type TimeMap } from './types';
 import { detectSwing, detectSwingAnyPhase, halfSpeedBeats, swingWithLocalShifts, unwarpQ, warpQ } from './swing';
@@ -45,14 +45,78 @@ export function sheetTempo(tempo: TempoInfo, notes: Note[], duration: number): T
   return swingOf(t, notes) ?? t;
 }
 
-function trackedTempo(tempo: TempoInfo, notes: Note[], duration: number): TempoInfo {
+/** sheetTempo without swing (also the beats Easy and Medium are made on, music/difficulty.ts). */
+export function trackedTempo(tempo: TempoInfo, notes: Note[], duration: number): TempoInfo {
   if (tempo.source !== 'midi' || tempo.beats.length < 8 || notes.length < 16) return tempo;
+  const fit = gridFit(tempo, notes.map((n) => n.start));
+  const late = fit < 0.85 ? lateStart(tempo, notes, fit) : null;
+  if (late) {
+    // the file's speed from where the playing starts; the bar lines as the notes suggest them
+    const est = estimateTempo(notes, duration);
+    const down = timeToBeat(late, est.beats[est.downbeatIndex] ?? late[0], tempo.bpm);
+    const bar = tempo.beatsPerBar;
+    return { ...tempo, beats: late, downbeatIndex: ((Math.round(down) % bar) + bar) % bar, source: 'estimated', confidence: Math.max(0.7, est.confidence) };
+  }
   const ibis = tempo.beats.slice(1).map((b, i) => b - tempo.beats[i]);
   const med = median(ibis);
   if (!(med > 0) || ibis.some((d) => Math.abs(d / med - 1) > 0.005)) return tempo;
-  if (gridFit(tempo, notes.map((n) => n.start)) >= 0.6) return tempo;
+  if (fit >= 0.6) return tempo;
   const est = estimateTempo(notes, duration);
   return est.beats.length >= 4 ? est : tempo;
+}
+
+/**
+ * A file played to its own tempo but begun off the count (recording started a moment before the playing): its beats
+ * moved by part of a beat to where the notes sit, or null when no move makes the notes fit clearly better. Several moves
+ * fit alike (a 16th apart); the one with the long, low and full strikes on the beats wins.
+ */
+function lateStart(tempo: TempoInfo, notes: Note[], fit: number): number[] | null {
+  const { beatUnit, compound } = resolveMeter(tempo);
+  if (beatUnit !== 4 || compound) return null;
+  const at = notes.map((n) => timeToBeat(tempo.beats, n.start, tempo.bpm));
+  const STEPS = 48;
+  const pts = [0, 0.25, 1 / 3, 0.5, 2 / 3, 0.75, 1];
+  // how much is struck at each place in the beat: long and low notes count most
+  const weight = new Float64Array(STEPS);
+  let all = 0;
+  notes.forEach((n, i) => {
+    const w = Math.min(2, n.dur / beatPeriodAt(tempo.beats, n.start, tempo.bpm)) * (0.5 + n.vel) * (n.midi < 55 ? 2 : 1);
+    weight[Math.round((at[i] - Math.floor(at[i])) * STEPS) % STEPS] += w;
+    all += w;
+  });
+  const step = Math.max(1, Math.floor(at.length / 1500));
+  let best: { shift: number; score: number } | null = null;
+  for (let k = 0; k < STEPS; k++) {
+    const shift = k / STEPS;
+    let hit = 0;
+    let n = 0;
+    for (let i = 0; i < at.length; i += step, n++) {
+      const x = at[i] - shift - Math.floor(at[i] - shift);
+      if (pts.some((p) => Math.abs(x - p) <= 1 / 32)) hit++;
+    }
+    const f = hit / n;
+    if (f < 0.8 || f < fit + 0.15) continue;
+    const score = f + (weight[k] + weight[(k + 1) % STEPS] + weight[(k + STEPS - 1) % STEPS]) / all;
+    if (!best || score > best.score) best = { shift, score };
+  }
+  if (!best) return null;
+  // the exact place: the middle of what is struck near the beats
+  let sum = 0;
+  let n = 0;
+  for (const b of at) {
+    const d = b - best.shift - Math.round(b - best.shift);
+    if (Math.abs(d) < 1 / 24) {
+      sum += d;
+      n++;
+    }
+  }
+  const shift = best.shift + (n ? sum / n : 0);
+  const out: number[] = [];
+  for (let i = -1; i < tempo.beats.length; i++) {
+    const t = beatToTime(tempo.beats, i + shift, tempo.bpm);
+    if (t > -0.02) out.push(Math.max(0, t));
+  }
+  return out;
 }
 
 /**

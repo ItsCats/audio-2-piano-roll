@@ -45,7 +45,20 @@
  *                                         frames legatoRCA 0.553 → 0.551)
  *   instrumental gaps of 4 sung songs     0.470 / 0.314 → 0.426 / 0.273 (114 → 104 scored onsets:
  *                                         flat to slightly worse, not shown better)
- * Smoothness is the clear gain: Easy leaps over an octave 3.3 → 1.4 % (MAESTRO), 6.0 → 0.8 %
+ * Levels 2027-01 (levelShape.ts, tuneNet.ts). Solo piano songs (not a band, no singer): the tune is picked by a small
+ * trained tune finder (pianoTune), fitted into Easy's 8ths as a whole (fitTune); Easy's bass gets a second note of the
+ * harmony, rings on under a broken chord (ringingBass) and is struck again every bar; Medium has chord notes under the tune on the beats only, hands chords the
+ * right hand can't reach to the free left hand, and has no quick left-hand leaps. MIDI files begun off the count use the
+ * sheet's corrected beats (trackedTempo). Measured on POP909 songs kept out of the training, before → after:
+ *   Easy    tune notes played 69 → 84 %, those on a beat or long 75 → 89 %; left hand fits the chord 88 → 94 %, on its root
+ *           77 → 89 %; the chord's third heard 20 → 40 % of the time; strikes per second right 1.6 → 1.8, left 0.6 → 0.5
+ *   Medium  tune notes 91 → 94 %, left hand fits the chord 81 → 88 %, left-hand leaps over an octave within 0.6 s 6.3 → 0.1
+ *           a minute, notes 76 → 69 % of Hard's
+ *   played-in MIDI files whose Easy is on the wrong beats: 74 → 14 of 91
+ *   piano covers of bands (Easy): chord 89 → 89 %, root 72 → 81 %, third 18 → 35 %, tune 76 → 76 %
+ *   161 classical scores, such leaps in all: Medium 3466 → 89, Easy 101 → 22; top line kept: Medium 95 → 97 %, Easy
+ *           90 → 87 % (tunes faster than about five notes a second are thinned on purpose, levelShape.ts tightGap)
+ * Smoothness is the clear gain of the instruments' tune: Easy leaps over an octave 3.3 → 1.4 % (MAESTRO), 6.0 → 0.8 %
  * (band-instrumental-1). Sung sections of vocal songs and Easy LH are unchanged.
  */
 import type { Arrangement, Difficulty, Note, PedalRange, TempoInfo } from './types';
@@ -82,6 +95,9 @@ import { refineChords, smoothChords } from './coverChords';
 import { coverSections, voteProfiles } from './coverSections';
 import { type CoverStyle, coverLeftHand, patternOf, rightHandStabs } from './coverStyles';
 import { modelCover } from './modelCover';
+import { LEVEL_SHAPE, fittedLine, fillLeft, ringingBass, withPartners, withoutFastLeaps } from './levelShape';
+import { netLine, tuneScores } from './tuneNet';
+import { trackedTempo } from '../sheet/grid';
 
 /**
  * Hand-span pass (music/playability.ts enforcePlayability): no hand holds or strikes notes further
@@ -226,9 +242,19 @@ export interface ArrangementOptions {
   quarterGrid?: boolean;
 }
 
+const playedTempos = new WeakMap<Note[], { tempo: TempoInfo; out: TempoInfo }>();
+function playedTempo(tempo: TempoInfo, base: Note[], duration: number): TempoInfo {
+  const hit = playedTempos.get(base);
+  if (hit?.tempo === tempo) return hit.out;
+  const out = trackedTempo(tempo, base, duration);
+  playedTempos.set(base, { tempo, out });
+  return out;
+}
+
 /** The grids a level is made on: `q` for quantizing and the pedal, `cover` for the piano cover (see quarterGrid). */
-function levelGrids(tempo: TempoInfo, opts: ArrangementOptions): { q: TempoInfo; cover: TempoInfo } {
-  if (!opts.quarterGrid) return { q: tempo, cover: tempo };
+function levelGrids(tempo: TempoInfo, opts: ArrangementOptions, base: Note[] = [], duration = 0): { q: TempoInfo; cover: TempoInfo } {
+  // a MIDI file played in without a click has beats its notes don't follow: the levels use the sheet's
+  if (!opts.quarterGrid) return { q: tempo.source === 'midi' ? playedTempo(tempo, base, duration) : tempo, cover: tempo };
   const q = quarterGrid(tempo);
   return { q, cover: (tempo.beatUnit ?? 4) === 8 ? tempo : q };
 }
@@ -268,9 +294,11 @@ function lineNoteNear(line: Note[], starts: number[], t: number, reach: number):
   return dPrev <= dNext ? prev : next;
 }
 
-function chordTones(top: Note, below: Note[], count: number): Note[] {
-  return below
-    .filter((n) => n.midi < top.midi && top.midi - n.midi <= 12)
+function chordTones(top: Note, below: Note[], count: number, noDouble = false): Note[] {
+  const inReach = below.filter((n) => n.midi < top.midi && top.midi - n.midi <= 12);
+  // (an octave under the tune adds no harmony: another chord note first)
+  const other = noDouble ? inReach.filter((n) => top.midi - n.midi < 12 && top.midi - n.midi > 2) : inReach;
+  return (other.length ? other : inReach)
     .map((n) => ({ n, s: (CONSONANCE[top.midi - n.midi] ?? 0.2) + n.vel * 0.5 - (n.src === 'piano' ? BLEND_LEVELS.fillChordPenalty : 0) }))
     .sort((a, b) => b.s - a.s)
     .slice(0, count)
@@ -290,6 +318,31 @@ function chordTones(top: Note, below: Note[], count: number): Note[] {
  */
 export const BLEND_LEVELS = { fillsInTune: 'holes' as 'all' | 'holes' | 'none', fillChordPenalty: 0.3, mediumRestrikes: false };
 const withoutFills = (notes: Note[]) => notes.filter((n) => n.src !== 'piano');
+
+/**
+ * The tune of a piano part (no band): the tune finder's line (tuneNet.ts), and where it finds none for a while
+ * (an intro, a stretch of accompaniment) the instruments' line by the rules.
+ */
+export function pianoTune(notes: Note[], ranges: [number, number][], tempo: TempoInfo, written = false): Note[] {
+  // written music says which hand plays what: the tune is the right hand's (or a high left-hand note)
+  const may = written ? tuneCandidates(notes) : notes;
+  const found = netLine(may, written ? tuneScores(notes) : undefined, written).filter((n) => inRanges(ranges, n.start));
+  const rules = tuneLine(notes, ranges);
+  if (found.length < 8) return rules;
+  const out = [...found];
+  let from = -Infinity;
+  let r = 0;
+  for (const n of [...found, null]) {
+    const to = n ? n.start : Infinity;
+    const beat = beatPeriodAt(tempo.beats, Number.isFinite(from) ? from : to, tempo.bpm);
+    if (to - from > 1.5 * beat) {
+      while (r < rules.length && rules[r].start < from + 0.45 * beat) r++;
+      for (; r < rules.length && rules[r].start < to - 0.45 * beat; r++) out.push({ ...rules[r], dur: Math.min(rules[r].dur, Math.max(0.05, to - rules[r].start - 0.005)) });
+    }
+    if (n) from = n.start + n.dur;
+  }
+  return sortNotes(out);
+}
 
 /** tuneLine with the blend's fills as BLEND_LEVELS.fillsInTune says. */
 export function blendTuneLine(accomp: Note[], ranges: [number, number][], opts?: Partial<TuneOptions>): Note[] {
@@ -342,7 +395,11 @@ export function withoutHardOnly(notes: Note[]): Note[] {
   return notes.some((n) => n.role === 'lead') ? notes.filter((n) => n.role !== 'lead') : notes;
 }
 
-export function generateMedium(allNotes: Note[], tempo: TempoInfo, band = false): Note[] {
+/**
+ * `written`: sheet music whose hands are known. `released`: gets the pedal that keeps a low note ringing where the left
+ * hand lets go of it for a chord.
+ */
+export function generateMedium(allNotes: Note[], tempo: TempoInfo, band = false, { written = false, released }: { written?: boolean; released?: PedalRange[] } = {}): Note[] {
   const base = BLEND_LEVELS.mediumRestrikes ? withoutHardOnly(allNotes) : withoutRestrikes(withoutHardOnly(allNotes));
   const melody = base.filter((n) => n.role === 'melody');
   const fine = melody.length ? gridFactor(tempo) : 1;
@@ -351,7 +408,12 @@ export function generateMedium(allNotes: Note[], tempo: TempoInfo, band = false)
   // with a sung line the right hand follows it; the accompaniment's right hand only fills long
   // instrumental stretches, where its top voice follows the instruments' tune
   const gaps = melody.length ? melodyGaps(melody, tempo, songDuration(base), MELODY_GAP_BEATS, fine) : [[-Infinity, Infinity] as [number, number]];
-  const tune = blendTuneLine(accomp, gaps, band ? BAND_TUNE : undefined);
+  const calm = LEVEL_SHAPE.calmMedium;
+  const tune = !band && !melody.length && LEVEL_SHAPE.netTune ? pianoTune(accomp, gaps, tempo, written) : blendTuneLine(accomp, gaps, band ? BAND_TUNE : undefined);
+  const onBeat = (t: number) => {
+    const b = timeToBeat(tempo.beats, t, tempo.bpm) * fine;
+    return (Math.abs(b - Math.round(b)) * beatPeriodAt(tempo.beats, t, tempo.bpm)) / fine <= 0.07;
+  };
   const tuneIds = new Set(tune.map((n) => n.id));
   const tuneStarts = tune.map((n) => n.start);
   // the piano-model blend's fills (Note.src): 'tune' keeps only those the tune line picks; 'withApp'
@@ -360,6 +422,8 @@ export function generateMedium(allNotes: Note[], tempo: TempoInfo, band = false)
   const isFill = (n: Note) => n.src === 'piano' && !tuneIds.has(n.id);
   const rh: Note[][] = [];
   const lh: Note[][] = [];
+  /** chords handed to the left hand (calm) */
+  const handed = new Set<Note[]>();
   // groups whose first note is a line note (the tune or the sung melody): kept when thinning
   const lineGroups = new Set<Note[]>();
   for (const c0 of clusters) {
@@ -372,20 +436,39 @@ export function generateMedium(allNotes: Note[], tempo: TempoInfo, band = false)
     const l = c.filter((n) => n.hand === 'L' && !tuneIds.has(n.id)).sort((a, b) => a.midi - b.midi);
     if (inRanges(gaps, c[0].start)) {
       const own = c.find((n) => tuneIds.has(n.id));
-      const count = r.length + (own ? 1 : 0) >= 4 ? 2 : 1;
+      if (calm && !l.length && r.length >= 2 && onBeat(c[0].start)) {
+        // a chord too far under the tune for the right hand: the free left hand plays it
+        const over = own ?? lineNoteNear(tune, tuneStarts, c[0].start, 0);
+        const low = r[r.length - 1];
+        const mate = r[r.length - 2];
+        if (over && over.midi - low.midi >= 7 && mate.midi <= 65 && mate.midi - low.midi <= 9 && over.midi - mate.midi >= 3) {
+          const g = [low, mate].map((n) => ({ ...n, hand: 'L' as const }));
+          handed.add(g);
+          lh.push(g);
+          // (two notes and the bass carry the harmony: the rest of the chord is left out)
+          r.length = 0;
+        }
+      }
+      const on = !calm || onBeat(c[0].start);
+      const count = !on ? 0 : r.length + (own ? 1 : 0) >= 4 ? 2 : 1;
       if (own) {
         // the tune note on top, chord tones below it
         const top = { ...own, hand: 'R' as const };
-        const g = [top, ...chordTones(top, r, count)];
+        const g = [top, ...chordTones(top, r, count, calm)];
         lineGroups.add(g);
         rh.push(g);
       } else if (r.length) {
         // chord under a held tune note: only the tones below it (the tops above it were the
         // hopping skyline); far from any tune note: as before, top + support
         const ref = lineNoteNear(tune, tuneStarts, c[0].start, MEDIUM_TUNE.reach);
-        const top = ref ? r.find((n) => n.midi - ref.midi <= MEDIUM_TUNE.keepAbove) : r[0];
-        if (top) {
-          const g = !ref || top.midi > ref.midi ? [top, ...chordTones(top, r.filter((n) => n !== top), count)] : chordTones(ref, r, count);
+        const top = ref ? r.find((n) => n.midi - ref.midi <= (calm ? -1 : MEDIUM_TUNE.keepAbove)) : r[0];
+        if (top && calm && ref) {
+          // between tune notes: one quiet note under the tune, in reach, not crowding it
+          const next = tuneStarts.find((t) => t > c[0].start + 0.02) ?? Infinity;
+          const near = r.find((n) => n.midi < ref.midi && ref.midi - n.midi <= 12);
+          if (near && c[0].start - ref.start >= LEVEL_SHAPE.mediumGap && next - c[0].start >= LEVEL_SHAPE.mediumGap) rh.push([near]);
+        } else if (top) {
+          const g = !ref || top.midi > ref.midi ? [top, ...chordTones(top, r.filter((n) => n !== top), count, calm)] : chordTones(ref, r, count);
           if (g.length) rh.push(g);
         }
       }
@@ -394,7 +477,7 @@ export function generateMedium(allNotes: Note[], tempo: TempoInfo, band = false)
       const bass = l[0];
       const extra = l
         .slice(1)
-        .filter((n) => n.midi - bass.midi <= 16)
+        .filter((n) => n.midi - bass.midi <= (calm ? 12 : 16) && (!calm || onBeat(bass.start)))
         .map((n) => ({ n, s: (CONSONANCE[n.midi - bass.midi] ?? 0.1) + n.vel * 0.3 }))
         .sort((a, b) => b.s - a.s)
         .slice(0, 1)
@@ -402,6 +485,7 @@ export function generateMedium(allNotes: Note[], tempo: TempoInfo, band = false)
       lh.push([bass, ...extra]);
     }
   }
+  if (handed.size) lh.sort((a, b) => a[0].start - b[0].start);
   const sungGroups = new Set<Note[]>(melody.length ? placeSungGroups(melodyWithChordTones(melody, accomp, 2), accomp.filter((n) => n.hand === 'L')) : []);
   for (const g of sungGroups) lineGroups.add(g);
   rh.push(...sungGroups);
@@ -415,8 +499,9 @@ export function generateMedium(allNotes: Note[], tempo: TempoInfo, band = false)
         const strength = (x: Note[]) => Math.max(...x.map((n) => n.vel)) + x[0].midi / 400;
         const gLine = lineGroups.has(g);
         const pLine = lineGroups.has(prev);
-        // a line note is never dropped for a chord without one
-        if ((gLine && !pLine) || (gLine === pLine && strength(g) > strength(prev) + 0.15)) kept[kept.length - 1] = g;
+        // a line note is never dropped for a chord without one, nor for the ornament right before it
+        const ornament = calm && gLine && pLine && prev[0].dur < 0.7 * minGap && g[0].dur > 2 * prev[0].dur;
+        if ((gLine && !pLine) || ornament || (gLine === pLine && strength(g) > strength(prev) + 0.15)) kept[kept.length - 1] = g;
         continue;
       }
       kept.push(g);
@@ -426,7 +511,35 @@ export function generateMedium(allNotes: Note[], tempo: TempoInfo, band = false)
   const sungNotes = new Set<Note>([...sungGroups].flat());
   const rhKept = thin(rh, 4 * fine);
   const keepEnd = rhKept.map((n) => sungNotes.has(n));
-  const notes = [...rhKept, ...thin(lh, 2 * fine)].map((n) => ({ ...n, id: newNoteId() }));
+  let lhKept: Note[];
+  if (calm) {
+    // every half beat, or every beat of a fast song; held to the next strike; no quick leaps
+    const half = beatPeriodAt(tempo.beats, songDuration(base) / 2, tempo.bpm) / (2 * fine);
+    const strikes = clusterOnsets(thin(lh, half >= LEVEL_SHAPE.mediumGap ? 2 * fine : fine), 0.04).map((g) => g.sort((a, b) => a.midi - b.midi));
+    const rs = [...rhKept].sort((a, b) => a.start - b.start);
+    let j = 0;
+    const roof = (t: number) => {
+      while (j < rs.length && rs[j].start < t - 4) j++;
+      let low = Infinity;
+      for (let k = j; k < rs.length && rs[k].start <= t + 0.05; k++) if (rs[k].start + rs[k].dur > t + 0.03) low = Math.min(low, rs[k].midi);
+      return low;
+    };
+    const even = withoutFastLeaps(strikes, roof);
+    if (LEVEL_SHAPE.mediumFill) fillLeft(even, base, rs, roof, onBeat);
+    lhKept = even.flatMap((g, i, all) => {
+      const next = all[i + 1]?.[0].start ?? Infinity;
+      const upTo = Math.min(next - g[0].start - 0.02, beatPeriodAt(tempo.beats, g[0].start, tempo.bpm));
+      // a note the hand can't hold while it plays the next strike is let go there
+      const reach = next < Infinity ? Math.max(...all[i + 1].map((n) => n.midi)) : 0;
+      if (released && handed.size && g.some((n) => n.start + n.dur > next + 0.2 && reach - n.midi > 12)) {
+        const last = released[released.length - 1];
+        if (last && last.end > g[0].start - 0.03) last.end = Math.max(last.start + 0.05, g[0].start - 0.03);
+        released.push({ start: g[0].start, end: Math.max(...g.map((n) => n.start + n.dur)) });
+      }
+      return g.map((n) => ({ ...n, dur: n.start + n.dur > next && reach - n.midi > 12 ? Math.max(0.05, next - n.start - 0.02) : Math.max(n.dur, upTo) }));
+    });
+  } else lhKept = thin(lh, 2 * fine);
+  const notes = [...rhKept, ...lhKept].map((n) => ({ ...n, id: newNoteId() }));
   const q = quantizeNotes(notes, tempo, {
     subdivision: 4 * fine,
     strength: quantStrength(tempo),
@@ -570,13 +683,15 @@ export function coverEasy(cover: Note[], tempo: TempoInfo, duration: number, und
   const top: Note[] = [];
   for (const g of tuneStrikes(cover.filter((n) => n.hand === 'R'), underSung)) top.push(g.reduce((a, b) => (b.midi > a.midi ? b : a)));
   const line = fixOctaveOutliers(easySungLine(top, tempo, 2), 3, EASY_TUNE.octaveFix).map((n) => ({ ...n, id: newNoteId(), hand: 'R' as const }));
-  const lh = easyBassLine(cover.filter((n) => n.hand === 'L'), tempo, duration);
+  const lower = cover.filter((n) => n.hand === 'L');
+  const lh = easyBassLine(LEVEL_SHAPE.ringBass ? ringingBass(lower, tempo) : lower, tempo, duration);
   for (const l of lh) {
     const over = line.find((m) => m.start <= l.start + 0.05 && m.start + m.dur > l.start && m.midi - l.midi < 4);
     if (over && l.midi - 12 >= 36) l.midi -= 12;
   }
   const qOpts = { subdivision: 2, strength: quantStrength(tempo), quantizeDurations: false, window: 0.5 };
-  return fixSamePitchOverlaps([...line, ...quantizeNotes(lh, tempo, qOpts)]);
+  const left = oneAtATime(quantizeNotes(lh, tempo, qOpts));
+  return fixSamePitchOverlaps([...line, ...(LEVEL_SHAPE.partner ? withPartners(left, cover, line) : left)]);
 }
 /**
  * Medium: moves each melody group (melody note first, then its chord tones) by its phrase's
@@ -671,6 +786,7 @@ export function easySungLine(sung: Note[], tempo: TempoInfo, div = 2): Note[] {
     const slotLen = beatPeriodAt(tempo.beats, n.start, tempo.bpm) / div;
     return !(n.dur < slotLen * 0.4 && n.vel < medVel * 0.85);
   });
+  if (LEVEL_SHAPE.fitTune) return fittedLine(cands, tempo, div, quantStrength(tempo));
   const bySlot = new Map<number, Note>();
   const slotEnd = new Map<number, number>();
   const score = (x: Note) => x.vel + Math.min(x.dur, 1) * 0.4;
@@ -698,21 +814,23 @@ export function easySungLine(sung: Note[], tempo: TempoInfo, div = 2): Note[] {
 /** Easy tune notes this many semitones or more from the local median move by an octave (fixOctaveOutliers). */
 export const EASY_TUNE = { octaveFix: 9 };
 
-export function generateEasy(allNotes: Note[], tempo: TempoInfo, duration: number, band = false): Note[] {
+export function generateEasy(allNotes: Note[], tempo: TempoInfo, duration: number, band = false, written = false): Note[] {
   const base = withoutRestrikes(withoutHardOnly(allNotes));
   if (!base.length) return [];
   const sung = base.filter((n) => n.role === 'melody');
   const div = 2 * (sung.length ? gridFactor(tempo) : 1);
   const accomp = sung.length ? base.filter((n) => n.role !== 'melody') : base;
   // left hand first: the sung line is placed clear above it
-  const lhNotes = easyBassLine(accomp.filter((n) => n.hand === 'L'), tempo, duration);
+  const lower = accomp.filter((n) => n.hand === 'L');
+  const lhNotes = easyBassLine(LEVEL_SHAPE.ringBass ? ringingBass(lower, tempo) : lower, tempo, duration);
 
   // 1) instruments' tune (one smooth lead line, melody.ts instrumentLine) in long instrumental
   //    stretches of a song with singing (intro, interludes, solos, rap), else everywhere; on the
   //    8th grid like the sung line
   const gaps = sung.length ? melodyGaps(sung, tempo, duration, MELODY_GAP_BEATS, gridFactor(tempo)) : [[-Infinity, Infinity] as [number, number]];
   // isolated octave leaps are moved back into the line (a beginner's hand stays in one place)
-  let tune = fixOctaveOutliers(easySungLine(blendTuneLine(accomp, gaps, band ? BAND_TUNE : undefined), tempo, div), 3, EASY_TUNE.octaveFix);
+  const line0 = !band && !sung.length && LEVEL_SHAPE.netTune ? pianoTune(accomp, gaps, tempo, written) : blendTuneLine(accomp, gaps, band ? BAND_TUNE : undefined);
+  let tune = fixOctaveOutliers(easySungLine(line0, tempo, div), 3, EASY_TUNE.octaveFix);
   // comfortable register: only an implausibly high / low line moves (by octaves, as a whole)
   const med = median(tune.map((n) => n.midi));
   const globalShift = med > 84 ? -12 * Math.ceil((med - 79) / 12) : med < 60 ? 12 * Math.ceil((60 - med) / 12) : 0;
@@ -744,7 +862,24 @@ export function generateEasy(allNotes: Note[], tempo: TempoInfo, duration: numbe
     const over = melodyAt.find((m) => m.start <= l.start + 0.05 && m.start + m.dur > l.start && m.midi - l.midi < 4);
     if (over && l.midi - 12 >= 36) l.midi -= 12;
   }
-  return fixSamePitchOverlaps([...line, ...quantizeNotes(lhNotes, tempo, qOpts)]);
+  const left = oneAtATime(quantizeNotes(lhNotes, tempo, qOpts));
+  // (the second note comes from the accompaniment: a tune note over it need not be in the chord)
+  const own = new Set(line0.map((n) => n.id));
+  return fixSamePitchOverlaps([...line, ...(LEVEL_SHAPE.partner ? withPartners(left, accomp.filter((n) => !own.has(n.id)), line) : left)]);
+}
+
+/** A bass line after quantising: of two notes pulled onto the same moment only the longer stays. */
+function oneAtATime(line: Note[]): Note[] {
+  const out: Note[] = [];
+  for (const n of sortNotes(line)) {
+    const prev = out[out.length - 1];
+    if (prev && n.start - prev.start < 0.05) {
+      if (n.dur > prev.dur) out[out.length - 1] = n;
+      continue;
+    }
+    out.push(n);
+  }
+  return out;
 }
 
 /** Easy left-hand register (pitch classes are kept, octaves folded into it). */
@@ -784,7 +919,7 @@ export function easyBassLine(left: Note[], tempo: TempoInfo, duration: number, o
   const firstBeat = Math.floor(timeToBeat(tempo.beats, notes[0].start, tempo.bpm));
   const lastBeat = Math.ceil(timeToBeat(tempo.beats, Math.min(duration, songDuration(notes)), tempo.bpm));
   const K = Math.max(4, Math.round(8 * sb));
-  type Slot = { b: number; t0: number; t1: number; midi: number; vel: number; onset: number } | null;
+  type Slot = { b: number; t0: number; t1: number; midi: number; vel: number; onset: number; struck: boolean } | null;
   const slots: Slot[] = [];
   let j = 0;
   for (let b = firstBeat; b < lastBeat; b += sb) {
@@ -823,7 +958,9 @@ export function easyBassLine(left: Note[], tempo: TempoInfo, duration: number, o
       continue;
     }
     const src = first.get(bestMidi)!;
-    slots.push({ b, t0, t1, midi: bestMidi, vel: src.vel, onset: src.start });
+    // struck in this slot (or a hair before it), not only held into it
+    const struck = active.some((n) => n.midi === bestMidi && n.start > t0 - 0.08 && n.start < t0 + 0.5 * (t1 - t0));
+    slots.push({ b, t0, t1, midi: bestMidi, vel: src.vel, onset: src.start, struck });
   }
   const fold = (m: number) => {
     let p = m;
@@ -833,14 +970,26 @@ export function easyBassLine(left: Note[], tempo: TempoInfo, duration: number, o
   };
   const out: Note[] = [];
   let prevSlot: Slot = null;
+  let silent = 0;
+  let lastBeat0 = -Infinity;
   for (const sl of slots) {
     if (!sl) {
+      // a short silence: the bass is held over it
+      const last = out[out.length - 1];
+      if (last && prevSlot && (silent += sb) <= LEVEL_SHAPE.holdBeats) {
+        last.dur = beatToTime(tempo.beats, prevSlot.b + sb + silent, tempo.bpm) - last.start - 0.02;
+        continue;
+      }
       prevSlot = null;
       continue;
     }
+    silent = 0;
     const p = fold(sl.midi);
     const last = out[out.length - 1];
-    if (last && prevSlot && last.midi === p) {
+    // the same bass goes on: held, and struck again with the music once a bar (a piano note fades)
+    const bar = (((sl.b - tempo.downbeatIndex) % tempo.beatsPerBar) + tempo.beatsPerBar) % tempo.beatsPerBar < 1e-6;
+    const again = LEVEL_SHAPE.restrikeBass && sl.struck && last && (bar ? sl.b - lastBeat0 >= 1 : sl.b - lastBeat0 >= tempo.beatsPerBar);
+    if (last && prevSlot && last.midi === p && !again) {
       last.dur = sl.t1 - last.start - 0.02;
       prevSlot = sl;
       continue;
@@ -848,6 +997,7 @@ export function easyBassLine(left: Note[], tempo: TempoInfo, duration: number, o
     // start on the beat unless the bass note clearly begins later in it
     const start = sl.onset > sl.t0 + (sl.t1 - sl.t0) * 0.4 ? sl.onset : sl.t0;
     if (last && last.start + last.dur > start - 0.01) last.dur = Math.max(0.1, start - last.start - 0.02);
+    lastBeat0 = sl.b;
     out.push({ id: newNoteId(), midi: p, start, dur: Math.max(0.15, sl.t1 - start - 0.02), vel: Math.min(1, 0.35 + sl.vel * 0.45), hand: 'L' });
     prevSlot = sl;
   }
@@ -876,8 +1026,9 @@ export function generateArrangement(
   /** the cover already made with these options (generateAllArrangements makes it once for the three levels) */
   madeCover?: Note[],
 ): Arrangement {
-  const grid = levelGrids(tempo, opts);
+  const grid = levelGrids(tempo, opts, base, duration);
   const cover = opts.cover ? (madeCover ?? makeCover(base, grid.cover, duration, opts)).map((n) => ({ ...n })) : null;
+  const released: PedalRange[] = [];
   const generated = cover
     ? difficulty === 'hard'
       ? cover
@@ -887,15 +1038,15 @@ export function generateArrangement(
     : difficulty === 'hard'
       ? generateHard(base, opts)
       : difficulty === 'medium'
-        ? generateMedium(base, grid.q, !!opts.handLimits)
-        : generateEasy(opts.easyAsHeard ? asHeard(base, basePedal) : base, grid.q, duration, !!opts.handLimits);
+        ? generateMedium(base, grid.q, !!opts.handLimits, { written: !!opts.handsFromScore, released })
+        : generateEasy(opts.easyAsHeard ? asHeard(base, basePedal) : base, grid.q, duration, !!opts.handLimits, !!opts.handsFromScore);
   // no note sounds past the end of the audio (Easy's bass slots and minimum lengths could reach past it)
   const notes = duration > 0 ? clampToDuration(generated, duration) : generated;
   // a Ballad cover's broken chords ring under the pedal
   const pedalOn = opts.autoPedal || (!!cover && patternOf(opts.coverStyle, grid.cover) === 'ballad');
   return {
     notes,
-    pedal: difficulty === 'easy' ? [] : pedalOn ? autoPedal(notes, grid.q, duration > 0 ? duration : Infinity) : basePedal.map((p) => ({ ...p })),
+    pedal: difficulty === 'easy' ? [] : pedalOn ? autoPedal(notes, grid.q, duration > 0 ? duration : Infinity) : basePedal.length ? basePedal.map((p) => ({ ...p })) : released,
     edited: false,
     generatedAt: Date.now(),
   };
