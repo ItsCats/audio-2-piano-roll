@@ -319,8 +319,9 @@ describe('cover v2: Easy and Medium from the cover', () => {
     const rh = hand(all.easy.notes, 'R');
     expect(rh.length).toBeGreaterThan(0);
     for (const x of rh) expect(hand(hard, 'R').some((y) => y.midi % 12 === x.midi % 12 && Math.abs(y.start - x.start) < 0.2)).toBe(true);
-    // the bass follows the cover's chords
-    for (const x of hand(all.easy.notes, 'L').filter((x) => x.start < 8.4)) expect(CHORDS[Math.floor(x.start / 1.2 + 0.01) % 4][0] % 12).toBe(x.midi % 12);
+    // the bass follows the cover's chords (with one more note of the cover over it)
+    const left = hand(all.easy.notes, 'L').filter((x) => x.start < 8.4);
+    for (const x of left.filter((x) => !left.some((y) => y.midi < x.midi && Math.abs(y.start - x.start) < 0.035))) expect(CHORDS[Math.floor(x.start / 1.2 + 0.01) % 4][0] % 12).toBe(x.midi % 12);
   });
 
   it('Medium and Easy keep within the hand limits', () => {
@@ -329,8 +330,13 @@ describe('cover v2: Easy and Medium from the cover', () => {
       expect(widestHeld(hand(ns, 'R'))).toBeLessThanOrEqual(12);
       expect(widestHeld(hand(ns, 'L'))).toBeLessThanOrEqual(12);
     }
-    // Easy: one note at a time in each hand
-    for (const s of strikes(all.easy.notes)) for (const h of ['L', 'R'] as const) expect(hand(s.ns, h).length).toBeLessThanOrEqual(1);
+    // Easy: one note at a time in the right hand, at most two within a fifth in the left
+    for (const s of strikes(all.easy.notes)) {
+      expect(hand(s.ns, 'R').length).toBeLessThanOrEqual(1);
+      const l = hand(s.ns, 'L').map((x) => x.midi);
+      expect(l.length).toBeLessThanOrEqual(2);
+      if (l.length) expect(Math.max(...l) - Math.min(...l)).toBeLessThanOrEqual(7);
+    }
   });
 });
 

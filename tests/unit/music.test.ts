@@ -132,9 +132,13 @@ describe('difficulty levels', () => {
     for (let i = 1; i < rh.length; i++) expect(rh[i].start).toBeGreaterThanOrEqual(rh[i - 1].start + rh[i - 1].dur - 1e-6);
   });
   it('easy left hand stays in a comfortable register', () => {
-    for (const x of easy.filter((x) => x.hand === 'L')) {
+    const lh = easy.filter((x) => x.hand === 'L');
+    for (const x of lh) {
       expect(x.midi).toBeGreaterThanOrEqual(36);
-      expect(x.midi).toBeLessThanOrEqual(57);
+      // the bass up to A3, the chord note over it within a fifth
+      const struck = lh.filter((y) => Math.abs(y.start - x.start) < 0.01).map((y) => y.midi);
+      expect(Math.min(...struck)).toBeLessThanOrEqual(57);
+      expect(Math.max(...struck) - Math.min(...struck)).toBeLessThanOrEqual(7);
     }
   });
   it('easy melody avoids jumps over an octave', () => {

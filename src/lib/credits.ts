@@ -103,6 +103,15 @@ export const CREDITS: CreditGroup[] = [
         note: 'We designed a small network (dilated convolutions over 50 frames per second of played notes and pedal) and trained it from scratch: the scores were played back with human-like timing (tempo drift and jumps, slowdowns, uneven chords, pedal, wrong notes), and the scores’ own bar lines were the answers. No score is included in the model (public/models/barnet/LICENSE).',
       },
       {
+        name: 'Tune finder (our own)',
+        use: 'Finds which notes of a piano part are the tune, for the Easy and Medium versions. It is tiny (8 KB) and part of the app.',
+        author: 'The Piano2Vision contributors. Trained on POP909 (Ziyu Wang, Ke Chen et al., “POP909: A Pop-song Dataset for Music Arrangement Generation”, ISMIR 2020; MIT, Copyright (c) 2020 Music X Lab).',
+        license: 'AGPL-3.0-only (model weights, like the app)',
+        licenseUrl: LIC.agpl3,
+        url: 'https://github.com/music-x-lab/POP909-Dataset',
+        note: 'We designed two very small networks and trained them from scratch on 536 of its songs, changed in many ways (other keys, the tune higher or lower, missed and extra notes), without the songs our tests use.',
+      },
+      {
         name: 'Band cover model (our own)',
         use: 'The band model for Full song: listens to the whole song, drums and singer included, and writes a piano cover you can play (the tune on top in the right hand, the bass and chords in the left), and marks the beats and bar lines. The singer’s tune is still found separately and put on top. Downloaded only when you use it.',
         author: 'The Piano2Vision contributors. Trained on Slakh2100 (Ethan Manilow, Gordon Wichern, Prem Seetharaman, Jonathan Le Roux, “Cutting Music Source Separation Some Slakh”, IEEE WASPAA 2019; CC BY 4.0), POP909 (Ziyu Wang, Ke Chen et al., “POP909: A Pop-song Dataset for Music Arrangement Generation”, ISMIR 2020; MIT, Copyright (c) 2020 Music X Lab), the Lakh MIDI Dataset (Colin Raffel, 2016; CC BY 4.0), VocalSet (Julia Wilkins, Prem Seetharaman, Alison Wahl, Bryan Pardo, “VocalSet: A Singing Voice Dataset”, ISMIR 2018; CC BY 4.0) and LibriSpeech (Vassil Panayotov, Guoguo Chen, Daniel Povey, Sanjeev Khudanpur, “LibriSpeech: an ASR corpus based on public domain audio books”, ICASSP 2015; CC BY 4.0)',

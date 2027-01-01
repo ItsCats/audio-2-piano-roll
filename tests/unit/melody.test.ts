@@ -171,7 +171,11 @@ describe('arrangements with a sung melody', () => {
     const rh = easy.filter((x) => x.hand === 'R').sort((a, b) => a.start - b.start);
     expect(isMonophonic(rh)).toBe(true);
     expect(rh.map((x) => x.midi)).toEqual(mel); // accompaniment's 79 above the melody never wins
-    expect(easy.filter((x) => x.hand === 'L').every((x) => x.midi % 12 === 0)).toBe(true);
+    // the left hand: the bass, and with it a note of the chord the music plays (E or G)
+    const lh = easy.filter((x) => x.hand === 'L').sort((a, b) => a.start - b.start || a.midi - b.midi);
+    expect(lh[0].midi % 12).toBe(0);
+    expect(lh.every((x) => [0, 4, 7].includes(x.midi % 12))).toBe(true);
+    expect(lh.some((x) => x.midi % 12 !== 0)).toBe(true);
   });
 
   it('Medium right hand = melody + up to two consonant tones below it', () => {
@@ -193,10 +197,11 @@ describe('arrangements with a sung melody', () => {
     expect(generateHard(base)).toHaveLength(base.length);
   });
 
-  it('without role notes Easy plays the top voice of the right hand', () => {
+  it('without role notes Easy finds the moving tune under a top note that only repeats', () => {
     const plain = base.map((x) => ({ ...x, role: undefined }));
-    const rh = generateEasy(plain, t, 4).filter((x) => x.hand === 'R');
-    expect(rh.filter((x) => x.midi === 79).length).toBeGreaterThanOrEqual(7);
+    const rh = generateEasy(plain, t, 4).filter((x) => x.hand === 'R').sort((a, b) => a.start - b.start);
+    expect(isMonophonic(rh)).toBe(true);
+    expect(rh.filter((x) => mel.some((m, i) => x.midi === m && Math.abs(x.start - i * 0.5) < 0.03)).length).toBeGreaterThanOrEqual(6);
   });
 });
 
@@ -543,16 +548,15 @@ describe("instruments' tune (no singer)", () => {
     for (let i = 1; i < rh.length; i++) expect(Math.abs(rh[i].midi - rh[i - 1].midi)).toBeLessThanOrEqual(12);
   });
 
-  it('Medium keeps the lead on top: chord tops far above a held tune note are dropped, tones below kept', () => {
+  it('Medium keeps the lead on top: chords above a held tune note are dropped, tones below kept', () => {
     const base = band();
     // chord tones under the lead, struck with it
     leadPitches.forEach((m, i) => base.push(n(m - 5, i * 0.5, 0.45, 0.6)));
     const rh = generateMedium(base, t).filter((x) => x.hand === 'R');
     for (const [i, m] of leadPitches.entries()) expect(rh.some((x) => x.midi === m && Math.abs(x.start - i * 0.5) < 0.03)).toBe(true);
-    // the stab tops (lead + 14 / 16 on the off-beats) are gone, the stab tone a fifth above stays
+    // the off-beat stabs above the lead are gone
     const stabAt = (x: Note) => leadPitches.findIndex((_, i) => Math.abs(x.start - (i * 0.5 + 0.25)) < 0.03);
-    expect(rh.some((x) => stabAt(x) >= 0 && x.midi - leadPitches[stabAt(x)] > 9)).toBe(false);
-    expect(rh.some((x) => stabAt(x) >= 0 && x.midi - leadPitches[stabAt(x)] === 7)).toBe(true);
+    expect(rh.some((x) => stabAt(x) >= 0 && x.midi > leadPitches[stabAt(x)])).toBe(false);
     expect(rh.some((x) => leadPitches.some((m, i) => x.midi === m - 5 && Math.abs(x.start - i * 0.5) < 0.03))).toBe(true);
   });
 
