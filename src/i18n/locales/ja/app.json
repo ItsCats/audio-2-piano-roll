@@ -2032,5 +2032,22 @@
  "Select the notes from A to B": "AからBまでのノートを選択",
  "Select all notes": "すべてのノートを選択",
  "Sustain": "サステイン",
- "Reverb": "リバーブ"
+ "Reverb": "リバーブ",
+ "¼ beat": "¼拍",
+ "½ beat": "½拍",
+ "2 beats": "2拍",
+ "1 bar": "1小節",
+ "2 bars": "2小節",
+ "4 bars": "4小節",
+ "8 bars": "8小節",
+ "Insert time": "時間を挿入",
+ "Insert": "挿入",
+ "Empty time": "空白の長さ",
+ "The original recording can’t move with it, so from there on it won’t match the notes.": "元の録音は一緒に動かせないので、そこから先は音とずれます。",
+ "Goes in before the first picked note. Everything after it moves up, on every level.{0}": "選んだ最初の音の前に入ります。それより後はすべて、どのレベルでも後ろにずれます。{0}",
+ "Goes in at the line above the keys. Or pick a note to put it before that one. Everything after it moves up, on every level.{0}": "鍵盤の上の線の位置に入ります。音を選ぶと、その音の前に入ります。それより後はすべて、どのレベルでも後ろにずれます。{0}",
+ "Select every note from here on (Shift+A)": "ここから先のノートをすべて選択（Shift+A）",
+ "Select every note from here on (edit mode)": "ここから先のノートをすべて選択（編集モード）",
+ "Insert time here": "ここに時間を挿入",
+ "Shift + A": "Shift + A"
 }

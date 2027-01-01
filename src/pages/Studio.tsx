@@ -30,6 +30,7 @@ import {
   Link2,
 } from 'lucide-react';
 import { useStudio, currentArrangement } from '../state/studioStore';
+import { notesFrom } from '../state/editPoint';
 import { useSettings } from '../state/settingsStore';
 import { useTransport } from '../state/transportStore';
 import { ensurePianoSamples, getPlayer, releasePianoSamplesIfLight } from '../state/playback';
@@ -345,6 +346,9 @@ function useStudioKeyboard(computerKeys: boolean) {
           e.preventDefault();
           const arr = currentArrangement(st);
           if (arr) st.select(arr.notes.map((n) => n.id));
+        } else if (e.code === 'KeyA' && e.shiftKey && !e.altKey) {
+          e.preventDefault();
+          st.select(notesFrom());
         } else if (e.code === 'Delete' || e.code === 'Backspace') {
           e.preventDefault();
           st.deleteSelected();
