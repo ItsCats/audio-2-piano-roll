@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Note, TempoInfo } from '../../src/lib/music/types';
-import { beatF, refineTempo, type Activations } from '../../src/lib/sheet/barnet/audio';
+import { beatF, exportedStart, refineTempo, type Activations } from '../../src/lib/sheet/barnet/audio';
 import { BARNET_FPS } from '../../src/lib/sheet/barnet/decode';
 import { withModelBars } from '../../src/lib/sheet/barnet/transcribed';
 
@@ -47,13 +47,27 @@ describe('barline model on transcribed songs (refineTempo)', () => {
     expect(r.tempo).toBe(t);
   });
 
-  it('keeps the tracker when the model hears no bars', () => {
-    const t = tracker(grid(0.5, 0.5), 1);
+  it('hears no bars: the music starts on beat 1', () => {
     const flat = new Float32Array(T).fill(0.3);
+    const a = acts(0.7, 0.5, 4, 0);
+    const t = tracker(grid(0.7, 0.5), 1);
+    const r = refineTempo(t, [a[0], flat, a[2]], 0.7);
+    expect(r.tempo.downbeatIndex).toBe(0);
+    expect(r.tempo.beats).toEqual(t.beats);
+    // a pickup the model does hear stays one
+    expect(refineTempo(t, acts(0.7, 0.5, 4, 1), 0.7).tempo.downbeatIndex).toBe(1);
+  });
+
+  it('a file exported from a music program: its first bar starts at 0 s, also when it starts with a rest', () => {
+    const flat = new Float32Array(T).fill(0.3);
+    expect(exportedStart(grid(0.01, 0.75), 0.01)).toBe(0);
+    expect(exportedStart(grid(0.5, 0.5), 0.5)).toBe(-1);
+    // silence that is not a whole number of beats, a tempo that wanders, or music that starts late: a recording
+    expect(exportedStart(grid(0.7, 0.5), 0.7)).toBeNull();
+    expect(exportedStart(grid(0, 0.5).map((t, i) => t + 0.04 * Math.sin(i / 3)), 0)).toBeNull();
+    expect(exportedStart(grid(0, 0.5), 6)).toBeNull();
     const a = acts(0.5, 0.5, 4, 0);
-    const r = refineTempo(t, [a[0], flat, a[2]], 0.5);
-    expect(r.tempo.downbeatIndex).toBe(1);
-    expect(r.tempo.beats).toBe(t.beats);
+    expect(refineTempo(tracker(grid(0.5, 0.5), 1), [a[0], flat, a[2]], 0.5).tempo.downbeatIndex).toBe(3);
   });
 
   it('writes bars of 3 when the model clearly hears 3/4', () => {

@@ -15,7 +15,7 @@ import { wasmThreads } from '../isolation';
 import { PTI_CONSTRAINED_MAX_SECONDS, PTI_FPS, PTI_SAMPLE_RATE, planSegments, specialistMemoryMB } from './protocol';
 import type { ProgressStage, RunRequest, RunStats, WorkerResponse } from './protocol';
 import { watchWorker } from '../newVersion';
-import { BAND_CONSTRAINED_MAX_SECONDS, MODELS, PIANO_MODELS, type ModelKey } from './models';
+import { BAND_CONSTRAINED_MAX_SECONDS, MODELS, PIANO_MODELS, PIANO_MODEL_IDS, type ModelKey } from './models';
 
 export { PTI_SAMPLE_RATE, PTI_FPS, PTI_CONSTRAINED_MAX_SECONDS, specialistMemoryMB } from './protocol';
 export type { ProgressStage, RunStats } from './protocol';
@@ -251,6 +251,29 @@ export function specialistSegments(seconds: number): number {
   return planSegments(Math.round(seconds * PTI_SAMPLE_RATE)).starts.length;
 }
 
+/** Silence put before a recording that starts with a note (s): the model hears a start only after something quieter. */
+const LEAD_SECONDS = 1;
+/** What counts as sound right at the start: this long (s), and at least this share of the recording's usual level. */
+const START_SECONDS = 0.05;
+const START_LEVEL = 0.1;
+
+/** Whether the music is already sounding in the very first moment (a file exported or cut exactly at its first note). */
+export function startsAtOnce(audio16k: Float32Array): boolean {
+  const n = Math.round(START_SECONDS * PTI_SAMPLE_RATE);
+  if (audio16k.length < 20 * n) return false;
+  const rms = (a: number, b: number, step = 1) => {
+    let e = 0;
+    let k = 0;
+    for (let i = a; i < b; i += step) {
+      e += audio16k[i] * audio16k[i];
+      k++;
+    }
+    return Math.sqrt(e / k);
+  };
+  const all = rms(0, audio16k.length, 7);
+  return all > 0 && rms(0, n) >= START_LEVEL * all;
+}
+
 /**
  * Run the piano model on mono 16 kHz audio. The array is copied (the caller keeps it) unless
  * `opts.transfer`. Progress is real
@@ -275,7 +298,13 @@ export function runPianoSpecialist(
   const jobId = nextJob++;
   // a whole-buffer array can be handed over as it is; a view into a bigger buffer is copied
   const whole = audio16k.byteOffset === 0 && audio16k.byteLength === audio16k.buffer.byteLength;
-  const audio = opts.transfer && whole ? audio16k : audio16k.slice();
+  // a first note right at 0 s would be missed: a moment of silence goes before it, and is taken off the result again
+  const lead = (PIANO_MODEL_IDS as readonly string[]).includes(opts.model ?? 'high') && startsAtOnce(audio16k) ? LEAD_SECONDS : 0;
+  let audio: Float32Array;
+  if (lead) {
+    audio = new Float32Array(audio16k.length + lead * PTI_SAMPLE_RATE);
+    audio.set(audio16k, lead * PTI_SAMPLE_RATE);
+  } else audio = opts.transfer && whole ? audio16k : audio16k.slice();
   return new Promise<PianoSpecialistResult>((resolve, reject) => {
     const worker = takeWorker(threads);
     let settled = false;
@@ -304,14 +333,16 @@ export function runPianoSpecialist(
         reject(new Error(m.message));
       } else {
         finish(true);
+        const cut = lead * m.fps;
+        const from = (x: Float32Array) => (cut ? x.slice(cut * (x.length / m.nFrames)) : x);
         resolve({
-          nFrames: m.nFrames,
+          nFrames: m.nFrames - cut,
           fps: m.fps,
-          frame: m.frame,
-          onset: m.onset,
-          offset: m.offset,
-          velocity: m.velocity,
-          ...(m.beat && m.downbeat ? { beat: m.beat, downbeat: m.downbeat } : {}),
+          frame: from(m.frame),
+          onset: from(m.onset),
+          offset: from(m.offset),
+          velocity: from(m.velocity),
+          ...(m.beat && m.downbeat ? { beat: from(m.beat), downbeat: from(m.downbeat) } : {}),
           ms: performance.now() - t0,
           threads: m.threads,
           stats: m.stats,
