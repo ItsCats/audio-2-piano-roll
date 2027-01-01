@@ -67,7 +67,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
-    "@netlify/functions": "^6.1.1",
+    "@netlify/functions": "^7.1.1",
     "@spotify/basic-pitch": "^1.0.1",
     "@tailwindcss/vite": "^4.3.5",
     "@tensorflow/tfjs": "^3.21.0",
