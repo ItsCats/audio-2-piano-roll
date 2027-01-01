@@ -15,6 +15,9 @@
  * Numeric details kept from the Python version (numpy 2 compares a float32 array element with a
  * Python float in float32, so the thresholds are rounded to float32 here too; `if bgn:` treats
  * frame 0 as "no onset", which cannot happen because peaks need `neighbour` frames on each side).
+ *
+ * One difference: a few silent frames are put before the first one (EDGE). In the package a note right at
+ * the start (a file exported or cut exactly at its first note) has no frames before its peak and is lost.
  */
 import type { Note } from '../music/types';
 import { newNoteId, sortNotes } from '../music/cleanup';
@@ -57,10 +60,13 @@ export const PTI_DEFAULTS: Required<RegressionOptions> = { onsetThreshold: 0.3, 
 const MAX_NOTE_FRAMES = 600;
 const VELOCITY_SCALE = 128;
 
-/** Column k of a frame-major nFrames x 88 matrix. */
+/** Silent frames before the recording: enough for a peak at its very first frame (binarize's neighbours, and one more). */
+const EDGE = 5;
+
+/** Column k of a frame-major nFrames x 88 matrix, after EDGE silent frames. */
 function column(m: Float32Array, nFrames: number, k: number): Float32Array {
-  const out = new Float32Array(nFrames);
-  for (let t = 0; t < nFrames; t++) out[t] = m[t * PTI_N_PITCHES + k];
+  const out = new Float32Array(nFrames + EDGE);
+  for (let t = 0; t < nFrames; t++) out[t + EDGE] = m[t * PTI_N_PITCHES + k];
   return out;
 }
 
@@ -154,8 +160,8 @@ export function regressionToEvents(o: RegressionOutputs, opts: RegressionOptions
     const tuples = detectNotes(column(o.frame, nFrames, k), on.binary, on.shift, off.binary, off.shift, column(o.velocity, nFrames, k), frameThreshold);
     for (const [bgn, fin, onShift, offShift, vel] of tuples) {
       events.push({
-        onset: Math.fround((bgn + onShift) / fps),
-        offset: Math.fround((fin + offShift) / fps),
+        onset: Math.fround((bgn - EDGE + onShift) / fps),
+        offset: Math.fround((fin - EDGE + offShift) / fps),
         pitch: k + PTI_BEGIN_NOTE,
         velocity: Math.trunc(Math.fround(vel) * VELOCITY_SCALE),
       });

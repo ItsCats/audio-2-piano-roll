@@ -86,16 +86,32 @@ describe('regressionToEvents (port of RegressionPostProcessor)', () => {
     expect(e.offset - e.onset).toBeCloseTo(6, 2);
   });
 
-  it('ignores peaks below the threshold or without monotonic neighbours, and peaks at the edges', () => {
+  it('ignores peaks below the threshold or without monotonic neighbours, and peaks at the very end', () => {
     const o = blank(100);
     const k = 30;
     o.onset[40 * P + k] = 0.25; // below 0.3
     o.onset[60 * P + k] = 0.9; // a lone spike: neighbours not monotonic over 2 frames
     o.onset[61 * P + k] = 0.1;
     o.onset[62 * P + k] = 0.5;
-    o.onset[1 * P + k] = 0.9; // within `neighbour` frames of the start
+    o.onset[98 * P + k] = 0.9; // within `neighbour` frames of the end
     for (let t = 0; t < 100; t++) o.frame[t * P + k] = 0.9;
     expect(regressionToEvents(o)).toHaveLength(0);
+  });
+
+  it('a note right at the start is found (a file exported or cut exactly at its first note)', () => {
+    for (const at of [0, 1, 2]) {
+      const o = blank(100);
+      const k = 39; // middle C
+      for (let t = at; t < 60; t++) o.frame[t * P + k] = 0.9;
+      for (let d = 0; d < 4; d++) o.onset[(at + d) * P + k] = 0.9 - 0.2 * d;
+      o.velocity[at * P + k] = 0.5;
+      const [n, ...more] = regressionToNotes(o);
+      expect(more).toEqual([]);
+      expect(n.midi).toBe(60);
+      expect(n.start).toBeGreaterThanOrEqual(0);
+      expect(n.start).toBeLessThan(0.03);
+      expect(n.dur).toBeGreaterThan(0.5);
+    }
   });
 
   it('orders events by pitch, then onset (as the package does); regressionToNotes sorts by time', () => {

@@ -66,7 +66,8 @@ notes shorter than 25 ms in a played-in file (a key brushed, not played).
 The same model also runs on the notes of a transcribed recording (`src/lib/sheet/barnet/transcribed.ts`,
 rules in `audio.ts`). There the beat tracker keeps its beats unless the model hears different, stronger
 ones at the same tempo; the model moves beat 1 (and with it the pickup) and picks 3 or 4 beats per bar
-when its downbeat activation is more bar-like than the tracker's guess. The rules' thresholds were
+from its downbeat activation; where that says little, the music starts on beat 1 and is in 4, and a
+file exported from a music program starts its first bar at 0 s (since 2027-01, numbers in `audio.ts`). The rules' thresholds were
 re-tuned for round 2 on the transcribed-looking validation songs; on the transcribed-looking test songs
 the sheet's bar lines are found within 70 ms with F = 0.58 (round 1 with its rules: 0.55; the beat
 tracker alone: 0.47). A newer model with the same

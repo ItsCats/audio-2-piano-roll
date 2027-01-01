@@ -26,6 +26,7 @@ import {
   releasePianoSpecialist,
   runPianoSpecialist,
   specialistSegments,
+  startsAtOnce,
 } from '../../src/lib/pianoSpecialist';
 
 /** piano_transcription_inference 0.0.6 PianoTranscription.enframe / deframe, transcribed literally */
@@ -228,7 +229,7 @@ describe('runPianoSpecialist', () => {
   });
 
   it('sends a copy of the audio with the model URL and sha, relays progress and resolves the maps', async () => {
-    const audio = new Float32Array(16000 * 12).fill(0.25);
+    const audio = new Float32Array(16000 * 12).fill(0.25, 1600); // (a moment of quiet first)
     const progress: unknown[] = [];
     const p = runPianoSpecialist(audio, (e) => progress.push(e), undefined, { threads: 3, release: false });
     const w = FakeWorker.all[0];
@@ -238,7 +239,7 @@ describe('runPianoSpecialist', () => {
     expect(msg.audio16k).not.toBe(audio);
     expect(msg.audio16k.length).toBe(audio.length);
     expect(transfer).toEqual([msg.audio16k.buffer]);
-    expect(audio[0]).toBe(0.25); // caller's array untouched
+    expect(audio.at(-1)).toBe(0.25); // caller's array untouched
     expect(msg.threads).toBe(3);
     expect(msg.modelSha256).toBe(PIANO_SPECIALIST_MODEL_SHA256);
     expect(msg.modelUrl).toContain(PIANO_SPECIALIST_MODEL_PATH);
@@ -267,7 +268,7 @@ describe('runPianoSpecialist', () => {
   });
 
   it('with transfer, hands the caller\'s buffer over instead of copying it (views into bigger buffers are still copied)', async () => {
-    const audio = new Float32Array(16000 * 3).fill(0.5);
+    const audio = new Float32Array(16000 * 3).fill(0.5, 1600);
     const buf = audio.buffer;
     const p = runPianoSpecialist(audio, undefined, undefined, { release: true, transfer: true });
     const w = FakeWorker.all[0];
@@ -284,6 +285,24 @@ describe('runPianoSpecialist', () => {
     expect(w2.posted[0].transfer[0]).not.toBe(big.buffer);
     w2.answer();
     await p2;
+  });
+
+  it('a recording that starts with its first note gets a second of silence first, taken off the result again', async () => {
+    const audio = new Float32Array(16000 * 12).fill(0.25);
+    const p = runPianoSpecialist(audio, undefined, undefined, { release: true, transfer: true });
+    const w = FakeWorker.all[0];
+    const sent = w.posted[0].msg.audio16k;
+    expect(sent.length).toBe(16000 * 13);
+    expect([sent[15999], sent[16000]]).toEqual([0, 0.25]);
+    w.answer();
+    const r = await p;
+    expect(r.nFrames).toBe(deframedLength(3) - 100);
+    for (const m of [r.frame, r.onset, r.offset, r.velocity]) expect(m.length).toBe(r.nFrames * 88);
+    // the band model hears whole songs: nothing is changed there
+    const q = runPianoSpecialist(audio, undefined, undefined, { release: true, model: 'band' });
+    expect(FakeWorker.all[1].posted[0].msg.audio16k.length).toBe(audio.length);
+    FakeWorker.all[1].answer();
+    await q;
   });
 
   it('shipped model pieces add up to the model file', async () => {
@@ -329,5 +348,16 @@ describe('runPianoSpecialist', () => {
     w.emit({ type: 'error', jobId: w.posted[0].msg.jobId, message: 'Could not download the piano model (HTTP 404).' });
     await expect(p).rejects.toThrow(/HTTP 404/);
     expect(w.terminated).toBe(true);
+  });
+});
+
+describe('a recording that starts with its first note', () => {
+  const sr = 16000;
+  const tone = (from: number, seconds = 5) => Float32Array.from({ length: seconds * sr }, (_, i) => (i < from * sr ? 0.0005 * Math.sin(i) : 0.3 * Math.sin(i / 5) * Math.exp(-((i / sr - from) % 0.75) * 3)));
+  it('is told from one with a moment of quiet first', () => {
+    expect(startsAtOnce(tone(0))).toBe(true);
+    expect(startsAtOnce(tone(0.1))).toBe(false);
+    expect(startsAtOnce(tone(1))).toBe(false);
+    expect(startsAtOnce(new Float32Array(5 * sr))).toBe(false);
   });
 });
