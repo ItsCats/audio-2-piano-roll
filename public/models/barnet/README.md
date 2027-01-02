@@ -14,7 +14,16 @@ sheet music's bars, time signature, pickup and tempo marks from it. Any failure 
 | Network | front convolutions 176 → 64 → 96, 11 dilated residual blocks (kernel 3, dilation 1 … 1024, ≈ 41 s of context each way), skip sum, 3 outputs |
 | License | AGPL-3.0-only, like the app (see [LICENSE](LICENSE)) |
 
-## Decoding (`decode.ts`)
+## Decoding
+
+**Played-in MIDI files** (`played.ts`, since 2027-01) use the free-tempo bar counter that piano recordings use
+(`../beatthis/bars.ts`; see [its README](../beatthis/README.md)): the model's beat and bar line strengths are moved a little first (log-odds
+minus 1), then the best path for a player who slows down and hurries is found, with the same number of beats in every bar.
+A bar a beat short or long keeps its bar lines, and every beat sits on its note. Rule 5 below decides whether the notes before the first bar line
+are a pickup or a full bar that opens with a rest. Its settings were chosen on half of 222 real performances (ASAP) and 60 pop songs (POP909) the model
+never trained on, and checked on the other half: bar lines found within 70 ms there 26% → 45% (classical) and 51% → 67% (pop).
+
+**Everything else** (the notes of a recording, syncopated files below) uses the steady counter (`decode.ts`):
 
 1. Beats: a Viterbi search over (beat period, position) on the beat activation, 40–210 beats per minute.
 2. Meter family (bars of 3 or 6, or of 2, 4 or 8 beats): the better-scoring bar search on the downbeat
@@ -43,11 +52,25 @@ transcription writes: missed notes (more of the soft and inner ones), ghost note
 twelfth up, long notes chopped into repeated onsets, looser timing, squashed velocities and no pedal.
 Same input, output and size as round 1.
 
-Tuned (decoder settings) on the validation split and measured once on the test split of the Gangqinpu
+The steady counter was tuned on the validation split and measured on the test split of the Gangqinpu
 dataset (CC BY-NC-SA 4.0); none of it was used for training and none of it is in this repository.
-On that test split (503 played songs), bar starts found within 70 ms: F = 0.77 (round 1: 0.76; the
-app's old beat guess: 0.50); time signature exactly right: 81% (round 1: 81%); pickup right: 86%
-(round 1: 87%). On transcribed-looking versions of the same 503 songs (made with fixed seeds the way
+On that test split (503 played songs), the model's own bar starts found within 70 ms: F = 0.77 (round 1: 0.76).
+That was before the bars became a sheet, which has the same number of beats in every bar: one odd bar moved
+every later bar line. Measured again on 2027-01-02 on all 514 songs, from the bar lines the sheet writes:
+
+| | Old beat guess | Steady counter | Free-tempo counter (now) |
+|---|---|---|---|
+| Bar lines within 70 ms (F) | 0.52 | 0.62 | **0.77** |
+| Time signature exactly right | 74% | 81% | **84%** |
+| Pickup right | 68% | 86% | **86%** |
+| Songs with 0.9 or better | 130 | 175 | **236** |
+| Songs under 0.25 | 149 | 109 | **27** |
+
+A third round (8,000 more steps on PDMX, POP909 and made-up syncopated pieces) was tried the same day and not used: better on ASAP and POP909 (bar lines
+0.45 → 0.49 and 0.67 → 0.75 on the halves not tuned on), but worse on these 514 songs (0.77 → 0.74), on recordings, and on syncopated
+files, where the check below stopped finding its off-beats.
+
+On transcribed-looking versions of the 503 songs (made with fixed seeds the way
 round 2's practice songs are): F = 0.70 (round 1: 0.66).
 
 ## Syncopated music: a check from the notes

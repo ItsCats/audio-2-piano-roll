@@ -13,7 +13,7 @@ import { tempoFrom } from '../beatthis/bars';
 import { refineTempo, type Refined } from './audio';
 import { decodeBars, type BarResult } from './decode';
 import { barnetFrames, type BarnetNote } from './features';
-import { playedStrengths, PLAYED } from './played';
+import { playedStrengths, PLAYED, startOfMusic } from './played';
 
 declare const self: DedicatedWorkerGlobalScope;
 
@@ -64,7 +64,7 @@ self.onmessage = async (e: MessageEvent<BarnetRequest>) => {
     const result = decodeBars(rows, firstNote, { hintBeatsPerBar }) ?? null;
     const refined = tracker && result ? refineTempo(tracker, rows, firstNote, result) : undefined;
     const tempo = played ? tempoFrom(...playedStrengths(rows[0], rows[1]), notes, PLAYED) : null;
-    self.postMessage({ id, ok: true, result, ...(tempo ? { tempo } : {}), ...(refined ? { refined } : {}), ...(strengths ? { downbeat: rows[1].slice() } : {}) } satisfies BarnetResponse);
+    self.postMessage({ id, ok: true, result, ...(tempo ? { tempo: startOfMusic(tempo, rows[1], firstNote) } : {}), ...(refined ? { refined } : {}), ...(strengths ? { downbeat: rows[1].slice() } : {}) } satisfies BarnetResponse);
   } catch (err) {
     self.postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) } satisfies BarnetResponse);
   }
