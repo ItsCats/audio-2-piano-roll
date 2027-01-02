@@ -6,6 +6,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import type { Song, SongSource, SongSummary } from '../music/types';
 import type { StoredPosteriors } from '../transcription/posteriors';
+import type { ReadPage } from '../omr/homr/protocol';
 import { bumpNoteIds } from '../music/cleanup';
 import { sanitizeHandVideo } from '../handcam/calibration';
 import { sanitizeSheetData } from '../sheet/sanitize';
@@ -50,12 +51,26 @@ export interface PendingImport {
   sheet?: PendingSheet;
 }
 
+/**
+ * A page read by an unfinished sheet-music import, next to its PendingImport (id `<import id>:page:<n>`), so the
+ * import can go on after it. Written per page: the import's record, with the photos, is not written again each time.
+ */
+export interface PendingPage {
+  id: string;
+  index: number;
+  page: ReadPage;
+}
+
 export type PendingSheet = (
   | { kind: 'pdf'; pages: number[] }
   | { kind: 'photo'; photos: { blob: Blob; name: string; quad: [number, number][] | null }[] }
 ) & {
   /** this read is already a retry after a crash, in the slower low-memory mode (one thread) */
   lowMemory?: boolean;
+  /** the tempo found on the page was deleted by hand on the import screen */
+  noTempo?: boolean;
+  /** pages that were already read when this run started (one that got further may be tried again) */
+  had?: number;
   /** the starting tempo given on the import screen (lib/score ImportTempo) */
   tempo?: { bpm: number; unit: 'q' | 'h' | 'e' | 'q.' | null; from: 'page' | 'set'; text?: string; guess?: boolean };
 };
@@ -66,7 +81,7 @@ interface PVSchema extends DBSchema {
   audio: { key: string; value: { blob: Blob; name: string; type: string } };
   posteriors: { key: string; value: StoredPosteriors };
   media: { key: string; value: MediaItem };
-  pending: { key: string; value: PendingImport };
+  pending: { key: string; value: PendingImport | PendingPage };
   /** hands videos added to a song after its import (Song.handVideo, store 'handcam'), keyed by song id */
   handcam: { key: string; value: StoredHandVideo };
 }
@@ -192,6 +207,7 @@ export async function saveSong(song: Song, opts: { pendingId?: string } = {}): P
       tx.objectStore('songs').put(song),
       tx.objectStore('summaries').put(summarize(song)),
       tx.objectStore('pending').delete(opts.pendingId),
+      tx.objectStore('pending').delete(pageKeys(opts.pendingId)),
       tx.done,
     ]);
     return;
@@ -493,10 +509,28 @@ export async function savePending(p: PendingImport): Promise<void> {
   await (await db()).put('pending', p);
 }
 export async function getPending(id: string): Promise<PendingImport | undefined> {
-  return (await db()).get('pending', id);
+  return (await (await db()).get('pending', id)) as PendingImport | undefined;
 }
 export async function listPending(): Promise<PendingImport[]> {
-  return (await (await db()).getAll('pending')).sort((a, b) => b.startedAt - a.startedAt);
+  const all = await (await db()).getAll('pending');
+  return all.filter((r): r is PendingImport => !isPage(r)).sort((a, b) => b.startedAt - a.startedAt);
+}
+
+const PAGE = ':page:';
+const isPage = (r: PendingImport | PendingPage): r is PendingPage => r.id.includes(PAGE);
+/** the keys of an import's pages (a function: no IDBKeyRange where there is no IndexedDB) */
+const pageKeys = (id: string) => IDBKeyRange.bound(`${id}${PAGE}`, `${id}${PAGE}\uffff`);
+
+/** Keeps a page an unfinished import has read; not when the import's record is gone (it ended meanwhile). */
+export async function savePendingPage(id: string, index: number, page: ReadPage): Promise<void> {
+  const tx = (await db()).transaction('pending', 'readwrite');
+  if ((await tx.store.count(id)) > 0) await tx.store.put({ id: `${id}${PAGE}${index}`, index, page });
+  await tx.done;
+}
+/** The pages an unfinished import has read, by their index. */
+export async function pendingPages(id: string): Promise<Map<number, ReadPage>> {
+  const all = (await (await db()).getAll('pending', pageKeys(id))) as PendingPage[];
+  return new Map(all.map((p) => [p.index, p.page]));
 }
 /**
  * `startedAt`: delete the record only if it is still the one written then (an import resumed under
@@ -504,13 +538,9 @@ export async function listPending(): Promise<PendingImport[]> {
  */
 export async function deletePending(id: string, startedAt?: number): Promise<void> {
   const d = await db();
-  if (startedAt === undefined) {
-    await d.delete('pending', id);
-    return;
-  }
   const tx = d.transaction('pending', 'readwrite');
-  const cur = await tx.store.get(id);
-  if (cur && cur.startedAt === startedAt) await tx.store.delete(id);
+  const cur = startedAt === undefined ? undefined : ((await tx.store.get(id)) as PendingImport | undefined);
+  if (startedAt === undefined || cur?.startedAt === startedAt) await Promise.all([tx.store.delete(id), tx.store.delete(pageKeys(id))]);
   await tx.done;
 }
 

@@ -24,7 +24,7 @@ import { pageImage, shrinkPixels, straighten } from './page';
 import { NoMusicError, pagesToMusicXml, readPageUpright, SEG_BATCH, type HomrInfer, type PageProgress } from './pipeline';
 import { downloadFailedMessage, PlainError } from './protocol';
 import type { HomrModelSpec, HomrPageResult, ModelFile, PageInput, ProgressMessage, Quad, RunRequest, WorkerRequest, WorkerResponse } from './protocol';
-import type { El } from './xml';
+import { plainEl, reviveEl, type El } from './xml';
 
 declare const self: DedicatedWorkerGlobalScope;
 
@@ -418,7 +418,14 @@ async function run(req: RunRequest): Promise<void> {
   const trees: El[] = [];
   const n = req.pageCount;
   const segBatch = req.lowMemory ? 1 : SEG_BATCH;
+  const done = new Map(req.done?.map((d) => [d.index, d.page]));
   for (let i = 0; i < n; i++) {
+    const before = done.get(i);
+    if (before) {
+      if (before.xml) trees.push(reviveEl(before.xml));
+      results.push(before.result);
+      continue;
+    }
     const input = await nextPage(jobId, i);
     log(`page ${i + 1}: ${input.w}×${input.h}`);
     const t0 = performance.now();
@@ -428,10 +435,12 @@ async function run(req: RunRequest): Promise<void> {
         else progress({ stage: 'finding-lines', progress: p.stage === 'segmenting' ? 0.9 * p.progress : 0.95, page: i, pages: n });
       });
       trees.push(r.xml);
-      results.push({ staves: r.staffs, systems: r.systems, ms: performance.now() - t0, ...(rotated ? { rotated } : {}) });
+      results.push({ staves: r.staffs, systems: r.systems, ms: performance.now() - t0, ...(rotated ? { rotated } : {}), bars: r.xml.find('part')?.findall('measure').length ?? 0, ...(r.places ? { places: r.places } : {}), ...(r.tempoSpots ? { tempoSpots: r.tempoSpots } : {}) });
+      post({ type: 'page-read', jobId, index: i, page: { xml: plainEl(r.xml), result: results[results.length - 1] } });
     } catch (err) {
       if (!(err instanceof NoMusicError)) throw err;
       results.push({ staves: 0, systems: 0, error: err.message, errorKind: err.kind, ms: performance.now() - t0 });
+      post({ type: 'page-read', jobId, index: i, page: { xml: null, result: results[results.length - 1] } });
     }
   }
   const threads = l.threads;

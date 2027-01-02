@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import * as ort from 'onnxruntime-web';
 import { expandFp16Weights } from '../../../src/lib/omr/homr/fp16w';
-import { assemble, homrEngine, homrReaderSupport, MAX_PAGES_PHONE, pagePixels, workerError } from '../../../src/lib/omr/homr';
+import { assemble, homrEngine, homrReaderSupport, MAX_PAGES, pagePixels, workerError } from '../../../src/lib/omr/homr';
 import { fitSize, MAX_INPUT_SIDE, rotate90, shrinkPixels } from '../../../src/lib/omr/homr/page';
 import { NoMusicError, readPage, type HomrInfer } from '../../../src/lib/omr/homr/pipeline';
 import { stagedInfer, type SessionName } from '../../../src/lib/omr/homr/ort';
@@ -116,7 +116,7 @@ describe('homr reader: low-memory mode', () => {
 describe('homr reader: the Sheet Music Transformer reader\'s conventions', () => {
   it('support() takes the SMT arguments (kind first) and sizes phones for one thread', () => {
     const viaKind = homrEngine.support('pdf', phone);
-    expect(viaKind).toMatchObject({ phone: true, recommended: false, threads: 1, maxPages: MAX_PAGES_PHONE });
+    expect(viaKind).toMatchObject({ phone: true, recommended: false, threads: 1, maxPages: MAX_PAGES });
     // a kind string where a device is expected is ignored, not taken for a desktop
     expect(homrReaderSupport('photo' as never, undefined, { worker: true, simd: true }).available).toBe(true);
     const desktop = homrReaderSupport({ ua: 'Mozilla/5.0 (X11; Linux x86_64)' }, 3, { worker: true, simd: true });

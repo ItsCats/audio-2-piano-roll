@@ -1,7 +1,7 @@
 /**
  * Writing to the owner without an email: a review of the site (after a few songs), and in Japanese and Korean a manga
- * recommendation. A button on the card of a running import and a reminder (reminder.ts, once per browser) open a small
- * text box; what is written goes to the owner's admin page (POST /api/message, netlify/share/messages.ts). The dialog
+ * recommendation (after the first). A button on the card of a running import and a reminder (reminder.ts, once per
+ * browser) open a small text box; what is written goes to the owner's admin page (POST /api/message, netlify/share/messages.ts). The dialog
  * lives in the app shell, so it stays open, with the text, when the import finishes and the Studio opens.
  */
 import { useState, type FormEvent } from 'react';
@@ -15,8 +15,8 @@ import { Button, Modal } from '../ui';
 import { useReminder } from './reminder';
 import { rememberStarAsked, starAsked, StarLine } from './StarAsk';
 
-/** songs of their own (not the demo) before asking for a review */
-export const SONGS_BEFORE_ASKING = 2;
+/** songs of their own (not the demo) before asking: a manga after the first (they know the site by then), a review after two */
+export const SONGS_BEFORE_ASKING: Record<MessageKind, number> = { review: 2, manga: 1 };
 
 interface Words {
   /** on the import card */
@@ -84,8 +84,7 @@ const MANGA: Partial<Record<string, Words>> = {
 
 const KINDS: Record<MessageKind, { words: () => Words | undefined; icon: typeof BookOpen; wait: number }> = {
   review: { words: () => REVIEW, icon: MessageSquareText, wait: 4000 },
-  // the page is read first
-  manga: { words: () => MANGA[lang()], icon: BookOpen, wait: 8000 },
+  manga: { words: () => MANGA[lang()], icon: BookOpen, wait: 2500 },
 };
 
 const noteKey = (kind: MessageKind) => `piano2vision-${kind}-note`;
@@ -101,17 +100,19 @@ const wasSent = (kind: MessageKind): boolean => {
 const useTell = create<{ open: MessageKind | null; sent: Record<MessageKind, boolean> }>(() => ({ open: null, sent: { review: wasSent('review'), manga: wasSent('manga') } }));
 const openBox = (kind: MessageKind | null) => useTell.setState({ open: kind });
 
-/** Whether this visitor is asked for one: never again once they sent it. */
-function useAsked(kind: MessageKind): boolean {
+/** Whether this visitor can write one (never again once it is sent), and whether they have the songs to be asked for it. */
+function useAsked(kind: MessageKind): { can: boolean; due: boolean } {
   const songs = useLibrary((s) => s.songs.filter((x) => x.source.kind !== 'demo').length);
   const sent = useTell((s) => s.sent[kind]);
-  return !sent && !!KINDS[kind].words() && (kind !== 'review' || songs >= SONGS_BEFORE_ASKING);
+  const can = !sent && !!KINDS[kind].words();
+  return { can, due: can && songs >= SONGS_BEFORE_ASKING[kind] };
 }
 
-/** On the card of a running import. */
+/** On the card of a running import (the manga one from the first import on: there is time while it works). */
 export function TellButton({ kind }: { kind: MessageKind }) {
   const Icon = KINDS[kind].icon;
-  if (!useAsked(kind)) return null;
+  const { can, due } = useAsked(kind);
+  if (!(kind === 'manga' ? can : due)) return null;
   return (
     <Button size="sm" onClick={() => openBox(kind)} icon={<Icon size={15} />} data-testid={`${kind}-button`}>
       {KINDS[kind].words()!.button}
@@ -122,21 +123,28 @@ export function TellButton({ kind }: { kind: MessageKind }) {
 /** The reminder and the dialog of one kind (in the app shell). */
 export function TellBox({ kind }: { kind: MessageKind }) {
   const w = KINDS[kind].words();
-  const asked = useAsked(kind);
+  const { due } = useAsked(kind);
   const open = useTell((s) => s.open === kind);
   const sent = useTell((s) => s.sent[kind]);
   const [text, setText] = useState('');
   const [state, setState] = useState<'write' | 'sending' | 'failed'>('write');
   // the thank-you for a review also asks for a star, if that was never asked
   const [star, setStar] = useState(false);
-  useReminder(noteKey(kind), asked && !open, KINDS[kind].wait, () => ({
-    title: w!.title,
-    body: w!.text,
-    actions: [
-      { label: w!.open, variant: 'primary', onClick: () => openBox(kind) },
-      { label: w!.no, variant: 'ghost', onClick: () => undefined },
-    ],
-  }));
+  useReminder(
+    noteKey(kind),
+    due && !open,
+    KINDS[kind].wait,
+    () => ({
+      title: w!.title,
+      body: w!.text,
+      actions: [
+        { label: w!.open, variant: 'primary', onClick: () => openBox(kind) },
+        { label: w!.no, variant: 'ghost', onClick: () => undefined },
+      ],
+    }),
+    // (most people never leave the Studio again after their song)
+    kind === 'manga',
+  );
   if (!w) return null;
   const close = () => openBox(null);
   const send = async (e: FormEvent) => {

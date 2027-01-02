@@ -627,7 +627,7 @@ export const SHEET_READER = {
     { title: 'Printed music only', body: 'It was measured on printed piano music and songs written on two staves. Band and orchestra scores may come out wrong.' },
     { title: 'Lay the page flat', body: 'Curved pages and blurry or dim photos have not been measured, and will read worse. Lay the page flat, light it evenly and hold the phone straight above it.' },
     { title: 'Very high or very low notes', body: 'Notes with many ledger lines above or below the staff (or under an 8va sign) are the hardest part: on our ledger-line test piece it got 84% of the notes right. Some are missed or put in the wrong octave.' },
-    { title: 'No handwriting, no text', body: 'Hand-written music is not supported. Lyrics, chord symbols, fingering, dynamics and titles are not read. A tempo mark at the top of the page (“♩ = 72” or a word like “Andante”) is read, so the song starts at that speed.' },
+    { title: 'No handwriting, no text', body: 'Hand-written music is not supported. Lyrics, chord symbols, fingering, dynamics and titles are not read. Tempo marks (“♩ = 72” or a word like “Andante”) are read, also where the tempo changes later; in a photo or scan, later changes only when they have a number. “rit.” and “accel.” are not followed.' },
     { title: 'Check every song', body: 'It can still misread a page it was not tested on: a wrong rhythm, a missing sharp or flat or a note in the wrong hand. Compare with your page and fix notes in Edit mode.' },
   ],
 } as const;

@@ -12,7 +12,7 @@ import { strToU8 } from 'fflate';
 import type { Note, Song, SheetMark } from '../../src/lib/music/types';
 import { importMusicXml, readScoreFile, type ImportTempo } from '../../src/lib/score';
 import { tempoNumberInText, tempoFromWords } from '../../src/lib/score/ir';
-import { tempoFromPageText, topLines, type PageTextItem } from '../../src/lib/score/pageTempo';
+import { tempoFromPageText, tempoTexts, topLines, type PageTextItem } from '../../src/lib/score/pageTempo';
 import { buildSheet } from '../../src/lib/sheet';
 import { ensureSheet } from '../../src/lib/sheet/lock';
 import { gridFromLock } from '../../src/lib/sheet/grid';
@@ -536,6 +536,36 @@ describe('tempo from a PDF page text', () => {
     const items = [item('Little Waltz', 250, 800, 20), item('Andante', 60, 760), item('', 60, 745), item('= 72', 72, 745), item('Composer', 450, 760), item('= 99', 60, 100)];
     expect(topLines(items, H)).toEqual(['Little Waltz', 'Andante Composer', ' = 72']);
     expect(tempoFromPageText(items, H)).toEqual({ bpm: 72, unit: null, text: ' = 72', guess: false });
+  });
+  it('the first line of music has two tempos: the leftmost is the start, also when the later one is printed higher', () => {
+    // (a real page: "= 85" over bar 5 was printed a little higher than "= 100" over bar 1, and was taken for the whole song)
+    const items = [item('A Waltz', 250, 800, 24), item('With feeling.', 40, 772, 12), item('\ue1d5', 76, 758), item(' = 100', 84, 758), item('\ue1d5', 430, 761), item(' = 85', 438, 761), item('\ue1d5', 76, 618), item(' = 100', 84, 618), item('= 160', 458, 500)];
+    expect(tempoFromPageText(items, H)).toMatchObject({ bpm: 100, guess: false });
+    expect(tempoTexts(items).map((m) => m.bpm)).toEqual([100, 85, 100, 160]);
+    expect(tempoTexts(items)[1].x).toBe(430); // from its note on
+  });
+  it('tempo words over the first line, a number only over a later one: the words are the start', () => {
+    expect(tempoFromPageText([item('Andante', 40, 760), item('= 132', 200, 620)], H)).toMatchObject({ bpm: 76, guess: true });
+    expect(tempoFromPageText([item('Andante', 40, 760), item('= 72', 60, 744)], H)).toMatchObject({ bpm: 72, guess: false });
+  });
+  it('two tempos in one line with an unreadable space between them, and a bar number next to one', () => {
+    const items = [item('Largo.', 60, 700, 10), item('\u0003', 92, 700, 10), item('Allegro.', 140, 700, 10), item('28', 30, 500, 7), item('Presto', 42, 497, 10)];
+    expect(tempoTexts(items).map((m) => [m.text, m.x])).toEqual([['Largo.', 60], ['Allegro.', 140], ['Presto', 42]]);
+    // note heads that are text, at the same height (an old LilyPond PDF)
+    const heads = [item('ß', 88, 466, 17), item('ß ß', 62, 499, 17), item('Îß', 75, 498, 17), item('ß', 84, 497, 17)];
+    expect(tempoTexts([...items, ...heads]).map((m) => m.text)).toEqual(['Largo.', 'Allegro.', 'Presto']);
+    // close together (Beethoven's op. 31 no. 2), and one tempo of two words
+    expect(tempoTexts([item('Largo.', 60, 700, 10), item('Allegro.', 110, 700, 10)]).map((m) => m.bpm)).toEqual([50, 132]);
+    expect(tempoTexts([{ ...item('Allegro', 60, 700, 10), w: 36 }, item('moderato', 99, 700, 10)]).map((m) => m.text)).toEqual(['Allegro moderato']);
+  });
+  it('later tempo words count when they start the text and stand on their own', () => {
+    const words = (str: string) => tempoTexts([item(str, 40, 300)]).map((m) => [m.bpm, m.guess]);
+    expect(words('Allegro con brio')).toEqual([[132, true]]);
+    expect(words('Allegro di molto e con brio')).toEqual([[132, true]]);
+    expect(words('Più lento')).toEqual([]);
+    expect(words('meno allegro')).toEqual([]);
+    expect(words('sempre adagio')).toEqual([]);
+    expect(words('the slow part')).toEqual([]);
   });
   it('tempo words alone are a guess; nothing found is null', () => {
     expect(tempoFromPageText([item('Andante', 60, 760)], H)).toMatchObject({ bpm: 76, guess: true });

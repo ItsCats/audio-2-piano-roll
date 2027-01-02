@@ -1,6 +1,7 @@
 /**
  * Reviews and manga recommendations (components/layout/TellBox.tsx) in Playwright Chromium: dev server, the real server code
- * (netlify/share) with an in-memory store, from the text box to the admin page.
+ * (netlify/share) with an in-memory store, from the text box to the admin page. Also: a browser in Japanese opens the site
+ * in Japanese, and a manga is asked for after the first song (in the Studio, once it has played and stopped).
  *
  *   node tests/e2e/messages.mjs [--shots DIR]
  */
@@ -26,8 +27,8 @@ const ok = (c, msg, d) => {
 };
 const errors = [];
 let down = false;
-async function open() {
-  const ctx = await browser.newContext({ viewport: { width: 402, height: 874 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+async function open(more = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 402, height: 874 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, ...more });
   const answer = (handle) => async (route) => {
     const r = route.request();
     if (down) return route.abort();
@@ -127,12 +128,59 @@ try {
     const second = await open();
     await second.page.goto(`${url}/${l}/`);
     const note = second.page.getByRole('alertdialog', { name: reminder });
+    await second.page.waitForTimeout(5000);
+    ok(!(await note.count()), `${l}: not asked before the first song`);
+    const own = await second.page.evaluate(async () => {
+      const id = await (await import('/src/state/importStore.ts')).useImport.getState().importDemo();
+      const db = await import('/src/lib/storage/db.ts');
+      await db.saveSong({ ...(await db.getSong(id)), id: 'own-1', title: 'Song 1', source: { kind: 'midi', fileName: 'a.mid' } });
+      return 'own-1';
+    });
+    if (l === 'ja') {
+      // in the Studio: after the song has played for a while, once it is stopped
+      await second.page.goto(`${url}/${l}/studio/${own}`);
+      const play = (playing) => second.page.evaluate(async (on) => (await import('/src/state/transportStore.ts')).useTransport.setState({ playing: on }), playing);
+      await second.page.waitForFunction(() => window.__studio?.getState().song?.id === 'own-1');
+      await play(true);
+      await second.page.waitForTimeout(3000);
+      await play(false);
+      await second.page.waitForTimeout(3500);
+      ok(!(await note.count()), 'ja: not asked in the Studio after a few seconds of a song');
+      await play(true);
+      await second.page.waitForTimeout(21000);
+      ok(!(await note.count()), 'ja: nor while the song plays');
+      await play(false);
+    } else await second.page.goto(`${url}/${l}/`);
     await note.waitFor({ timeout: 15000 });
+    if (l === 'ja') {
+      const play = await second.page.locator('button[aria-label^="再生"]:visible').first().boundingBox();
+      const box = await note.boundingBox();
+      ok(!!play && !!box && box.y + box.height <= play.y, 'ja: in the Studio it leaves the play button free', { play, box });
+    }
     await shot(second.page, `manga-${l}-reminder.png`);
     await note.getByRole('button').first().click();
     await second.page.getByRole('dialog').locator('textarea').waitFor();
     ok(true, `${l}: the reminder opens the same box`);
     await second.ctx.close();
+  }
+  {
+    // a phone in Japanese opens the site in Japanese, at once; English, once picked, stays
+    const { ctx, page } = await open({ locale: 'ja-JP' });
+    await page.goto(`${url}/import?tab=midi`);
+    await page.waitForURL(`${url}/ja/import?tab=midi`);
+    ok((await page.evaluate(() => document.documentElement.lang)) === 'ja' && !(await page.getByTestId('language-offer').count()), 'a browser in Japanese: the Japanese page, same place');
+    await page.goto(`${url}/ja/`);
+    await page.locator('[data-testid="language"]:visible').first().selectOption('en');
+    await page.waitForURL(`${url}/`);
+    await page.goto(`${url}/import`);
+    await page.getByTestId('language').first().waitFor({ state: 'attached' });
+    ok(new URL(page.url()).pathname === '/import', 'English picked there: English from then on');
+    await ctx.close();
+    const de = await open({ locale: 'de-DE' });
+    await de.page.goto(`${url}/`);
+    await de.page.getByTestId('language-offer').waitFor();
+    ok(new URL(de.page.url()).pathname === '/', 'a browser in German: still asked');
+    await de.ctx.close();
   }
   ok(kv.data.size === 3 && [...kv.data.values()].every((v) => Object.keys(JSON.parse(v)).sort().join() === 'at,lang,ref,text'), 'the server keeps the text, language and time only', [...kv.data.values()]);
   const { ctx, page } = await open();

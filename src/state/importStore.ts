@@ -16,7 +16,9 @@ import {
   newId,
   saveAudio,
   saveGuitarTrack,
+  pendingPages,
   savePending,
+  savePendingPage,
   savePosteriors,
   saveSong,
   type PendingImport,
@@ -45,9 +47,9 @@ import { pianoSpecialistSupport, type PianoModelId } from '../lib/pianoSpecialis
 import { isMemoryConstrained, pageDeviceInfo } from '../lib/transcription/backendChoice';
 import { COVER_STYLE_IDS, type CoverStyle, type Song, type SongSource } from '../lib/music/types';
 import type { ImportTempo, ParsedScore, ScoreMeta } from '../lib/score';
-import type { Gray, Quad } from '../lib/omr';
-import type { ReadProgress } from '../lib/omr/homr';
-import { NO_TEMPO_READ_WARNING } from '../lib/omr/readers';
+import type { PdfDocument, Quad } from '../lib/omr';
+import type { PageSource, ReadPage, ReadProgress } from '../lib/omr/homr';
+import { NO_TEMPO_READ_WARNING, tempoChangesNote } from '../lib/omr/readers';
 import { toast } from './toastStore';
 import { holdReload } from '../lib/newVersion';
 import { useGuitarUi } from './guitarUi';
@@ -158,13 +160,13 @@ export interface FailedImport {
   saveWithoutOld?: () => Promise<string | null>;
 }
 
-/** One photo for the sheet-music reader: the file, its decoded image (when already loaded) and the page corners. */
+/** One photo for the sheet-music reader: the file, the size it was decoded at (when it was already) and the page corners. */
 export interface SheetPhoto {
   blob: Blob;
   name: string;
-  /** decoded by lib/omr loadPhoto (absent: decoded again, e.g. after a crash) */
-  image?: Gray;
-  /** page corners in the decoded image's pixels (null: the whole photo) */
+  /** the size lib/omr loadPhoto decoded it at (absent: decoded again, e.g. after a crash) */
+  size?: { w: number; h: number };
+  /** page corners in that size's pixels (null: the whole photo) */
   quad: Quad | null;
 }
 
@@ -266,7 +268,7 @@ interface ImportState {
    * Read printed music from a PDF or photos (lib/omr/homr) and import it like a sheet-music file.
    */
   /** `tempo`: the starting tempo given on the import screen (typed, or found on the PDF page); the readers read none. */
-  importSheet: (input: SheetInput, opts?: { pendingId?: string; lowMemory?: boolean; tempo?: ImportTempo }) => Promise<string | null>;
+  importSheet: (input: SheetInput, opts?: { pendingId?: string; lowMemory?: boolean; tempo?: ImportTempo; noTempo?: boolean; done?: ReadonlyMap<number, ReadPage> }) => Promise<string | null>;
   importAudioBlob: (
     blob: Blob,
     meta: { title: string; artist?: string; source: SongSource; separate?: boolean } & ImportRunOptions,
@@ -1690,58 +1692,77 @@ export const useImport = create<ImportState>((set, get) => {
       ctx.update({ sheet: input.kind, detail: input.kind === 'pdf' ? 'Opening the PDF' : 'Opening the photos' });
       const { update, signal } = ctx;
       const nPages = input.kind === 'pdf' ? input.pages.length : input.photos.length;
-      /** bitmaps handed to the reader (closed when the read ends) */
-      const bitmaps: ImageBitmap[] = [];
+      /** the pages read so far: from an import that stopped (resumed, or "Try again"), then this one's */
+      const done = new Map(opts.done);
+      let pdf: PdfDocument | null = null;
       try {
+        if (opts.pendingId) for (const [i, p] of await pendingPages(opts.pendingId).catch(() => new Map<number, ReadPage>())) if (i < nPages) done.set(i, p);
         // keep the PDF / photos until this import ends, so "Try again" works after a crash (persistPending)
         const sheet: PendingSheet = {
           ...(input.kind === 'pdf'
             ? { kind: 'pdf' as const, pages: [...input.pages] }
             : { kind: 'photo' as const, photos: input.photos.map((p) => ({ blob: p.blob, name: p.name, quad: p.quad ? p.quad.map((q) => [q[0], q[1]] as [number, number]) : null })) }),
           ...(opts.lowMemory ? { lowMemory: true } : {}),
+          ...(done.size ? { had: done.size } : {}),
           ...(opts.tempo ? { tempo: opts.tempo } : {}),
+          ...(opts.noTempo ? { noTempo: true } : {}),
         };
         const first = input.kind === 'pdf' ? input.file : input.photos[0]?.blob;
         const size = input.kind === 'pdf' ? input.file.size : input.photos.reduce((a, p) => a + p.blob.size, 0);
         // (sheetReader: songs read by the reader the app had before are labeled differently)
         const source: SongSource & { kind: 'score' } = { kind: 'score', reader: input.kind, sheetReader: 'accurate', fileName, pages: nPages, ...(first?.type ? { mimeType: first.type } : {}), fileSize: size };
+        const kept = size <= PENDING_COPY_MAX_BYTES;
         await pend(ctx, {
           id: opts.pendingId,
           title,
           kind: 'score',
           source,
-          blob: size <= PENDING_COPY_MAX_BYTES ? first : undefined,
+          blob: kept ? first : undefined,
           mimeType: first?.type ?? '',
           fileName,
           separate: false,
-          ...(size <= PENDING_COPY_MAX_BYTES ? { sheet } : {}),
+          ...(kept ? { sheet } : {}),
         });
+        const keepPage = (i: number, page: ReadPage) => {
+          done.set(i, page);
+          // (nice to have: a full storage only means a stopped import starts over)
+          if (kept && ctx.pendingId) void savePendingPage(ctx.pendingId, i, page).catch(() => undefined);
+        };
         const [omr, homr] = await Promise.all([import('../lib/omr'), import('../lib/omr/homr')]);
         if (signal.aborted) return null;
-        // 1. the page images
-        let pages: { image: Gray | ImageBitmap; quad?: Quad | null }[];
+        // 1. the page images, each made when the reader gets to it (a long piece never has them all in memory)
+        update({ stage: 'validating', progress: null, detail: nPages > 1 ? 'Preparing the pages' : input.kind === 'pdf' ? 'Preparing the page' : 'Preparing the photo' });
+        const pages: { image: () => Promise<PageSource>; quad?: Quad | null }[] = [];
         if (input.kind === 'pdf') {
-          update({ stage: 'validating', progress: 0, detail: nPages > 1 ? `Preparing page 1 of ${nPages}` : 'Preparing the page' });
-          const images = await omr.renderPdfPages(new Uint8Array(await input.file.arrayBuffer()), {
-            pages: input.pages,
-            signal,
-            onPage: (done, total) => update({ progress: done / total, detail: done < total ? `Preparing page ${done + 1} of ${total}` : 'Preparing the pages' }),
-          });
-          pages = images.map((image) => ({ image }));
+          const doc = await omr.openPdf(new Uint8Array(await input.file.arrayBuffer()));
+          pdf = doc;
+          for (const n of input.pages) pages.push({ image: () => doc.render(n) });
         } else {
-          pages = [];
-          for (let i = 0; i < input.photos.length; i++) {
-            if (signal.aborted) return null;
-            const p = input.photos[i];
-            update({ stage: 'validating', progress: i / nPages, detail: nPages > 1 ? `Preparing photo ${i + 1} of ${nPages}` : 'Preparing the photo' });
-            const image = p.image ?? (await omr.loadPhoto(p.blob)).image;
-            // the reader was measured on the photo in color (its page cropping looks at the paper's
-            // color): the photo itself, scaled like the gray image the corners were set on
-            const bmp = await photoBitmap(p.blob, image, await omr.pictureSize(p.blob).catch(() => null)).catch(() => null);
-            if (bmp) bitmaps.push(bmp);
-            const s = bmp ? bmp.width / image.w : 1;
-            pages.push({ image: bmp ?? image, quad: p.quad && s !== 1 ? (p.quad.map(([x, y]) => [x * s, y * s]) as Quad) : p.quad });
+          for (const p of input.photos) {
+            const page: (typeof pages)[number] = {
+              image: async () => {
+                const at = p.size ?? (await omr.loadPhoto(p.blob)).image;
+                // the reader was measured on the photo in color (its page cropping looks at the paper's
+                // color): the photo itself, scaled like the gray image the corners were set on
+                const bmp = await photoBitmap(p.blob, at, await omr.pictureSize(p.blob).catch(() => null)).catch(() => null);
+                const s = bmp ? bmp.width / at.w : 1;
+                page.quad = p.quad && s !== 1 ? (p.quad.map(([x, y]) => [x * s, y * s]) as Quad) : p.quad;
+                return bmp ?? (await omr.loadPhoto(p.blob)).image;
+              },
+            };
+            pages.push(page);
           }
+        }
+        // the first one now: a file that can't be opened is said before the reader is downloaded
+        const start = pages.findIndex((_, i) => !done.has(i));
+        if (start >= 0) {
+          const make = pages[start].image;
+          let ready: PageSource | null = await make();
+          pages[start].image = async () => {
+            const im = ready ?? (await make());
+            ready = null;
+            return im;
+          };
         }
         if (signal.aborted) return null;
         // 2. read them
@@ -1785,30 +1806,32 @@ export const useImport = create<ImportState>((set, get) => {
         // after a crash: one WASM thread (about half the memory) and the model freed right after
         const low = opts.lowMemory ? { threads: 1, release: true } : {};
         const result = await homr
-          .readSheetImages(
-            pages.map((p) => ({ image: p.image, quad: p.quad })),
-            { signal, title, onProgress, ...(debug ? { onLog } : {}), ...low },
-          )
+          .readSheetImages(pages, { signal, title, onProgress, done, onPageRead: keepPage, ...(debug ? { onLog } : {}), ...low })
           .finally(() => ticker && clearInterval(ticker));
-        pages.length = 0;
         if (signal.aborted) return null;
         // 3. the MusicXML goes through the normal score import
         update({ stage: 'arranging', progress: null, detail: 'Building arrangements' });
+        const doc = pdf as PdfDocument | null;
+        // (not when the tempo found was deleted by hand on the import screen: then it starts at the default)
+        const marks = opts.noTempo ? [] : await omr.tempoMarks(result.pageInfo, doc && input.kind === 'pdf' ? (i) => doc.text(input.pages[i]) : undefined, opts.tempo).catch(() => []);
+        const changes = marks.filter((m) => m.bar > 0 || m.at > 0).length;
+        if (signal.aborted) return null;
         const { importMusicXml } = await import('../lib/score');
-        const parsed = importMusicXml(result.musicXml, { fileName, ...(opts.tempo ? { tempo: opts.tempo } : {}) });
+        const parsed = importMusicXml(result.musicXml, { fileName, tempoMarks: marks, ...(opts.tempo ? { tempo: opts.tempo } : {}) });
         return await finishScore(ctx, parsed, source, input.title ?? title, (song) => {
           // the reader's notes are an estimate: its own notes first, then the score import's (reworded);
           // no tempo given or found: it plays at the default, say so
-          const tempoNote = song.tempo.from === 'default' ? [NO_TEMPO_READ_WARNING] : [];
+          const tempoNote = song.tempo.from === 'default' ? [NO_TEMPO_READ_WARNING] : changes ? [tempoChangesNote(changes)] : [];
           song.transcription.warnings = [...result.warnings, ...tempoNote, ...readScoreWarnings(song.transcription.warnings)];
           song.transcription.processingMs = Math.round(result.stats.ms);
         });
       } catch (err) {
         return fail(ctx, err, {
-          retry: () => get().importSheet(input, { lowMemory: opts.lowMemory, tempo: opts.tempo }),
+          // (goes on after the pages read so far)
+          retry: () => get().importSheet(input, { lowMemory: opts.lowMemory, tempo: opts.tempo, noTempo: opts.noTempo, done }),
         });
       } finally {
-        for (const b of bitmaps) b.close();
+        void pdf?.close();
       }
     },
 
@@ -1942,7 +1965,7 @@ export const useImport = create<ImportState>((set, get) => {
         // the tab most likely ran out of memory (interruptedNotice says so): once more in the low-memory mode (a
         // second crash in that mode is not offered again)
         const tempo = validImportTempo(sheet.tempo);
-        const again = { pendingId: rec.id, lowMemory: true, ...(tempo ? { tempo } : {}) };
+        const again = { pendingId: rec.id, lowMemory: true, ...(tempo ? { tempo } : {}), ...(sheet.noTempo ? { noTempo: true } : {}) };
         if (sheet.kind === 'pdf') return get().importSheet({ kind: 'pdf', file: rec.blob, fileName, pages: sheet.pages, title: rec.title }, again);
         const photos: SheetPhoto[] = sheet.photos.map((p) => ({ blob: p.blob, name: p.name, quad: p.quad && p.quad.length === 4 ? (p.quad as Quad) : null }));
         return get().importSheet({ kind: 'photo', photos, fileName, title: rec.title }, again);

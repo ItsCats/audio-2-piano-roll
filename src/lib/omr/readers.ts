@@ -34,6 +34,10 @@ export function readerFacts(s: { downloadMB: number; estSecondsPerPage: number }
 export const NO_TEMPO_READ_WARNING =
   'No tempo mark was found on the page, so this plays at ♩ = 120. Set the tempo printed on your page in the Studio: Notes tab, Tempo.';
 
+/** Said about a song whose pages have tempo changes: they were read too, and are worth a look. */
+export const tempoChangesNote = (n: number): string =>
+  n === 1 ? 'One tempo change printed on the page was read too. Check it on the sheet music.' : `${n} tempo changes printed on the page were read too. Check them on the sheet music.`;
+
 /** Browsers that used the old Quick reader still keep its 24 MB: let go of it (main.tsx, once the page is idle). */
 export async function dropOldReaderCache(): Promise<void> {
   try {

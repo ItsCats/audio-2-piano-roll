@@ -4,7 +4,7 @@
  * header on /models/homr/*.bin).
  *
  *   npm run build            (or: npx vite build --outDir DIR)
- *   node tests/e2e/sheet-reader.mjs --dist dist [--port 5398] [--shots DIR] [--only desktop|iphone]
+ *   node tests/e2e/sheet-reader.mjs --dist dist [--port 5398] [--shots DIR] [--only desktop|iphone|long]
  *
  * The test material is made here: the built-in demo (Bach's Prelude in C major, public domain) exported by the
  * app as a "Sheet music PDF", and its first page rendered to a PNG with pdf.js. The answer key is the demo's own
@@ -15,7 +15,9 @@
  * from the cache the second time); a crash during a read is offered again and reads the kept PDF.
  * iPhone 14 (screen size and user agent only: the browser is still Chromium on this computer): the memory note,
  * and the page image read in the reader's low-memory mode.
- * Both: cross-origin isolated, no CSP violations, no console errors, no sideways scroll.
+ * long (iPhone 14): a PDF of six page pictures (the demo's three pages, twice) is read in one go; the page is
+ * closed after two of them, and "Try again" goes on with the third.
+ * All: cross-origin isolated, no CSP violations, no console errors, no sideways scroll.
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -172,6 +174,32 @@ async function readUntilStudio(page, { shotName } = {}) {
   return { seen: [...seen], s: Math.round((Date.now() - t0) / 1000) };
 }
 
+/** A PDF whose pages are these JPEG pictures (as a scanner app makes them). */
+function imagePdf(jpegs) {
+  const parts = ['%PDF-1.4\n'];
+  const at = [];
+  let size = Buffer.byteLength(parts[0]);
+  const add = (...bufs) => bufs.forEach((b) => (parts.push(b), (size += Buffer.byteLength(b))));
+  const obj = (n, body, stream) => {
+    at[n] = size;
+    add(`${n} 0 obj\n${body}\n`);
+    if (stream) add('stream\n', stream, '\nendstream\n');
+    add('endobj\n');
+  };
+  obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2, `<< /Type /Pages /Count ${jpegs.length} /Kids [${jpegs.map((_, i) => `${3 + 3 * i} 0 R`).join(' ')}] >>`);
+  jpegs.forEach(({ data, w, h }, i) => {
+    const n = 3 + 3 * i;
+    const draw = Buffer.from('q 595 0 0 842 0 0 cm /P Do Q');
+    obj(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${n + 1} 0 R /Resources << /XObject << /P ${n + 2} 0 R >> >> >>`);
+    obj(n + 1, `<< /Length ${draw.length} >>`, draw);
+    obj(n + 2, `<< /Type /XObject /Subtype /Image /Width ${w} /Height ${h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${data.length} >>`, data);
+  });
+  const xref = size;
+  add(`xref\n0 ${at.length}\n0000000000 65535 f \n${at.slice(1).map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${at.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return Buffer.concat(parts.map((b) => Buffer.from(b)));
+}
+
 async function openTab(page) {
   await page.goto(base + '/import?tab=midi');
   await page.getByTestId('sheet-reader-note').waitFor();
@@ -226,22 +254,30 @@ try {
       return route.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(path.join(pdfjs, path.basename(u.pathname))) });
     });
     await r.goto('http://render.test/');
-    const png = await r.evaluate(async () => {
+    const { png, jpegs } = await r.evaluate(async () => {
       const lib = await import('http://render.test/pdf.min.mjs');
       lib.GlobalWorkerOptions.workerSrc = 'http://render.test/pdf.worker.min.mjs';
       const doc = await lib.getDocument({ url: 'http://render.test/doc.pdf' }).promise;
-      const p = await doc.getPage(1);
-      const v1 = p.getViewport({ scale: 1 });
-      const vp = p.getViewport({ scale: 1654 / v1.width });
-      const c = document.createElement('canvas');
-      c.width = Math.round(vp.width);
-      c.height = Math.round(vp.height);
-      const g = c.getContext('2d');
-      g.fillStyle = '#fff';
-      g.fillRect(0, 0, c.width, c.height);
-      await p.render({ canvasContext: g, canvas: c, viewport: vp }).promise;
-      return c.toDataURL('image/png');
+      const out = { png: '', jpegs: [] };
+      for (let n = 1; n <= doc.numPages; n++) {
+        const p = await doc.getPage(n);
+        const v1 = p.getViewport({ scale: 1 });
+        const vp = p.getViewport({ scale: 1654 / v1.width });
+        const c = document.createElement('canvas');
+        c.width = Math.round(vp.width);
+        c.height = Math.round(vp.height);
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff';
+        g.fillRect(0, 0, c.width, c.height);
+        await p.render({ canvasContext: g, canvas: c, viewport: vp }).promise;
+        if (n === 1) out.png = c.toDataURL('image/png');
+        out.jpegs.push({ url: c.toDataURL('image/jpeg', 0.9), w: c.width, h: c.height });
+      }
+      return out;
     });
+    const three = jpegs.map((j) => ({ data: Buffer.from(j.url.split(',')[1], 'base64'), w: j.w, h: j.h }));
+    files.long = path.join(shots, 'scan-of-six-pages.pdf');
+    fs.writeFileSync(files.long, imagePdf([...three, ...three]));
     files.png = path.join(shots, 'demo-prelude-p1.png');
     fs.writeFileSync(files.png, Buffer.from(png.split(',')[1], 'base64'));
     check('page 1 rendered as a clean page image', fs.statSync(files.png).size > 20000, { bytes: fs.statSync(files.png).size });
@@ -323,6 +359,64 @@ try {
     const csp = await page.evaluate(() => window.__csp);
     check(`${dev}: no CSP violations`, !csp.length, csp);
     check(`${dev}: no console errors`, !errors.length, errors);
+    await ctx.close();
+  }
+  // ---------------------------------------------------------------- iPhone 14, a long piece
+  if (!only || only === 'long') {
+    const dev = 'long';
+    const { page, errors, ctx } = await newPage(DEVICES.iphone);
+    await openTab(page);
+    await dropInput(page).setInputFiles(files.long);
+    await page.waitForSelector('[data-testid="pdf-pages"] button[aria-label="Page 6"] img', { timeout: 60000 });
+    const chosen = await page.locator('[data-testid="pdf-pages"] button[aria-pressed="true"]').count();
+    check(`${dev}: a phone takes all six pages, without a limit note`, chosen === 6 && !/pages at a time/.test(await page.getByTestId('pdf-pages').textContent()), { chosen });
+    await shot(page, 'long-pages', true);
+    await page.getByRole('button', { name: 'Read 6 pages' }).click();
+    const text = () => cardText(page).catch(() => '');
+    /** every "page N" the card names, until `stop` */
+    const watch = async (stop) => {
+      const named = new Set();
+      for (const t0 = Date.now(); Date.now() - t0 < 10 * 60_000; await page.waitForTimeout(150)) {
+        const t = await text();
+        if (/Import failed/.test(t)) throw new Error(`import failed: ${t.slice(0, 300)}`);
+        const m = t.match(/page (\d+) of 6/);
+        if (m) named.add(+m[1]);
+        if (await stop(t)) return [...named];
+      }
+      throw new Error('reading timed out');
+    };
+    await watch((t) => /Reading page 3 of 6, line 1/.test(t));
+    await shot(page, 'long-reading');
+    page.once('dialog', (d) => void d.accept());
+    await page.reload();
+    await page.getByText('Your last import didn’t finish').waitFor({ timeout: 20000 });
+    const notice = await page.getByText(/of 6 pages are done/).textContent({ timeout: 5000 }).catch(() => '');
+    check(`${dev}: after the page was closed, it says how far it got`, /2 of 6 pages are done\. Try again goes on from there/.test(notice), notice);
+    await shot(page, 'long-notice');
+    await page.getByRole('button', { name: 'Try again' }).click();
+    const named = await watch(() => /\/studio\//.test(page.url()));
+    check(`${dev}: goes on with the third page`, named[0] === 3 && !named.includes(1) && !named.includes(2), { named });
+    const song = (await songs(page))[0];
+    // the demo twice, the second time after the first's last bar
+    const bars = Math.round(Math.max(...files.demo.map((n) => n.onset)) / 4 + 0.5);
+    const twice = [...files.demo, ...files.demo.map((n) => ({ ...n, onset: n.onset + 4 * bars }))];
+    const G = groups(twice);
+    const P = groups(song.notes);
+    const count = (g) => g.reduce((a, x) => a + x[1].size, 0);
+    const f1 = Math.round(((2 * alignedHits(G, P)) / (count(G) + count(P))) * 1000) / 1000;
+    check(`${dev}: all six pages are in the song, notes F1 >= 0.95`, f1 >= 0.95 && song.source.pages === 6, { f1, truth: count(G), read: count(P), pages: song.source.pages });
+    const left = await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const r = indexedDB.open('pianovision');
+          r.onsuccess = () => (r.result.transaction('pending').objectStore('pending').getAllKeys().onsuccess = (e) => resolve(e.target.result));
+        }),
+    );
+    check(`${dev}: nothing of the unfinished import is left`, !left.length, left);
+    const csp = await page.evaluate(() => window.__csp);
+    check(`${dev}: no CSP violations`, !csp.length, csp);
+    check(`${dev}: no console errors`, !errors.length, errors);
+    await shot(page, 'long-studio');
     await ctx.close();
   }
   check('no duplicate headers from netlify.toml', !/DUPLICATE/.test(serverLog), serverLog.slice(0, 300));

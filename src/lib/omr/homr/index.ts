@@ -18,16 +18,16 @@
 import { isMemoryConstrained, isPhoneOrTablet, pageDeviceInfo, type DeviceInfo } from '../../transcription/backendChoice';
 import { wasmThreads } from '../../isolation';
 import { HOMR_MODELS } from './manifest';
-import { homrDownloadBytes, homrReaderSupport, MAX_PAGES, MAX_PAGES_PHONE } from './support';
+import { homrDownloadBytes, homrReaderSupport, MAX_PAGES } from './support';
 import { fitSize, MAX_INPUT_SIDE, shrinkPixels } from './page';
 import { READER_STOPPED_MESSAGE } from './protocol';
 import { gpuForcedOn, gpuTurnedOff, markGpuStuck, readerDebug } from './flags';
-import type { HomrModelSpec, HomrPageResult, ModelFile, PageInput, Quad, RunStats, Stage, WorkerRequest, WorkerResponse } from './protocol';
+import type { HomrModelSpec, HomrPageResult, ModelFile, PageInput, Quad, ReadPage, RunStats, Stage, WorkerRequest, WorkerResponse } from './protocol';
 
-export type { HomrModelSpec, HomrPageResult, Quad, RunStats, Stage } from './protocol';
+export type { HomrModelSpec, HomrPageResult, Quad, ReadPage, RunStats, Stage } from './protocol';
 export { MAX_INPUT_SIDE } from './page';
 export { HOMR_GPU_KEY, READER_DEBUG_KEY, readerDebug } from './flags';
-export { estimateSecondsPerPage, HOMR_EXTRA_MB, HOMR_EXTRA_MB_LOW, homrDownloadBytes, homrReaderSupport, MAX_PAGES, MAX_PAGES_PHONE, PHONE_SLOWDOWN, type ReaderSupport } from './support';
+export { estimateSecondsPerPage, HOMR_EXTRA_MB, HOMR_EXTRA_MB_LOW, homrDownloadBytes, homrReaderSupport, MAX_PAGES, PHONE_SLOWDOWN, type ReaderSupport } from './support';
 
 /** An 8-bit gray image (the SMT reader's Gray: w, h, d). */
 export interface GrayImage {
@@ -40,7 +40,11 @@ export type PageSource = ImageBitmap | ImageData | GrayImage | HTMLCanvasElement
 
 /** One page to read; for photos optionally the page corners (in the source's pixels) from the corner screen. */
 export interface HomrPage {
-  image: PageSource;
+  /**
+   * the picture, or a function that makes it when its turn comes (a page ahead, while the one before is read),
+   * so a long piece never has all its pages in memory; a picture made by it is closed once it is read
+   */
+  image: PageSource | (() => Promise<PageSource>);
   quad?: Quad | null;
 }
 
@@ -89,6 +93,10 @@ export interface ReadOptions {
   gpu?: boolean;
   /** what the worker is doing, step by step (only with ?debug=reader, see flags.ts; or when given here) */
   onLog?: (text: string) => void;
+  /** pages (by index) read before, in an import that stopped: not read again */
+  done?: ReadonlyMap<number, ReadPage>;
+  /** a page was read: keep it to go on from there after a stop */
+  onPageRead?: (index: number, page: ReadPage) => void;
   /** a run on the graphics chip that sends nothing for this long is stopped and run again on the CPU (default GPU_STALL_MS) */
   gpuStallMs?: number;
 }
@@ -114,7 +122,9 @@ export interface ReadResult {
 }
 
 /** Thrown with a message meant for the user (nothing found, unsupported browser). */
-export class SheetReadError extends Error {}
+export class SheetReadError extends Error {
+  override name = 'SheetReadError';
+}
 
 export const ENGINE_ID = 'homr';
 /** How long an idle worker keeps its loaded models (desktops). */
@@ -238,8 +248,11 @@ const scaleQuad = (q: Quad | null | undefined, s: number): Quad | null => (q ? (
 export function workerError(message: string, plain: boolean): SheetReadError {
   if (plain && message) return new SheetReadError(message);
   console.warn('[homr reader]', message);
-  return new SheetReadError(READER_STOPPED_MESSAGE);
+  return new ReaderStopped(READER_STOPPED_MESSAGE);
 }
+
+/** The reader itself stopped (most likely out of memory): a fresh one can go on with the pages left. */
+class ReaderStopped extends SheetReadError {}
 
 /** one job at a time: a second call waits (two workers would hold the models twice) */
 let queue: Promise<unknown> = Promise.resolve();
@@ -250,9 +263,8 @@ let queue: Promise<unknown> = Promise.resolve();
  */
 export async function readSheetImages(pages: HomrPage[], opts: ReadOptions = {}): Promise<ReadResult> {
   const device = pageDeviceInfo() ?? { ua: '' };
-  const max = isPhoneOrTablet(device) ? MAX_PAGES_PHONE : MAX_PAGES;
   if (!pages.length) throw new SheetReadError('No pages to read.');
-  if (pages.length > max) throw new SheetReadError(`Please choose at most ${max} pages at a time${max < MAX_PAGES ? ' on a phone or tablet' : ''}.`);
+  if (pages.length > MAX_PAGES) throw new SheetReadError(`Please choose at most ${MAX_PAGES} pages at a time.`);
   if (opts.signal?.aborted) throw abortError();
   const prev = queue;
   let done!: () => void;
@@ -287,18 +299,36 @@ async function readNow(pages: HomrPage[], opts: ReadOptions, constrained: boolea
     console.info(`[sheet reader] ${text}`);
     opts.onLog?.(text);
   };
-  let r: JobResult;
-  try {
-    r = await runJob(pages, opts, { threads, release, lowMemory, gpu, model, debug, log });
-  } catch (err) {
-    if (!(err instanceof GpuStalled)) throw err;
-    // the graphics chip never answered: the CPU from now on (also for the next jobs on this device)
-    markGpuStuck();
-    log('the graphics chip did not answer: reading again on the CPU');
-    r = await runJob(pages, opts, { threads, release, lowMemory, gpu: false, model, debug, log });
-    r.stats = { ...r.stats, gpuError: r.stats.gpuError ?? `no answer for ${Math.round((opts.gpuStallMs ?? GPU_STALL_MS) / 1000)} s on the graphics chip` };
+  // the pages read so far, also in a run that stopped: the next run goes on after them
+  const done = new Map(opts.done);
+  const keep: ReadOptions = {
+    ...opts,
+    done,
+    onPageRead: (i, page) => {
+      done.set(i, page);
+      opts.onPageRead?.(i, page);
+    },
+  };
+  let useGpu = gpu;
+  for (;;) {
+    const before = done.size;
+    try {
+      const r = await runJob(pages, keep, { threads, release, lowMemory, gpu: useGpu, model, debug, log });
+      if (useGpu !== gpu) r.stats = { ...r.stats, gpuError: r.stats.gpuError ?? `no answer for ${Math.round((opts.gpuStallMs ?? GPU_STALL_MS) / 1000)} s on the graphics chip` };
+      return assemble(r, n, performance.now() - t0);
+    } catch (err) {
+      if (err instanceof GpuStalled) {
+        // the graphics chip never answered: the CPU from now on (also for the next jobs on this device)
+        markGpuStuck();
+        log('the graphics chip did not answer: reading again on the CPU');
+        useGpu = false;
+      } else if (err instanceof ReaderStopped && done.size > before) {
+        // it stopped later in the piece: a fresh reader (with its memory back) goes on with the next page;
+        // one that stops before reading a single page is not tried again
+        log(`job stopped: ${done.size}/${n}`);
+      } else throw err;
+    }
   }
-  return assemble(r, n, performance.now() - t0);
 }
 
 type JobResult = { musicXml: string; pages: HomrPageResult[]; stats: RunStats };
@@ -319,6 +349,26 @@ interface JobSetup {
 function runJob(pages: HomrPage[], opts: ReadOptions, { threads, release, lowMemory, gpu, model, debug, log }: JobSetup): Promise<JobResult> {
   const jobId = nextJob++;
   const n = pages.length;
+  /** the next page's picture, made while the worker reads the one before */
+  let ahead: { index: number; image: Promise<PageSource> } | null = null;
+  const picture = (i: number): Promise<PageSource> => {
+    const src = pages[i].image;
+    if (typeof src !== 'function') return Promise.resolve(src);
+    const made = ahead?.index === i ? ahead.image : src();
+    ahead = null;
+    return made;
+  };
+  const drop = (i: number, image: PageSource) => {
+    if (typeof pages[i].image === 'function' && typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap) image.close();
+  };
+  const prepareAfter = (i: number) => {
+    let next = i + 1;
+    while (opts.done?.has(next)) next++;
+    const src = pages[next]?.image;
+    if (typeof src !== 'function') return;
+    ahead = { index: next, image: src() };
+    ahead.image.catch(() => undefined); // (said when its turn comes)
+  };
   return new Promise<JobResult>((resolve, reject) => {
     const worker = takeWorker(threads, gpu);
     log(`job ${jobId}: ${threads} thread${threads > 1 ? 's' : ''}${lowMemory ? ', low memory' : ''}, graphics chip ${gpu ? 'on' : 'off'}`);
@@ -344,6 +394,11 @@ function runJob(pages: HomrPage[], opts: ReadOptions, { threads, release, lowMem
       worker.onmessage = null;
       worker.onerror = null;
       opts.signal?.removeEventListener('abort', onAbort);
+      if (ahead) {
+        const { index, image } = ahead;
+        ahead = null;
+        void image.then((im) => drop(index, im)).catch(() => undefined);
+      }
       if (keep && !release) parkWorker(worker, threads, gpu);
       else worker.terminate();
     };
@@ -363,19 +418,27 @@ function runJob(pages: HomrPage[], opts: ReadOptions, { threads, release, lowMem
         return;
       }
       if (m.type === 'need-page') {
-        let px: ReturnType<typeof pagePixels>;
+        const i = m.index;
         const tp = performance.now();
-        try {
-          px = pagePixels(pages[m.index].image);
-          log(`page ${m.index + 1} prepared here: ${px.w}×${px.h} in ${Math.round(performance.now() - tp)} ms`);
-        } catch (err) {
-          finish(false);
-          reject(err instanceof SheetReadError ? err : new SheetReadError('This image could not be read.'));
-          return;
-        }
-        const { scale, ...pix } = px;
-        const msg: WorkerRequest = { type: 'page', jobId, index: m.index, page: { ...pix, quad: scaleQuad(pages[m.index].quad, scale) } };
-        worker.postMessage(msg, [pix.data.buffer]);
+        picture(i)
+          .then((image) => {
+            if (settled) return drop(i, image);
+            const { scale, ...pix } = pagePixels(image);
+            drop(i, image);
+            log(`page ${i + 1} prepared here: ${pix.w}×${pix.h} in ${Math.round(performance.now() - tp)} ms`);
+            lastHeard = performance.now();
+            const msg: WorkerRequest = { type: 'page', jobId, index: i, page: { ...pix, quad: scaleQuad(pages[i].quad, scale) } };
+            worker.postMessage(msg, [pix.data.buffer]);
+            prepareAfter(i);
+          })
+          .catch((err: unknown) => {
+            if (settled) return;
+            finish(false);
+            // (messages written for the user: this reader's, or the one that opens PDFs and photos)
+            reject(['SheetReadError', 'AbortError'].includes((err as Error)?.name) ? err : new SheetReadError('This image could not be read.'));
+          });
+      } else if (m.type === 'page-read') {
+        opts.onPageRead?.(m.index, m.page);
       } else if (m.type === 'progress') {
         if (m.stage === 'loading-model') {
           show({ stage: m.stage, progress: 0.15 * m.progress, loaded: m.loaded ?? 0, total: m.total ?? 0 });
@@ -398,7 +461,7 @@ function runJob(pages: HomrPage[], opts: ReadOptions, { threads, release, lowMem
       finish(false);
       reject(workerError(e.message || 'worker error', false));
     };
-    const req: WorkerRequest = { type: 'run', jobId, pageCount: n, model, threads, release, lowMemory, gpu, title: opts.title, ...(debug ? { debug } : {}) };
+    const req: WorkerRequest = { type: 'run', jobId, pageCount: n, model, threads, release, lowMemory, gpu, title: opts.title, ...(debug ? { debug } : {}), ...(opts.done?.size ? { done: [...opts.done].map(([index, page]) => ({ index, page })) } : {}) };
     worker.postMessage(req);
   });
 }

@@ -4,6 +4,8 @@
  * A minimal element tree (the parts of Python's xml.etree.ElementTree homr's MusicXML writer and
  * the page merging use), serialised like ElementTree.tostring.
  */
+import type { PlainEl } from './protocol';
+
 export class El {
   attrs: [string, string][] = [];
   children: El[] = [];
@@ -90,6 +92,20 @@ export class El {
     if (!this.children.length && (this.text === null || this.text === '')) return `<${this.tag}${a} />`;
     return `<${this.tag}${a}>${this.text ? esc(this.text) : ''}${this.children.map((c) => c.toString()).join('')}</${this.tag}>`;
   }
+}
+
+/** An element kept as plain data (posted to the page, stored), as an El again. */
+export function reviveEl(p: PlainEl): El {
+  const e = new El(p.tag);
+  e.attrs = p.attrs.map(([k, v]) => [k, v]);
+  e.text = p.text;
+  e.children = p.children.map(reviveEl);
+  return e;
+}
+
+/** An El as plain data. */
+export function plainEl(e: El): PlainEl {
+  return { tag: e.tag, attrs: e.attrs.map(([k, v]) => [k, v]), text: e.text, children: e.children.map(plainEl) };
 }
 
 /** Parse our own serialisation back (the page merging works on the pages' trees; DOMParser where available). */

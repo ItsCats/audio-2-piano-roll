@@ -14,6 +14,8 @@ export interface Toast {
   body?: string;
   /** buttons under the text (a toast with actions stays until one is used or it is closed) */
   actions?: ToastAction[];
+  /** higher up, above the Studio's play controls */
+  high?: boolean;
 }
 
 interface ToastState {

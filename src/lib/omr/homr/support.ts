@@ -10,10 +10,12 @@ import { wasmThreads } from '../../isolation';
 import { aboutTime } from '../readers';
 import { HOMR_MODELS } from './manifest';
 
-/** Most pages read in one go. */
-export const MAX_PAGES = 20;
-/** Most pages in one go on a phone or tablet (2–4.5 minutes each there). */
-export const MAX_PAGES_PHONE = 5;
+/**
+ * Most pages read in one go, on every device. It is about the wait, not about memory: only the page being
+ * read and the next one are in memory, and the reader needs no more for the 12th page than for the 2nd
+ * (measured 2027-01-02, low-memory mode, headless Chromium).
+ */
+export const MAX_PAGES = 30;
 /**
  * Extra browser memory while reading, MB (desktops: all three networks kept loaded). Measured
  * 2026-11-13 in headless Chromium on a production build (public/models/homr/README.md): the whole
@@ -88,7 +90,7 @@ export function homrReaderSupport(deviceIn?: DeviceInfo | string, threadsIn?: nu
     estSecondsPerPage: estimateSecondsPerPage(threads, phone),
     threads,
     phone,
-    maxPages: phone ? MAX_PAGES_PHONE : MAX_PAGES,
+    maxPages: MAX_PAGES,
   };
   if (!(env.worker ?? typeof Worker !== 'undefined')) return { ...base, available: false, recommended: false, reason: 'This browser cannot run the sheet-music reader (no Web Worker support).' };
   if (!(env.simd ?? hasSimd())) return { ...base, available: false, recommended: false, reason: 'This browser is too old for the sheet-music reader (it needs WebAssembly SIMD).' };
@@ -98,7 +100,7 @@ export function homrReaderSupport(deviceIn?: DeviceInfo | string, threadsIn?: nu
       available: true,
       recommended: false,
       reason: phone
-        ? `Reading sheet music on a phone takes ${aboutTime(base.estSecondsPerPage)} per page (at most ${MAX_PAGES_PHONE} pages at a time) and needs about ${base.memoryMB} MB of memory. Close other apps and tabs first.`
+        ? `Reading sheet music on a phone takes ${aboutTime(base.estSecondsPerPage)} per page and needs about ${base.memoryMB} MB of memory. Close other apps and tabs first.`
         : `This device reports little memory; reading sheet music needs about ${base.memoryMB} MB.`,
     };
   }

@@ -9,7 +9,7 @@
  * Derived from homr (AGPL-3.0, Copyright the homr contributors, https://github.com/liebharc/homr).
  */
 import { createBoundingEllipses, createRotatedBoundingBoxes, type RotatedBoundingBox } from './boxes';
-import { dilate, structuringElement, threshold, type Img } from './cv';
+import { dilate, structuringElement, threshold, toGray, type Img } from './cv';
 import { median, MultiStaff, type Staff } from './model';
 import { generateXml, joinPages } from './musicxml';
 import { applyMask, argmaxClasses, autocrop, extractPatch, masksFromClasses, noiseMask, PatchMerger, patchOrigins, preprocess, resizeToTarget, WIN, type Predictions } from './preprocess';
@@ -21,7 +21,8 @@ import { restoreUnmarkedTriplets } from './triplets';
 import { EncodedSymbol, isUpperOrNoPosition, removeDuplicatedSymbols, VOCAB } from './vocabulary';
 import { serialize, type El } from './xml';
 import { MAX_ASPECT, rotate90 } from './page';
-import type { PageErrorKind } from './protocol';
+import type { PageErrorKind, PagePlaces, TempoSpot } from './protocol';
+import { onPage, systemPlaces, tempoSpots } from './tempoSpots';
 
 /** Token ids of one decoder step (rhythm, pitch, lift, articulation, slur, position). */
 export type TokenIds = [number, number, number, number, number, number];
@@ -161,6 +162,9 @@ export interface PageResult {
   /** the page's MusicXML tree */
   xml: El;
   clefSides: { left: number; right: number };
+  /** for tempo changes (not in homr): where the systems are on `page`, and the spots that look like a metronome mark */
+  places?: PagePlaces;
+  tempoSpots?: TempoSpot[];
 }
 
 export interface FoundSystems {
@@ -256,7 +260,21 @@ export async function readPage(page: Img, infer: HomrInfer, opts: ReadPageOption
   checkAbort(opts.signal);
 
   const voices = await parseStaffs(found.multi, pre, infer, opts);
-  return { voices, staffs: found.staffs.length, systems: found.multi.length, xml: generateXml(voices), clefSides: found.clefSides };
+  const xml = generateXml(voices);
+  const scale = resized.w / cropped.image.w;
+  let tempo: Pick<PageResult, 'places' | 'tempoSpots'> = {};
+  try {
+    const gray = toGray(resized);
+    const at = systemPlaces(gray, found.multi, xml);
+    if (at) {
+      const X = (v: number) => Math.round(v / scale);
+      const spots = tempoSpots(gray, at).map((s) => ({ ...s, x: X(s.x) + cropped.x, y: X(s.y) + cropped.y }));
+      tempo = { places: onPage(at, page, scale, cropped.x, cropped.y), ...(spots.length ? { tempoSpots: spots } : {}) };
+    }
+  } catch {
+    /* only the tempo changes are missing then */
+  }
+  return { voices, staffs: found.staffs.length, systems: found.multi.length, xml, clefSides: found.clefSides, ...tempo };
 }
 
 /**

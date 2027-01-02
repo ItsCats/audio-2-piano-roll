@@ -62,6 +62,27 @@ export interface RunRequest {
   /** send LogMessages (what the worker is doing; ?debug=reader, flags.ts) */
   debug?: boolean;
   title?: string;
+  /** pages read before (an import that goes on after a stop): not asked for and not read again */
+  done?: DonePage[];
+}
+
+/** An element of a page's MusicXML as plain data (xml.ts El without its methods), to post and to store. */
+export interface PlainEl {
+  tag: string;
+  attrs: [string, string][];
+  text: string | null;
+  children: PlainEl[];
+}
+
+/** What reading one page gave: its music (null: none found) and its facts. */
+export interface ReadPage {
+  xml: PlainEl | null;
+  result: HomrPageResult;
+}
+
+export interface DonePage {
+  index: number;
+  page: ReadPage;
 }
 
 export interface PageMessage {
@@ -93,6 +114,38 @@ export interface ProgressMessage {
   lines?: number;
 }
 
+/** A system (line of music) on its page, in the page picture's pixels. */
+export interface SystemPlace {
+  /** of its staff lines */
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+  /** the distance between two staff lines */
+  unit: number;
+  /** the bar lines inside it, left to right */
+  bars: number[];
+  /** the bars read on it: the first one's index on the page, and how many */
+  first: number;
+  count: number;
+}
+
+export interface PagePlaces {
+  /** the page picture's size */
+  w: number;
+  h: number;
+  systems: SystemPlace[];
+}
+
+/** A spot that looks like "= 85": where its text starts (the page picture's pixels), and its figures as a gray picture. */
+export interface TempoSpot {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  d: Uint8Array;
+}
+
 export interface HomrPageResult {
   /** staffs found (a grand staff counts as two) */
   staves: number;
@@ -104,6 +157,11 @@ export interface HomrPageResult {
   errorKind?: PageErrorKind;
   /** the page was read turned by this many degrees (it was sideways) */
   rotated?: number;
+  /** bars read on the page */
+  bars?: number;
+  /** for tempo changes: where the systems are, and the spots that look like a metronome mark */
+  places?: PagePlaces;
+  tempoSpots?: TempoSpot[];
   ms: number;
 }
 
@@ -158,6 +216,12 @@ export class PlainError extends Error {
 export const READER_STOPPED_MESSAGE =
   'The sheet-music reader stopped, most likely because it ran out of memory. Close other tabs and apps, or read fewer pages, and try again.';
 
+/** A page is read: the import keeps it, so a stop later in the piece doesn't lose it. */
+export interface PageReadMessage extends DonePage {
+  type: 'page-read';
+  jobId: number;
+}
+
 export interface NeedPageMessage {
   type: 'need-page';
   jobId: number;
@@ -171,7 +235,7 @@ export interface LogMessage {
   text: string;
 }
 
-export type WorkerResponse = ProgressMessage | ResultMessage | ErrorMessage | NeedPageMessage | LogMessage;
+export type WorkerResponse = ProgressMessage | ResultMessage | ErrorMessage | NeedPageMessage | PageReadMessage | LogMessage;
 
 /**
  * Plain-language error for a download that failed on the network (offline, a dropped mobile

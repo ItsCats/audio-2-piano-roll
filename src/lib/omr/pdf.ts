@@ -11,6 +11,7 @@ import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { grayFromRGBA, type Gray } from './image';
 import { tempoFromPageText, type PageTempo, type PageTextItem } from '../score/pageTempo';
 import { tempoFromImage } from './tempoOcr';
+import type { PageText } from './tempoMarks';
 
 /** Width a page is rendered at (the reader straightens pages to 1654 px; a little more keeps lines crisp). */
 export const PDF_RENDER_WIDTH = 2000;
@@ -73,6 +74,8 @@ export interface PdfDocument {
    * for a scanned page without text from its picture (tempoOcr.ts); null: none found
    */
   tempo(page: number): Promise<PageTempo | null>;
+  /** a page's text with its places (tempoMarks.ts); null: a scanned page without any */
+  text(page: number): Promise<PageText | null>;
   close(): Promise<void>;
 }
 
@@ -103,30 +106,33 @@ export async function openPdf(bytes: Uint8Array): Promise<PdfDocument> {
       canvas.width = canvas.height = 0;
     }
   };
+  const text = async (n: number): Promise<PageText | null> => {
+    if (closed) throw new DOMException('Closed', 'AbortError');
+    const page = await doc.getPage(n);
+    try {
+      const vp = page.getViewport({ scale: 1 });
+      const content = await page.getTextContent();
+      const items: PageTextItem[] = [];
+      for (const it of content.items) {
+        if (!('str' in it) || !it.str) continue;
+        const tr = it.transform as number[];
+        const [x, y] = vp.convertToViewportPoint(tr[4], tr[5]);
+        items.push({ str: it.str, x, y: vp.height - y, h: Math.abs(it.height || tr[3] || 0), ...(it.width > 0 ? { w: it.width } : {}) });
+      }
+      // a scanned page: no text, or only a few stray marks
+      return items.filter((it) => /[a-z0-9]/i.test(it.str)).length < OCR_MIN_TEXT_RUNS ? null : { w: vp.width, h: vp.height, items };
+    } finally {
+      page.cleanup();
+    }
+  };
   return {
     numPages: doc.numPages,
     render,
+    text,
     tempo: async (n) => {
-      if (closed) throw new DOMException('Closed', 'AbortError');
-      const page = await doc.getPage(n);
-      try {
-        const vp = page.getViewport({ scale: 1 });
-        const content = await page.getTextContent();
-        const items: PageTextItem[] = [];
-        for (const it of content.items) {
-          if (!('str' in it) || !it.str) continue;
-          const tr = it.transform as number[];
-          items.push({ str: it.str, x: tr[4], y: tr[5] - (vp.viewBox?.[1] ?? 0), h: Math.abs(it.height || tr[3] || 0) });
-        }
-        // a scanned page (no text, or only a few stray marks): read the top of its picture instead
-        if (items.filter((it) => /[a-z0-9]/i.test(it.str)).length < OCR_MIN_TEXT_RUNS) {
-          page.cleanup();
-          return await tempoFromImage(await render(n, OCR_RENDER_WIDTH));
-        }
-        return tempoFromPageText(items, vp.height);
-      } finally {
-        page.cleanup();
-      }
+      const t = await text(n);
+      // a scanned page: read the top of its picture instead
+      return t ? tempoFromPageText(t.items, t.h) : tempoFromImage(await render(n, OCR_RENDER_WIDTH));
     },
     close: async () => {
       if (closed) return;
@@ -141,33 +147,6 @@ export async function pdfPageCount(bytes: Uint8Array): Promise<number> {
   const doc = await openPdf(bytes);
   try {
     return doc.numPages;
-  } finally {
-    await doc.close();
-  }
-}
-
-export interface RenderPdfOptions {
-  /** 1-based page numbers to render (default: all, up to maxPages) */
-  pages?: number[];
-  maxPages?: number;
-  width?: number;
-  signal?: AbortSignal;
-  onPage?: (done: number, total: number) => void;
-}
-
-/** Renders PDF pages as gray images `width` pixels wide (white background). */
-export async function renderPdfPages(bytes: Uint8Array, opts: RenderPdfOptions = {}): Promise<Gray[]> {
-  const doc = await openPdf(bytes);
-  try {
-    const all = Array.from({ length: doc.numPages }, (_, i) => i + 1);
-    const list = (opts.pages ?? all).filter((p) => p >= 1 && p <= doc.numPages).slice(0, opts.maxPages ?? 20);
-    const out: Gray[] = [];
-    for (let i = 0; i < list.length; i++) {
-      if (opts.signal?.aborted) throw new DOMException('Canceled', 'AbortError');
-      out.push(await doc.render(list[i], opts.width));
-      opts.onPage?.(i + 1, list.length);
-    }
-    return out;
   } finally {
     await doc.close();
   }

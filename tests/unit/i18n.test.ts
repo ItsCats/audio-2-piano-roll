@@ -56,8 +56,13 @@ describe('addresses', () => {
 
   it('the address decides; a language picked by hand opens old links in it', () => {
     expect(pickLang('/ja/import', null, ['en'])).toEqual({ lang: 'ja' });
-    // never moved by itself: search engines and people who want English stay
-    expect(pickLang('/import', null, ['ja'])).toEqual({ lang: 'en' });
+    // a browser in Japanese opens the site in Japanese; others are asked first
+    expect(pickLang('/', null, ['ja-JP', 'en'])).toEqual({ lang: 'ja', go: '/ja/' });
+    expect(pickLang('/import', null, ['ja'])).toEqual({ lang: 'ja', go: '/ja/import' });
+    expect(pickLang('/import', null, ['de', 'ja'])).toEqual({ lang: 'en' });
+    // an English browser with Japanese further down stays, and so do search engines
+    expect(pickLang('/', null, ['en-US', 'ja'])).toEqual({ lang: 'en' });
+    expect(pickLang('/', null, ['en-US'])).toEqual({ lang: 'en' });
     expect(pickLang('/studio/1', 'ko', ['en'])).toEqual({ lang: 'ko', go: '/ko/studio/1' });
     expect(pickLang('/import', 'en', ['ja'])).toEqual({ lang: 'en' });
     // shared music has one address for everyone and opens in the reader's language; admin is English
