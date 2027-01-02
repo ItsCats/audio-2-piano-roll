@@ -18,7 +18,7 @@ export function Toaster({ className = 'right-4 bottom-20 md:bottom-4' }: { class
             key={t.id}
             role={t.actions?.length ? 'alertdialog' : undefined}
             aria-label={t.actions?.length ? say(t.title) : undefined}
-            className="panel animate-fade-in pointer-events-auto flex gap-3 px-4 py-3"
+            className={cn('panel animate-fade-in pointer-events-auto flex gap-3 px-4 py-3', t.high && 'mb-28 md:mb-20')}
           >
             <Icon size={18} className={cn('mt-0.5 shrink-0', tones[t.kind])} />
             <div className="min-w-0 flex-1">

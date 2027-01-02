@@ -104,15 +104,20 @@ export function chooseLang(l: Lang): void {
 /** Pages without a language in their address: shared sheet music opens in the reader's own; admin is English. */
 const ownPage = (path: string): boolean => /^\/(s|admin)(\/|$)/.test(path);
 
+/** Languages a browser set to them gets right away; the others are offered theirs in a bar at the top (Language.tsx). */
+const AT_ONCE: readonly Lang[] = ['ja'];
+
 /**
- * The language of this page load. `go`: the address to open instead (someone who picked Japanese opens an old link).
+ * The language of this page load. `go`: the address to open instead (someone who picked Japanese, or whose browser is
+ * in Japanese and who never picked a language, opens an English address; search engines read the page in English).
  */
 export function pickLang(path: string, chosen: Lang | null, wanted: readonly string[]): { lang: Lang; go?: string } {
   const here = langOfPath(path);
   if (here) return ownPage(withoutLang(path)) ? { lang: here, go: withoutLang(path) } : { lang: here };
   if (/^\/admin(\/|$)/.test(path)) return { lang: 'en' };
   if (ownPage(path)) return { lang: chosen ?? browserLang(wanted) ?? 'en' };
-  if (chosen && chosen !== 'en') return { lang: chosen, go: inLang(path, chosen) };
+  const own = chosen ?? AT_ONCE.find((l) => l === browserLang(wanted));
+  if (own && own !== 'en') return { lang: own, go: inLang(path, own) };
   return { lang: 'en' };
 }
 
