@@ -871,7 +871,7 @@
  "Choose Hard and the Sheet music view, then follow along on your printed page, line by line.": "어려움과 악보 보기를 선택한 다음, 인쇄된 페이지를 한 줄씩 따라가며 비교하세요.",
  "Look out for wrong rhythms (notes too long or too short), a missing sharp or flat, and notes in the wrong hand.": "틀린 리듬(너무 길거나 짧은 음), 빠진 샤프나 플랫, 다른 손에 들어간 음을 살펴보세요.",
  "Set the tempo": "템포 설정하기",
- "A tempo mark at the top of the page is read when one is found. If it plays too fast or too slow, type the tempo printed on your page (like ♩ = 72): every level, Hard included, then plays at it.": "페이지 위쪽에 빠르기표가 있으면 읽어 옵니다. 너무 빠르거나 느리게 연주되면 페이지에 인쇄된 템포(예: ♩ = 72)를 입력하세요. 그러면 어려움을 포함한 모든 난이도가 그 템포로 연주됩니다.",
+ "Tempo marks like ♩ = 72 are read where they are found, also later in the piece. If it plays too fast or too slow, type the tempo printed on your page (like ♩ = 72): every level, Hard included, then plays at it.": "♩ = 72 같은 빠르기표는 곡 중간에 나오는 것도 찾으면 읽어 옵니다. 너무 빠르거나 느리게 연주되면 페이지에 인쇄된 템포(예: ♩ = 72)를 입력하세요. 그러면 어려움을 포함한 모든 난이도가 그 템포로 연주됩니다.",
  "Fix mistakes in Edit mode": "편집 모드에서 오류 고치기",
  "Tap Edit (the pencil), then tap a note to select it.": "편집(연필)을 탭한 다음 노트를 탭해서 선택하세요.",
  "Drag a note to move it; drag its end to make it longer or shorter.": "노트를 드래그하면 이동하고, 끝을 드래그하면 길이가 바뀝니다.",

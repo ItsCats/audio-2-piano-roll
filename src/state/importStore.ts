@@ -49,7 +49,7 @@ import { COVER_STYLE_IDS, type CoverStyle, type Song, type SongSource } from '..
 import type { ImportTempo, ParsedScore, ScoreMeta } from '../lib/score';
 import type { PdfDocument, Quad } from '../lib/omr';
 import type { PageSource, ReadPage, ReadProgress } from '../lib/omr/homr';
-import { NO_TEMPO_READ_WARNING } from '../lib/omr/readers';
+import { NO_TEMPO_READ_WARNING, tempoChangesNote } from '../lib/omr/readers';
 import { toast } from './toastStore';
 import { holdReload } from '../lib/newVersion';
 import { useGuitarUi } from './guitarUi';
@@ -268,7 +268,7 @@ interface ImportState {
    * Read printed music from a PDF or photos (lib/omr/homr) and import it like a sheet-music file.
    */
   /** `tempo`: the starting tempo given on the import screen (typed, or found on the PDF page); the readers read none. */
-  importSheet: (input: SheetInput, opts?: { pendingId?: string; lowMemory?: boolean; tempo?: ImportTempo; done?: ReadonlyMap<number, ReadPage> }) => Promise<string | null>;
+  importSheet: (input: SheetInput, opts?: { pendingId?: string; lowMemory?: boolean; tempo?: ImportTempo; noTempo?: boolean; done?: ReadonlyMap<number, ReadPage> }) => Promise<string | null>;
   importAudioBlob: (
     blob: Blob,
     meta: { title: string; artist?: string; source: SongSource; separate?: boolean } & ImportRunOptions,
@@ -1705,6 +1705,7 @@ export const useImport = create<ImportState>((set, get) => {
           ...(opts.lowMemory ? { lowMemory: true } : {}),
           ...(done.size ? { had: done.size } : {}),
           ...(opts.tempo ? { tempo: opts.tempo } : {}),
+          ...(opts.noTempo ? { noTempo: true } : {}),
         };
         const first = input.kind === 'pdf' ? input.file : input.photos[0]?.blob;
         const size = input.kind === 'pdf' ? input.file.size : input.photos.reduce((a, p) => a + p.blob.size, 0);
@@ -1810,19 +1811,24 @@ export const useImport = create<ImportState>((set, get) => {
         if (signal.aborted) return null;
         // 3. the MusicXML goes through the normal score import
         update({ stage: 'arranging', progress: null, detail: 'Building arrangements' });
+        const doc = pdf as PdfDocument | null;
+        // (not when the tempo found was deleted by hand on the import screen: then it starts at the default)
+        const marks = opts.noTempo ? [] : await omr.tempoMarks(result.pageInfo, doc && input.kind === 'pdf' ? (i) => doc.text(input.pages[i]) : undefined, opts.tempo).catch(() => []);
+        const changes = marks.filter((m) => m.bar > 0 || m.at > 0).length;
+        if (signal.aborted) return null;
         const { importMusicXml } = await import('../lib/score');
-        const parsed = importMusicXml(result.musicXml, { fileName, ...(opts.tempo ? { tempo: opts.tempo } : {}) });
+        const parsed = importMusicXml(result.musicXml, { fileName, tempoMarks: marks, ...(opts.tempo ? { tempo: opts.tempo } : {}) });
         return await finishScore(ctx, parsed, source, input.title ?? title, (song) => {
           // the reader's notes are an estimate: its own notes first, then the score import's (reworded);
           // no tempo given or found: it plays at the default, say so
-          const tempoNote = song.tempo.from === 'default' ? [NO_TEMPO_READ_WARNING] : [];
+          const tempoNote = song.tempo.from === 'default' ? [NO_TEMPO_READ_WARNING] : changes ? [tempoChangesNote(changes)] : [];
           song.transcription.warnings = [...result.warnings, ...tempoNote, ...readScoreWarnings(song.transcription.warnings)];
           song.transcription.processingMs = Math.round(result.stats.ms);
         });
       } catch (err) {
         return fail(ctx, err, {
           // (goes on after the pages read so far)
-          retry: () => get().importSheet(input, { lowMemory: opts.lowMemory, tempo: opts.tempo, done }),
+          retry: () => get().importSheet(input, { lowMemory: opts.lowMemory, tempo: opts.tempo, noTempo: opts.noTempo, done }),
         });
       } finally {
         void pdf?.close();
@@ -1959,7 +1965,7 @@ export const useImport = create<ImportState>((set, get) => {
         // the tab most likely ran out of memory (interruptedNotice says so): once more in the low-memory mode (a
         // second crash in that mode is not offered again)
         const tempo = validImportTempo(sheet.tempo);
-        const again = { pendingId: rec.id, lowMemory: true, ...(tempo ? { tempo } : {}) };
+        const again = { pendingId: rec.id, lowMemory: true, ...(tempo ? { tempo } : {}), ...(sheet.noTempo ? { noTempo: true } : {}) };
         if (sheet.kind === 'pdf') return get().importSheet({ kind: 'pdf', file: rec.blob, fileName, pages: sheet.pages, title: rec.title }, again);
         const photos: SheetPhoto[] = sheet.photos.map((p) => ({ blob: p.blob, name: p.name, quad: p.quad && p.quad.length === 4 ? (p.quad as Quad) : null }));
         return get().importSheet({ kind: 'photo', photos, fileName, title: rec.title }, again);

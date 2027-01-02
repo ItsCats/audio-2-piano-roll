@@ -220,6 +220,8 @@
  "about a minute": "約1分",
  "About {0}% of notes right · {1} MB download once · {2} per page": "音の約{0}%が正確 · 初回のみ{1} MBをダウンロード · 1ページあたり{2}",
  "No tempo mark was found on the page, so this plays at ♩ = 120. Set the tempo printed on your page in the Studio: Notes tab, Tempo.": "ページにテンポ記号が見つからなかったので、♩ = 120で再生します。印刷されたテンポは、スタジオの「ノート」タブの「テンポ」で設定してください。",
+ "One tempo change printed on the page was read too. Check it on the sheet music.": "ページに印刷されたテンポの変化も1か所読み取りました。楽譜で確認してください。",
+ "{0} tempo changes printed on the page were read too. Check them on the sheet music.": "ページに印刷されたテンポの変化も{0}か所読み取りました。楽譜で確認してください。",
  "This browser has no Web Worker support.": "このブラウザはWeb Workerに対応していません。",
  "This browser does not support WebAssembly SIMD, which the piano model needs.": "このブラウザは、ピアノモデルに必要なWebAssembly SIMDに対応していません。",
  "This device reports {0} GB of memory. The piano model needs about {1} MB of extra memory for a 4-minute piece (more for longer ones) and about a minute per minute of audio here, and the browser may reload the page if it runs out. Recordings over {2} minutes might not work on this device.": "この端末のメモリは{0} GBと報告されています。ピアノモデルには、4分の曲で約{1} MBの追加メモリが必要で（長い曲ではさらに多く）、この端末では音声1分につき約1分かかります。メモリが足りなくなると、ブラウザがページを再読み込みすることがあります。この端末では、{2}分を超える録音は動かない可能性があります。",

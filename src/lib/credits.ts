@@ -185,7 +185,7 @@ export const CREDITS: CreditGroup[] = [
       },
       {
         name: 'Tesseract OCR (tesseract.js)',
-        use: 'Reads the tempo mark (like “♩ = 105”) at the top of a photo, screenshot or scanned PDF page, so the import screen can fill in the tempo. Downloaded only when such a page is chosen (about 7 MB) and run in your browser.',
+        use: 'Reads the tempo marks (like “♩ = 105”) on a photo, screenshot or scanned PDF page, so the song plays at them. Downloaded only when such a page is chosen (about 7 MB) and run in your browser.',
         author: 'Google and the Tesseract contributors (Tesseract, its English model); Jerome Wu, Balearica and the tesseract.js contributors (tesseract.js, tesseract.js-core)',
         license: 'Apache-2.0',
         licenseUrl: LIC.apache,

@@ -664,8 +664,10 @@ const tempoValue = (t: TempoEntry): number => parseFloat(t.value.replace(',', '.
 const tempoOk = (t: TempoEntry): boolean => !t.value.trim() || (tempoValue(t) >= 20 && tempoValue(t) <= 400);
 
 /** The tempo to import with (none: the page's or the default, set later in the Studio). */
-function withTempo(t: TempoEntry): { tempo?: ImportTempo } {
+function withTempo(t: TempoEntry): { tempo?: ImportTempo; noTempo?: boolean } {
   const n = tempoValue(t);
+  // deleted by hand: it starts at the default, as the field says
+  if (t.edited && !t.value.trim()) return { noTempo: true };
   if (!t.value.trim() || !(n >= 20 && n <= 400)) return {};
   if (t.found && !t.edited) return { tempo: { bpm: t.found.bpm, unit: t.found.unit, from: 'page', text: t.found.text, ...(t.found.guess ? { guess: true } : {}) } };
   return { tempo: { bpm: Math.round(n * 10) / 10, unit: t.unit, from: 'set' } };

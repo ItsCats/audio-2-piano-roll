@@ -220,6 +220,8 @@
  "about a minute": "약 1분",
  "About {0}% of notes right · {1} MB download once · {2} per page": "음의 약 {0}%가 정확 · {1}MB 한 번 다운로드 · 페이지당 {2}",
  "No tempo mark was found on the page, so this plays at ♩ = 120. Set the tempo printed on your page in the Studio: Notes tab, Tempo.": "페이지에서 템포 표시를 찾지 못해 ♩ = 120으로 재생합니다. 페이지에 인쇄된 템포를 스튜디오에서 설정하세요: 노트 탭, 템포.",
+ "One tempo change printed on the page was read too. Check it on the sheet music.": "페이지에 인쇄된 템포 변화도 한 곳 읽었습니다. 악보에서 확인하세요.",
+ "{0} tempo changes printed on the page were read too. Check them on the sheet music.": "페이지에 인쇄된 템포 변화도 {0}곳 읽었습니다. 악보에서 확인하세요.",
  "This browser has no Web Worker support.": "이 브라우저는 Web Worker를 지원하지 않습니다.",
  "This browser does not support WebAssembly SIMD, which the piano model needs.": "이 브라우저는 피아노 모델에 필요한 WebAssembly SIMD를 지원하지 않습니다.",
  "This device reports {0} GB of memory. The piano model needs about {1} MB of extra memory for a 4-minute piece (more for longer ones) and about a minute per minute of audio here, and the browser may reload the page if it runs out. Recordings over {2} minutes might not work on this device.": "이 기기의 메모리는 {0}GB로 표시됩니다. 피아노 모델은 4분짜리 곡에 추가 메모리가 약 {1}MB 필요하고(더 길면 더 많이), 여기서는 오디오 1분당 약 1분이 걸립니다. 메모리가 부족하면 브라우저가 페이지를 새로고침할 수 있습니다. {2}분이 넘는 녹음은 이 기기에서 안 될 수도 있습니다.",

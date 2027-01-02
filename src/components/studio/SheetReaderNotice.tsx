@@ -72,7 +72,7 @@ function TipsModal({ open, onClose, song }: { open: boolean; onClose: () => void
         <div>
           <p className="font-medium text-ink-50">Set the tempo</p>
           <p className="mt-1">
-            A tempo mark at the top of the page is read when one is found. If it plays too fast or too slow, type the tempo printed on your page (like ♩ = 72): every level, Hard included, then plays at it.
+            Tempo marks like ♩ = 72 are read where they are found, also later in the piece. If it plays too fast or too slow, type the tempo printed on your page (like ♩ = 72): every level, Hard included, then plays at it.
           </p>
           <Button
             size="sm"

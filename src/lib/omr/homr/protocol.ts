@@ -114,6 +114,38 @@ export interface ProgressMessage {
   lines?: number;
 }
 
+/** A system (line of music) on its page, in the page picture's pixels. */
+export interface SystemPlace {
+  /** of its staff lines */
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+  /** the distance between two staff lines */
+  unit: number;
+  /** the bar lines inside it, left to right */
+  bars: number[];
+  /** the bars read on it: the first one's index on the page, and how many */
+  first: number;
+  count: number;
+}
+
+export interface PagePlaces {
+  /** the page picture's size */
+  w: number;
+  h: number;
+  systems: SystemPlace[];
+}
+
+/** A spot that looks like "= 85": where its text starts (the page picture's pixels), and its figures as a gray picture. */
+export interface TempoSpot {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  d: Uint8Array;
+}
+
 export interface HomrPageResult {
   /** staffs found (a grand staff counts as two) */
   staves: number;
@@ -125,6 +157,11 @@ export interface HomrPageResult {
   errorKind?: PageErrorKind;
   /** the page was read turned by this many degrees (it was sideways) */
   rotated?: number;
+  /** bars read on the page */
+  bars?: number;
+  /** for tempo changes: where the systems are, and the spots that look like a metronome mark */
+  places?: PagePlaces;
+  tempoSpots?: TempoSpot[];
   ms: number;
 }
 

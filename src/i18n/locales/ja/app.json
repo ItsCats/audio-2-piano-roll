@@ -871,7 +871,7 @@
  "Choose Hard and the Sheet music view, then follow along on your printed page, line by line.": "「むずかしい」と楽譜表示を選び、印刷された楽譜と1段ずつ見比べてください。",
  "Look out for wrong rhythms (notes too long or too short), a missing sharp or flat, and notes in the wrong hand.": "リズムの間違い（音が長すぎる・短すぎる）、♯や♭の抜け、左右の手の取り違えに注意してください。",
  "Set the tempo": "テンポを設定する",
- "A tempo mark at the top of the page is read when one is found. If it plays too fast or too slow, type the tempo printed on your page (like ♩ = 72): every level, Hard included, then plays at it.": "ページの上にテンポ記号が見つかれば、それを読み取ります。速すぎたり遅すぎたりする場合は、楽譜に印刷されたテンポ（♩ = 72など）を入力してください。「むずかしい」を含むすべての難易度がそのテンポで再生されます。",
+ "Tempo marks like ♩ = 72 are read where they are found, also later in the piece. If it plays too fast or too slow, type the tempo printed on your page (like ♩ = 72): every level, Hard included, then plays at it.": "♩ = 72のようなテンポ記号は、曲の途中のものも含めて、見つかれば読み取ります。速すぎたり遅すぎたりする場合は、楽譜に印刷されたテンポ（♩ = 72など）を入力してください。「むずかしい」を含むすべての難易度がそのテンポで再生されます。",
  "Fix mistakes in Edit mode": "編集モードで間違いを直す",
  "Tap Edit (the pencil), then tap a note to select it.": "「編集」（鉛筆）をタップしてから、ノートをタップして選択します。",
  "Drag a note to move it; drag its end to make it longer or shorter.": "ノートをドラッグすると移動、端をドラッグすると長さを変更できます。",

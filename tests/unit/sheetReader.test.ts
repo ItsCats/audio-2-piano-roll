@@ -21,12 +21,15 @@ const XML = `<?xml version="1.0" encoding="UTF-8"?>
 <note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><type>whole</type></note></measure></part></score-partwise>`;
 
 const page = { w: 4, h: 4, d: new Uint8Array(16).fill(255) };
+/** tempo marks found on the pages */
+let marks: { bar: number; at: number; bpm: number; unit: null }[] = [];
 /** the PDF's pages as they are drawn, and whether it was closed */
 const drawn: number[] = [];
 const closed = vi.fn(async () => undefined);
-const read = vi.fn(async (_pages: unknown, _opts: unknown) => ({ musicXml: XML, warnings: ['accurate'], stats: { ms: 20 } }));
+const read = vi.fn(async (_pages: unknown, _opts: unknown) => ({ musicXml: XML, warnings: ['accurate'], pageInfo: [], stats: { ms: 20 } }));
 vi.mock('../../src/lib/omr', () => ({
   openPdf: vi.fn(async () => ({ numPages: 9, render: async (n: number) => (drawn.push(n), { ...page, n }), close: closed })),
+  tempoMarks: vi.fn(async () => marks),
   pictureSize: vi.fn(async () => ({ w: 4, h: 4 })),
   loadPhoto: vi.fn(async () => ({ image: page, quad: null })),
 }));
@@ -99,6 +102,7 @@ describe('importSheet', () => {
   beforeEach(() => {
     read.mockClear();
     drawn.length = 0;
+    marks = [];
     closed.mockClear();
     vi.mocked(db.savePending).mockClear();
     vi.mocked(db.savePendingPage).mockClear();
@@ -169,12 +173,30 @@ describe('importSheet', () => {
       atStart = [...drawn];
       for (const p of pages as { image: () => Promise<unknown> }[]) await p.image();
       expect(closed).not.toHaveBeenCalled();
-      return { musicXml: XML, warnings: [], stats: { ms: 1 } };
+      return { musicXml: XML, warnings: [], pageInfo: [], stats: { ms: 1 } };
     });
     await useImport.getState().importSheet({ ...pdf(), pages: [2, 3, 5, 7] });
     expect(atStart).toEqual([2]);
     expect(drawn).toEqual([2, 3, 5, 7]); // each once
     expect(closed).toHaveBeenCalledTimes(1);
+  });
+
+  it('the tempo printed on the page is the song’s, also against the one the Tempo box found', async () => {
+    marks = [{ bar: 0, at: 0, bpm: 90, unit: null }];
+    await useImport.getState().importSheet(pdf(), { tempo: { bpm: 85, unit: null, from: 'page' } });
+    expect(vi.mocked(db.saveSong).mock.calls.at(-1)?.[0].tempo.bpm).toBeCloseTo(90);
+    // typed by hand: that one
+    await useImport.getState().importSheet(pdf(), { tempo: { bpm: 60, unit: null, from: 'set' } });
+    expect(vi.mocked(db.saveSong).mock.calls.at(-1)?.[0].tempo.bpm).toBeCloseTo(60);
+  });
+
+  it('the tempo deleted on the import screen: the default, also after a crash', async () => {
+    marks = [{ bar: 0, at: 0, bpm: 90, unit: null }];
+    await useImport.getState().importSheet(pdf(), { noTempo: true });
+    expect(vi.mocked(db.saveSong).mock.calls.at(-1)?.[0].tempo).toMatchObject({ bpm: 120, from: 'default' });
+    const sheet = vi.mocked(db.savePending).mock.calls.at(-1)![0].sheet!;
+    await useImport.getState().resumePending({ ...vi.mocked(db.savePending).mock.calls.at(-1)![0], blob: new Blob(['%PDF']), sheet });
+    expect(vi.mocked(db.saveSong).mock.calls.at(-1)?.[0].tempo.from).toBe('default');
   });
 
   it('keeps each page it has read, and "Try again" goes on after them', async () => {

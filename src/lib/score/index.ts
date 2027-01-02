@@ -80,6 +80,33 @@ export interface ScoreMeta {
    * typed by the user, which always sets the start (later tempo changes keep their proportions).
    */
   tempo?: ImportTempo;
+  /** tempo marks read from the page (omr/tempoMarks.ts), for a score whose own marks the reader couldn't write */
+  tempoMarks?: ScoreTempoMark[];
+}
+
+/** A tempo printed over a bar: `bpm` beats of `unit` per minute (null: the meter's beat). */
+export interface ScoreTempoMark {
+  /** index of the bar as written */
+  bar: number;
+  /** how far into the bar, 0..1 (put on the nearest beat) */
+  at: number;
+  bpm: number;
+  unit: WrittenTempoUnit | null;
+  /** from these tempo words only: a guess */
+  words?: string;
+}
+
+/** Puts the marks on the score's bars, and the given start where the first bar has none. */
+function addTempoMarks(ir: ScoreIR, marks: ScoreTempoMark[], start: number | undefined): void {
+  for (const m of marks) {
+    const bar = ir.measures[m.bar];
+    if (!bar || !(m.bpm >= 20 && m.bpm <= 400)) continue;
+    const beat = 4 / (bar.beatType || 4);
+    const pos = Math.min(Math.round((m.at * bar.length) / beat) * beat, Math.max(0, bar.length - beat));
+    bar.tempos.push({ pos, qpm: m.bpm * TEMPO_UNIT_QUARTERS[m.unit ?? meterTempoUnit(bar.beats, bar.beatType)], ...(m.words ? { words: m.words } : {}) });
+  }
+  // (later marks are changes from it)
+  if (start && ir.measures[0] && !ir.measures[0].tempos.some((t) => t.pos === 0)) ir.measures[0].tempos.push({ pos: 0, qpm: start });
 }
 
 /** A tempo given at import: `bpm` beats of `unit` per minute (null: the meter's beat, meterTempoUnit). */
@@ -245,6 +272,7 @@ export function fromIR(ir: ScoreIR, meta: ScoreMeta = {}): ParsedScore {
   const given = meta.tempo && meta.tempo.bpm >= 20 && meta.tempo.bpm <= 400 ? meta.tempo : undefined;
   const m0 = ir.measures[0];
   const givenQpm = given ? given.bpm * TEMPO_UNIT_QUARTERS[given.unit ?? meterTempoUnit(m0?.beats ?? 4, m0?.beatType ?? 4)] : undefined;
+  if (meta.tempoMarks?.length) addTempoMarks(ir, meta.tempoMarks, givenQpm);
   const { perf, pickup, lead, sec } = scoreTiming(ir, givenQpm ? { qpm: givenQpm, force: given!.from === 'set' } : undefined);
   warnings.push(...perf.warnings);
   if (!perf.notes.length) throw new ScoreImportError('This sheet music has no notes to play.');
@@ -359,7 +387,10 @@ export function fromIR(ir: ScoreIR, meta: ScoreMeta = {}): ParsedScore {
     qpm: perf.firstQpm,
     ...(given?.from === 'set'
       ? { from: 'set' as const }
-      : perf.firstMark
+      : // the mark read from the page (the reader writes none itself), with the page's words when they say the same
+        perf.firstMark && !perf.firstMark.words && meta.tempoMarks?.length
+        ? { from: 'page' as const, fromText: (given?.text && Math.abs((givenQpm ?? 0) - perf.firstQpm) < 0.5 ? given.text : `= ${Math.round(meta.tempoMarks[0].bpm * 10) / 10}`).slice(0, 60) }
+        : perf.firstMark
         ? perf.firstMark.words
           ? { from: 'words' as const, fromText: perf.firstMark.words }
           : { from: 'mark' as const }

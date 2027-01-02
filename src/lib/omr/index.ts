@@ -172,3 +172,4 @@ export function shrink(img: Gray, maxSide: number): Gray {
 }
 
 export { openPdf, pdfPageCount, type PdfDocument } from './pdf';
+export { tempoMarks } from './tempoMarks';

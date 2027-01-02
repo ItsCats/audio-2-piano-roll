@@ -435,7 +435,7 @@ async function run(req: RunRequest): Promise<void> {
         else progress({ stage: 'finding-lines', progress: p.stage === 'segmenting' ? 0.9 * p.progress : 0.95, page: i, pages: n });
       });
       trees.push(r.xml);
-      results.push({ staves: r.staffs, systems: r.systems, ms: performance.now() - t0, ...(rotated ? { rotated } : {}) });
+      results.push({ staves: r.staffs, systems: r.systems, ms: performance.now() - t0, ...(rotated ? { rotated } : {}), bars: r.xml.find('part')?.findall('measure').length ?? 0, ...(r.places ? { places: r.places } : {}), ...(r.tempoSpots ? { tempoSpots: r.tempoSpots } : {}) });
       post({ type: 'page-read', jobId, index: i, page: { xml: plainEl(r.xml), result: results[results.length - 1] } });
     } catch (err) {
       if (!(err instanceof NoMusicError)) throw err;

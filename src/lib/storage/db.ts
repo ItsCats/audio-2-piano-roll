@@ -67,6 +67,8 @@ export type PendingSheet = (
 ) & {
   /** this read is already a retry after a crash, in the slower low-memory mode (one thread) */
   lowMemory?: boolean;
+  /** the tempo found on the page was deleted by hand on the import screen */
+  noTempo?: boolean;
   /** pages that were already read when this run started (one that got further may be tried again) */
   had?: number;
   /** the starting tempo given on the import screen (lib/score ImportTempo) */

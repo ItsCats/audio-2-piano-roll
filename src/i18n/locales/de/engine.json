@@ -220,6 +220,8 @@
  "about a minute": "etwa eine Minute",
  "About {0}% of notes right · {1} MB download once · {2} per page": "Etwa {0} % der Noten richtig · {1} MB einmaliger Download · {2} pro Seite",
  "No tempo mark was found on the page, so this plays at ♩ = 120. Set the tempo printed on your page in the Studio: Notes tab, Tempo.": "Auf der Seite wurde keine Tempoangabe gefunden, deshalb läuft das Stück mit ♩ = 120. Stelle das auf deiner Seite gedruckte Tempo im Studio ein: Tab „Noten“, Tempo.",
+ "One tempo change printed on the page was read too. Check it on the sheet music.": "Auch ein Tempowechsel auf der Seite wurde gelesen. Prüfe ihn in den Noten.",
+ "{0} tempo changes printed on the page were read too. Check them on the sheet music.": "Auch {0} Tempowechsel auf der Seite wurden gelesen. Prüfe sie in den Noten.",
  "This browser has no Web Worker support.": "Dieser Browser unterstützt keine Web Worker.",
  "This browser does not support WebAssembly SIMD, which the piano model needs.": "Dieser Browser unterstützt kein WebAssembly SIMD, das das Klaviermodell braucht.",
  "This device reports {0} GB of memory. The piano model needs about {1} MB of extra memory for a 4-minute piece (more for longer ones) and about a minute per minute of audio here, and the browser may reload the page if it runs out. Recordings over {2} minutes might not work on this device.": "Dieses Gerät meldet {0} GB Speicher. Das Klaviermodell braucht für ein 4-Minuten-Stück etwa {1} MB zusätzlichen Speicher (mehr bei längeren) und hier etwa eine Minute pro Minute Audio. Wenn der Speicher nicht reicht, lädt der Browser die Seite vielleicht neu. Aufnahmen über {2} Minuten klappen auf diesem Gerät vielleicht nicht.",
