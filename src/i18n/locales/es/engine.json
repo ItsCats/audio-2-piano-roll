@@ -717,5 +717,6 @@
  ", slide": ", slide",
  ", tapped": ", tapping",
  ", with vibrato": ", con vibrato",
- "open {0} string": "Cuerda {0} al aire"
+ "open {0} string": "Cuerda {0} al aire",
+ "beat model: HTTP {0}": "modelo de tiempos: HTTP {0}"
 }

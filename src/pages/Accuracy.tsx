@@ -6,6 +6,7 @@ import {
   AT_A_GLANCE,
   BAND_MODEL_EFFECT,
   BARS_FROM_NOTES,
+  BARS_HEARD,
   GUITAR_EFFECT,
   OLDER_METHOD_NOTE,
   TEST_DATES,
@@ -709,6 +710,9 @@ export default function AccuracyPage() {
           {BARS_FROM_NOTES.notes.map((n) => (
             <Note key={n}>{n}</Note>
           ))}
+          <p className="mt-6 mb-3 max-w-3xl text-sm leading-relaxed text-ink-300">{BARS_HEARD.intro}</p>
+          <BeforeAfterTable rows={BARS_HEARD.rows} cols={['', 'From the notes alone', 'Heard in the recording']} />
+          <Note>{BARS_HEARD.note}</Note>
         </section>
 
         <section data-testid="guitar-section">

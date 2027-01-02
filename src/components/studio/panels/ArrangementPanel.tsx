@@ -440,7 +440,7 @@ export function ArrangementPanel() {
       // re-detected, and the beats come from it alone, as on import
       const det = await redetectNotes(post, params, song.duration, { melody: song.base.filter((n) => n.role === 'melody') });
       const notes = det.notes;
-      const tempo = song.tempo.source === 'manual' ? song.tempo : det.tempo;
+      const tempo = song.tempo.source === 'manual' || song.tempo.heard ? song.tempo : det.tempo;
       // the song as it is now (renamed or otherwise changed while re-detecting), not as it was at the click
       const latest = useStudio.getState().song;
       const { sheet: _sheet, ...rest } = latest && latest.id === song.id ? latest : song;

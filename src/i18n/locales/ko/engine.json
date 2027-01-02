@@ -717,5 +717,6 @@
  ", slide": ", 슬라이드",
  ", tapped": ", 태핑",
  ", with vibrato": ", 비브라토",
- "open {0} string": "{0} 줄 개방현"
+ "open {0} string": "{0} 줄 개방현",
+ "beat model: HTTP {0}": "박 모델: HTTP {0}"
 }

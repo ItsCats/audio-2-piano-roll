@@ -717,5 +717,6 @@
  ", slide": ", Slide",
  ", tapped": ", Tapping",
  ", with vibrato": ", mit Vibrato",
- "open {0} string": "Leere {0}-Saite"
+ "open {0} string": "Leere {0}-Saite",
+ "beat model: HTTP {0}": "Schlag-Modell: HTTP {0}"
 }

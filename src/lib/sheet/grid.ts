@@ -166,7 +166,7 @@ const DOUBLE_SWING_MAX_BPM = 175;
 export function sheetBeats(tempo: TempoInfo): { beats: number[]; db: number } {
   let beats = tempo.beats;
   let db = Math.max(0, Math.min(beats.length - 1, Math.round(tempo.downbeatIndex) || 0));
-  if (tempo.source === 'estimated' && beats.length >= 4) {
+  if (tempo.source === 'estimated' && !tempo.heard && beats.length >= 4) {
     const bpm0 = localBpm(beats, 0, beats.length);
     if (bpm0 >= 180) {
       const s = db % 2;

@@ -75,6 +75,7 @@ export function songToSharePayload(song: Song, level: Difficulty): SharePayload 
       downbeatIndex: tp.downbeatIndex,
       confidence: Math.min(1, Math.max(0, tp.confidence)),
       source: tp.source,
+      ...(tp.heard ? { heard: true as const } : {}),
       ...(tp.qpm !== undefined ? { qpm: tp.qpm } : {}),
       ...(tp.from ? { from: tp.from } : {}),
       ...(tp.fromText ? { fromText: tp.fromText } : {}),

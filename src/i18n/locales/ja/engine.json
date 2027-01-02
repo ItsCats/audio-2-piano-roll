@@ -717,5 +717,6 @@
  ", slide": "、スライド",
  ", tapped": "、タッピング",
  ", with vibrato": "、ビブラート付き",
- "open {0} string": "{0}の開放弦"
+ "open {0} string": "{0}の開放弦",
+ "beat model: HTTP {0}": "拍のモデル：HTTP {0}"
 }
