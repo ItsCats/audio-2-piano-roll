@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { barViterbi, BARNET_FPS, beatViterbi, decodeBars } from '../../src/lib/sheet/barnet/decode';
 import { barnetFrames } from '../../src/lib/sheet/barnet/features';
 import { tempoFromBars } from '../../src/lib/sheet/barnet/index';
+import { playedStrengths, PLAYED } from '../../src/lib/sheet/barnet/played';
+import { tempoFrom } from '../../src/lib/sheet/beatthis/bars';
 import type { BarResult } from '../../src/lib/sheet/barnet/decode';
 
 /** Activations with peaks at the given times (s). */
@@ -51,6 +53,33 @@ describe('barline decoder', () => {
     expect(r.compound).toBe(false);
     expect(r.pickup).toBe(true);
     expect(r.beats[r.downs[r.first]]).toBeCloseTo(1.5, 1);
+  });
+});
+
+describe('a played-in MIDI file with a free tempo', () => {
+  // 3/4, slowing to half the speed and back, twice; strengths like the model's on real performances
+  const times = [1];
+  for (let i = 0; i < 95; i++) times.push(times[i] + 0.45 * (1 + 0.5 * (1 - Math.cos((i / 48) * 2 * Math.PI))));
+  const T = Math.ceil((times[95] + 1) * BARNET_FPS);
+  const notes = times.map((start, i) => ({ start, midi: i % 3 ? 64 : 48 }));
+  const downs = times.filter((_, i) => i % 3 === 0);
+
+  it('follows the player', () => {
+    const strong = peaks(T, downs, 0.9);
+    const bar = peaks(T, times, 0.3).map((v, f) => Math.max(v, strong[f]));
+    const t = tempoFrom(...playedStrengths(peaks(T, times, 0.9), bar), notes, PLAYED)!;
+    expect(t.beatsPerBar).toBe(3);
+    const found = t.beats.filter((_, i) => i % 3 === t.downbeatIndex % 3);
+    for (const d of downs) expect(Math.min(...found.map((x) => Math.abs(x - d)))).toBeLessThan(0.05);
+  });
+
+  it('makes strengths clearer without changing their order', () => {
+    const x = new Float32Array([0, 0.01, 0.2, 0.3, 0.7, 1]);
+    for (const y of playedStrengths(x, x)) {
+      for (let i = 1; i < y.length; i++) expect(y[i]).toBeGreaterThan(y[i - 1]);
+      expect(y[0]).toBeGreaterThanOrEqual(0);
+      expect(y[5]).toBeLessThanOrEqual(1);
+    }
   });
 });
 
