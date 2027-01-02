@@ -13,6 +13,7 @@ import { dilate, structuringElement, threshold, toGray, type Img } from './cv';
 import { median, MultiStaff, type Staff } from './model';
 import { generateXml, joinPages } from './musicxml';
 import { applyMask, argmaxClasses, autocrop, extractPatch, masksFromClasses, noiseMask, PatchMerger, patchOrigins, preprocess, resizeToTarget, WIN, type Predictions } from './preprocess';
+import { staffLineFragments } from './joinedLines';
 import { breakWideFragments, detectStaff, estimateUnitSizeFromClefs } from './staffDetection';
 import { encoderInput, prepareStaffImage, StaffRegions } from './staffImage';
 import { addNotesToStaffs, combineNoteheadsWithStems, detectBarLines, findBracesBracketsAndGrandStaffLines, prepareBarLineImage, prepareBraceDotImage } from './symbols';
@@ -199,17 +200,18 @@ export function findSystems(predIn: Predictions, dump?: PageDump): FoundSystems 
 
   // homr predict_symbols
   const noteheads = createBoundingEllipses(pred.notehead, [4, 4]);
-  let fragments = createRotatedBoundingBoxes(pred.staff, { skipMerging: true, minSize: [5, 1], maxSize: [10000, 100] });
   const clefs = createRotatedBoundingBoxes(pred.clefsKeys, { minSize: [20, 40], maxSize: [1000, 1000] });
   const stems = createRotatedBoundingBoxes(pred.stemsRest);
   const barCandidates = createRotatedBoundingBoxes(prepareBarLineImage(pred.stemsRest), { skipMerging: true, minSize: [1, 5] });
+  const withStems = combineNoteheadsWithStems(noteheads, stems);
+  const noteUnit = withStems.length ? median(withStems.map((n) => n.notehead.size[1])) : null;
+  let fragments = staffLineFragments(pred.staff, noteUnit);
   if (dump) dump.boxes = { noteheads: noteheads as unknown as RotatedBoundingBox[], staff_fragments: fragments, clefs_keys: clefs, stems_rest: stems, bar_lines: barCandidates };
   fragments = breakWideFragments(fragments);
   if (dump && dump.boxes) dump.boxes.staff_fragments_broken = fragments;
 
-  const withStems = combineNoteheadsWithStems(noteheads, stems);
   let unit: number;
-  if (withStems.length) unit = median(withStems.map((n) => n.notehead.size[1]));
+  if (noteUnit !== null) unit = noteUnit;
   else {
     const u = estimateUnitSizeFromClefs(fragments, clefs);
     if (u === null) throw new NoMusicError('No noteheads or clefs found');
