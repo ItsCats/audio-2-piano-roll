@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ExternalLink, Heart, PenLine } from 'lucide-react';
-import { COPYRIGHT_LINE, CREDITS, INSPIRATION, LICENSE_WORDS, ORIGINAL_WORK, SOURCE_CODE_LABEL, SOURCE_CODE_URL } from '../lib/credits';
+import { COPYRIGHT_LINE, CREDITS, INSPIRATION, LICENSE_WORDS, MODELS_REPO_URL, ORIGINAL_WORK, SOURCE_CODE_LABEL, SOURCE_CODE_URL } from '../lib/credits';
 import { Badge } from '../components/ui';
 
 export default function CreditsPage() {
@@ -27,9 +27,18 @@ export default function CreditsPage() {
           <section key={g.id} id={g.id} className="scroll-mt-6">
             <h2 className="text-[13px] font-semibold tracking-wide text-ink-200">{g.title}</h2>
             {g.intro && <p className="mt-1 max-w-3xl text-[12.5px] leading-relaxed text-ink-400">{g.intro}</p>}
-            <div className="mt-3 grid gap-3 md:grid-cols-2">
+            {g.id === 'models' && (
+              <p className="mt-2 max-w-3xl text-[13px] leading-relaxed text-ink-200">
+                We trained some of these models ourselves.{' '}
+                <a href={MODELS_REPO_URL} target="_blank" rel="noopener noreferrer" className="focus-ring rounded font-semibold text-accent-400 underline underline-offset-2 hover:text-accent-300">
+                  See our models on GitHub
+                </a>
+                : how they work, how good they are, the files, and a page to try each one in your browser.
+              </p>
+            )}
+            <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
               {g.items.map((c) => (
-                <article key={c.name} className="panel flex flex-col gap-1.5 p-4">
+                <article key={c.name} className="panel flex min-w-0 flex-col gap-1.5 p-4 wrap-anywhere">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <a href={c.url} target="_blank" rel="noopener noreferrer" className="focus-ring group inline-flex items-center gap-1.5 rounded text-[14.5px] font-semibold text-ink-50 hover:text-accent-300">
                       {c.name}

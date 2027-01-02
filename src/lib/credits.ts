@@ -16,6 +16,8 @@ export const SOURCE_REPO_URL = 'https://github.com/ItsCats/audio-2-piano-roll';
  */
 export const SOURCE_COMMIT: string = ((c: unknown) => (typeof c === 'string' && /^[0-9a-f]{7,40}$/i.test(c.trim()) ? c.trim() : ''))(import.meta.env?.VITE_COMMIT);
 export const SOURCE_CODE_URL = SOURCE_COMMIT ? `${SOURCE_REPO_URL}/tree/${SOURCE_COMMIT}` : SOURCE_REPO_URL;
+/** The models we trained ourselves: a page for each, the files and a page to try it. */
+export const MODELS_REPO_URL = 'https://github.com/ItsCats/piano2vision-models';
 export const SOURCE_CODE_LABEL = 'Source code (AGPL-3.0)';
 /** Shown next to the license and warranty notices (Terms, Credits). */
 export const COPYRIGHT_LINE = 'Copyright (C) 2026 Jack Anderson. The homr sheet-music reader: Copyright the homr contributors, port Copyright the Piano2Vision contributors.';
