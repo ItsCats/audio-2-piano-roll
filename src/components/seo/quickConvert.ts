@@ -7,10 +7,10 @@ import { useImport } from '../../state/importStore';
 import type { PianoModelId } from '../../lib/pianoSpecialist';
 import type { ImportTempo } from '../../lib/score';
 import type { QuickToolKind } from '../../seo/types';
-import { homrReaderSupport } from '../../lib/omr/homr/support';
+import { homrReaderSupport, MAX_PAGES } from '../../lib/omr/homr/support';
 import { classifyFile } from '../../lib/transcription/decode';
 import { titleFromFileName } from '../../lib/songs';
-import { isImageFile, isPdfFile, maxPagesFor } from '../import/SheetMusicTab';
+import { isImageFile, isPdfFile } from '../import/SheetMusicTab';
 
 export interface QuickChoices {
   /** what the recording is: a piano on its own, or a song with singing or a band */
@@ -51,7 +51,7 @@ export async function convertFiles(files: File[], tool: QuickToolKind, c: QuickC
     const support = homrReaderSupport();
     if (!support.available) throw new Error(support.reason ?? 'The sheet-music reader can’t run in this browser.');
     const omr = await import('../../lib/omr');
-    const max = maxPagesFor(support);
+    const max = MAX_PAGES;
     if (route === 'pdf') {
       const file = files.find(isPdfFile)!;
       const doc = await omr.openPdf(new Uint8Array(await file.arrayBuffer()));
@@ -73,7 +73,7 @@ export async function convertFiles(files: File[], tool: QuickToolKind, c: QuickC
     for (const f of images.slice(0, max)) {
       try {
         const { image, quad } = await omr.loadPhoto(f);
-        photos.push({ blob: f as Blob, name: f.name, image, quad: quad ?? null });
+        photos.push({ blob: f as Blob, name: f.name, size: { w: image.w, h: image.h }, quad: quad ?? null });
       } catch {
         throw new Error(`“${f.name}” could not be opened as a photo. Please use a JPEG or PNG picture.`);
       }

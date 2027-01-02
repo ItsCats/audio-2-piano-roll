@@ -9,8 +9,10 @@ import { detectPageQuad } from './page';
 export type { Gray, Quad } from './image';
 export { detectPageQuad, orderQuad } from './page';
 
-/** A page that can't be opened, in plain words (shown as is). */
-export class SheetReadError extends Error {}
+/** A page that can't be opened, in plain words (shown as is; homr/index.ts knows it by its name). */
+export class SheetReadError extends Error {
+  override name = 'SheetReadError';
+}
 
 /** Longest side a photo is decoded at (phone photos are 4000+ px; the page is straightened to 1654 px). */
 export const PHOTO_MAX_SIDE = 3000;
@@ -169,4 +171,4 @@ export function shrink(img: Gray, maxSide: number): Gray {
   return s >= 1 ? img : resize(img, img.w * s, img.h * s);
 }
 
-export { openPdf, pdfPageCount, renderPdfPages, type PdfDocument } from './pdf';
+export { openPdf, pdfPageCount, type PdfDocument } from './pdf';

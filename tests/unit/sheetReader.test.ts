@@ -6,6 +6,8 @@ vi.mock('../../src/lib/storage/db', () => ({
   saveAudio: vi.fn(async () => undefined),
   savePosteriors: vi.fn(async () => undefined),
   savePending: vi.fn(async () => undefined),
+  savePendingPage: vi.fn(async () => undefined),
+  pendingPages: vi.fn(async () => new Map()),
   deletePending: vi.fn(async () => undefined),
   listPending: vi.fn(async () => []),
   listSummaries: vi.fn(async () => []),
@@ -19,9 +21,12 @@ const XML = `<?xml version="1.0" encoding="UTF-8"?>
 <note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><type>whole</type></note></measure></part></score-partwise>`;
 
 const page = { w: 4, h: 4, d: new Uint8Array(16).fill(255) };
+/** the PDF's pages as they are drawn, and whether it was closed */
+const drawn: number[] = [];
+const closed = vi.fn(async () => undefined);
 const read = vi.fn(async (_pages: unknown, _opts: unknown) => ({ musicXml: XML, warnings: ['accurate'], stats: { ms: 20 } }));
 vi.mock('../../src/lib/omr', () => ({
-  renderPdfPages: vi.fn(async () => [page]),
+  openPdf: vi.fn(async () => ({ numPages: 9, render: async (n: number) => (drawn.push(n), { ...page, n }), close: closed })),
   pictureSize: vi.fn(async () => ({ w: 4, h: 4 })),
   loadPhoto: vi.fn(async () => ({ image: page, quad: null })),
 }));
@@ -93,7 +98,10 @@ describe('the sheet-music reader', () => {
 describe('importSheet', () => {
   beforeEach(() => {
     read.mockClear();
+    drawn.length = 0;
+    closed.mockClear();
     vi.mocked(db.savePending).mockClear();
+    vi.mocked(db.savePendingPage).mockClear();
     useImport.setState({ job: null, controller: null, failed: null, prefs: { separate: {} } });
   });
   const pdf = () => ({ kind: 'pdf' as const, file: new Blob(['%PDF'], { type: 'application/pdf' }), fileName: 'prelude.pdf', pages: [1] });
@@ -147,7 +155,52 @@ describe('importSheet', () => {
     await useImport.getState().importSheet(photo);
     expect(read).toHaveBeenCalledTimes(1);
     // (no createImageBitmap here: the gray page is read)
-    expect((read.mock.calls[0][0] as { image: unknown }[])[0].image).toBe(page);
+    expect(await images()[0]()).toBe(page);
+  });
+
+  /** the pages' pictures, as handed to the reader in its last run */
+  const images = () => (read.mock.calls.at(-1)![0] as { image: () => Promise<unknown> }[]).map((p) => p.image);
+  type Opts = { done: Map<number, unknown>; onPageRead: (i: number, p: unknown) => void };
+  const readPage = (k: string) => ({ xml: { tag: k, attrs: [], text: null, children: [] }, result: { staves: 2, systems: 1, ms: 1 } });
+
+  it('a long PDF: the first page is drawn before the reader starts, the others when it asks for them', async () => {
+    let atStart: number[] = [];
+    read.mockImplementationOnce(async (pages: unknown) => {
+      atStart = [...drawn];
+      for (const p of pages as { image: () => Promise<unknown> }[]) await p.image();
+      expect(closed).not.toHaveBeenCalled();
+      return { musicXml: XML, warnings: [], stats: { ms: 1 } };
+    });
+    await useImport.getState().importSheet({ ...pdf(), pages: [2, 3, 5, 7] });
+    expect(atStart).toEqual([2]);
+    expect(drawn).toEqual([2, 3, 5, 7]); // each once
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps each page it has read, and "Try again" goes on after them', async () => {
+    read.mockImplementationOnce(async (_pages: unknown, opts: unknown) => {
+      (opts as Opts).onPageRead(0, readPage('a'));
+      (opts as Opts).onPageRead(1, readPage('b'));
+      throw new Error('The sheet-music reader stopped.');
+    });
+    await useImport.getState().importSheet({ ...pdf(), pages: [1, 2, 3] });
+    const id = vi.mocked(db.savePending).mock.calls.at(-1)![0].id;
+    expect(vi.mocked(db.savePendingPage).mock.calls.map((c) => [c[0], c[1]])).toEqual([[id, 0], [id, 1]]);
+    drawn.length = 0;
+    await useImport.getState().failed!.retry();
+    expect([...(read.mock.calls.at(-1)![1] as Opts).done.keys()]).toEqual([0, 1]);
+    expect(drawn).toEqual([3]);
+  });
+
+  it('after the tab was closed: goes on after the pages in the library', async () => {
+    vi.mocked(db.pendingPages).mockResolvedValueOnce(new Map([[0, readPage('a')], [1, readPage('b')]]) as never);
+    await useImport.getState().resumePending({
+      id: 'p2', title: 'Prelude', kind: 'score', source: { kind: 'score', reader: 'pdf' }, blob: new Blob(['%PDF']), mimeType: 'application/pdf', fileName: 'prelude.pdf', separate: false, startedAt: 1, presetId: 'mix',
+      sheet: { kind: 'pdf', pages: [1, 2, 3, 4] },
+    });
+    expect([...(read.mock.calls.at(-1)![1] as Opts).done.keys()]).toEqual([0, 1]);
+    expect(drawn).toEqual([3]);
+    expect(vi.mocked(db.savePending).mock.calls.at(-1)?.[0]).toMatchObject({ id: 'p2', sheet: { had: 2, lowMemory: true } });
   });
 });
 
@@ -177,5 +230,15 @@ describe('the interrupted-import notice', () => {
     const again = interruptedNotice({ ...base, sheet: { ...base.sheet, lowMemory: true } }, undefined, iphone);
     expect(again.canRetry).toBe(false);
     expect(again.body).toMatch(/use a computer/);
+  });
+
+  it('says how far it got, and is offered again as long as it gets further', () => {
+    const long = { ...base, sheet: { kind: 'pdf' as const, pages: [1, 2, 3, 4, 5, 6] } };
+    const first = interruptedNotice({ ...long, pagesRead: 4 }, undefined, iphone);
+    expect(first.canRetry).toBe(true);
+    expect(first.body).toMatch(/4 of 6 pages are done\. Try again goes on from there\. Close other tabs/);
+    const second = { ...long, sheet: { ...long.sheet, lowMemory: true, had: 4 } };
+    expect(interruptedNotice({ ...second, pagesRead: 5 }, undefined, iphone).canRetry).toBe(true);
+    expect(interruptedNotice({ ...second, pagesRead: 4 }, undefined, iphone).canRetry).toBe(false);
   });
 });

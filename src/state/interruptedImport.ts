@@ -4,7 +4,7 @@
  * on the next page load, from before that load and not locked by another open tab, means the tab died
  * mid-import (on phones almost always because the browser ran out of memory and reloaded the page).
  */
-import { deletePending, getPending, listPending, type PendingImport } from '../lib/storage/db';
+import { deletePending, getPending, listPending, pendingPages, type PendingImport } from '../lib/storage/db';
 import { PENDING_LOCK_PREFIX } from './importStore';
 import { isMemoryConstrained, pageDeviceInfo, type DeviceInfo } from '../lib/transcription/backendChoice';
 
@@ -45,6 +45,7 @@ export function interruptedNotice(
     pianoBlend?: boolean;
     sheet?: PendingImport['sheet'];
     source?: { sheetReader?: unknown };
+    pagesRead?: number;
   },
   retryWith?: 'basic-pitch' | 'piano-specialist',
   device: DeviceInfo | undefined = pageDeviceInfo(),
@@ -56,8 +57,9 @@ export function interruptedNotice(
     const kept = !!rec.blob && !!rec.sheet;
     const n = rec.sheet ? (rec.sheet.kind === 'pdf' ? rec.sheet.pages.length : rec.sheet.photos.length) : 0;
     const what = rec.sheet?.kind === 'photo' ? (n > 1 ? 'Your photos were kept.' : 'Your photo was kept.') : 'Your file was kept.';
-    if (rec.sheet?.lowMemory) {
-      // it already stopped once and was read again in the low-memory mode: do not offer the same again
+    const read = Math.min(n, rec.pagesRead ?? 0);
+    if (rec.sheet?.lowMemory && read <= (rec.sheet.had ?? 0)) {
+      // it already stopped once and, read again in the low-memory mode, got no further: do not offer the same again
       return {
         title: 'Reading the sheet music stopped again',
         body: `Reading “${rec.title}” stopped again, even in the slower mode that uses less memory. This device does not have enough free memory for it right now. Try ${n > 1 ? 'one page at a time' : 'again after restarting the browser'}, or use a computer.`,
@@ -67,11 +69,14 @@ export function interruptedNotice(
     }
     // (phones and small devices read in that mode from the start)
     const slower = device && isMemoryConstrained(device) ? '' : ' in a slower mode that uses less memory';
-    const advice = kept
-      ? ` Try again reads it once more${slower}. Close other tabs and apps first.`
-      : n > 1
-        ? ' Reading sheet music needs a lot of memory: close other tabs and apps, or read fewer pages at a time.'
-        : ' Reading sheet music needs a lot of memory: close other tabs and apps first.';
+    const advice =
+      kept && read > 0
+        ? ` ${read} of ${n} pages are done. Try again goes on from there${slower}. Close other tabs and apps first.`
+        : kept
+          ? ` Try again reads it once more${slower}. Close other tabs and apps first.`
+          : n > 1
+            ? ' Reading sheet music needs a lot of memory: close other tabs and apps, or read fewer pages at a time.'
+            : ' Reading sheet music needs a lot of memory: close other tabs and apps first.';
     return {
       title: 'Your last import didn’t finish',
       body: `Reading “${rec.title}” stopped before it finished. The page was closed, or your browser ran out of memory. ${kept ? what : 'Choose the file again to try once more.'}${advice}`,
@@ -116,12 +121,16 @@ async function heldLockNames(): Promise<Set<string>> {
   }
 }
 
+/** An interrupted import, and for sheet music how many of its pages were read. */
+export type InterruptedImport = PendingImport & { pagesRead?: number };
+
 /** The interrupted import to report on this page load, if any. Never throws. */
-export async function findInterruptedImport(pageLoadedAt = PAGE_LOADED_AT): Promise<PendingImport | null> {
+export async function findInterruptedImport(pageLoadedAt = PAGE_LOADED_AT): Promise<InterruptedImport | null> {
   try {
     const records = await listPending();
     if (!records.length) return null;
-    return pickInterrupted(records, pageLoadedAt, await heldLockNames());
+    const rec = pickInterrupted(records, pageLoadedAt, await heldLockNames());
+    return rec?.sheet ? { ...rec, pagesRead: (await pendingPages(rec.id)).size } : rec;
   } catch (err) {
     console.warn('[import] could not check for an interrupted import', err);
     return null;

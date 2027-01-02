@@ -96,6 +96,31 @@ describe('pending store against a real IndexedDB', () => {
     expect(await db.getPending('p4')).toBeUndefined();
   });
 
+  it('pages read by a sheet-music import are kept next to its record, and go with it', async () => {
+    const db = await import('../../src/lib/storage/db');
+    const page = (k: string) => ({ xml: { tag: k, attrs: [], text: null, children: [] }, result: { staves: 2, systems: 1, ms: 1 } });
+    await db.savePending(rec('s1', 100));
+    await db.savePending(rec('s10', 90)); // (a key that starts the same)
+    await db.savePendingPage('s1', 0, page('a'));
+    await db.savePendingPage('s1', 11, page('l'));
+    await db.savePendingPage('s1', 2, page('c'));
+    await db.savePendingPage('s10', 0, page('other'));
+    await db.savePendingPage('gone', 0, page('x')); // its import has ended: not kept
+    expect([...(await db.pendingPages('s1'))].map(([i, p]) => [i, p.xml?.tag]).sort()).toEqual([[0, 'a'], [11, 'l'], [2, 'c']]);
+    expect((await db.pendingPages('gone')).size).toBe(0);
+    // pages are not imports themselves
+    expect((await db.listPending()).map((r) => r.id)).toEqual(expect.arrayContaining(['s1', 's10']));
+    expect((await db.listPending()).some((r) => r.id.includes('page'))).toBe(false);
+    // a resumed run (same id) still has them; the end of the import takes them along, and only its own
+    await db.savePending(rec('s1', 200));
+    await db.deletePending('s1', 100);
+    expect((await db.pendingPages('s1')).size).toBe(3);
+    await db.saveSong(song('song-s1'), { pendingId: 's1' });
+    expect((await db.pendingPages('s1')).size).toBe(0);
+    await db.deletePending('s10');
+    expect((await db.pendingPages('s10')).size).toBe(0);
+  });
+
   it('"Try again" checks the record is still there and not running in another tab', async () => {
     const db = await import('../../src/lib/storage/db');
     const { stillInterrupted } = await import('../../src/state/interruptedImport');

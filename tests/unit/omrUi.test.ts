@@ -10,7 +10,8 @@ import { SHEET_PLAN, STAGE_LABELS, readScoreWarnings, sheetTitle, stageLabel } f
 import { sourceLabel } from '../../src/components/SongCard';
 import { readFromSheet } from '../../src/components/studio/SheetReaderNotice';
 import type { PendingImport } from '../../src/lib/storage/db';
-import { capPhotos, maxPagesFor, MAX_PHONE_PAGES, MAX_READ_PAGES } from '../../src/components/import/SheetMusicTab';
+import { capPhotos } from '../../src/components/import/SheetMusicTab';
+import { homrReaderSupport } from '../../src/lib/omr/homr/support';
 
 describe('sheet-music reader: interrupted-import notice', () => {
   const pdf: Pick<PendingImport, 'title' | 'kind' | 'blob' | 'sheet'> = { title: 'Minuet', kind: 'score', blob: new Blob(['%PDF']), sheet: { kind: 'pdf', pages: [1, 2, 3] } };
@@ -91,10 +92,14 @@ describe('sheet-music reader: titles and warnings', () => {
 });
 
 describe('sheet-music reader: page limits', () => {
-  it('phones read a few pages at a time', () => {
-    expect(maxPagesFor({ phone: true })).toBe(MAX_PHONE_PAGES);
-    expect(maxPagesFor({ phone: false })).toBe(MAX_READ_PAGES);
-    expect(MAX_PHONE_PAGES).toBeLessThanOrEqual(3);
+  it('a phone reads as many pages in one go as a computer', () => {
+    const env = { worker: true, simd: true };
+    const phone = homrReaderSupport({ ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Mobile/15E148 Safari/604.1', maxTouchPoints: 5 }, 1, env);
+    const computer = homrReaderSupport({ ua: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0', maxTouchPoints: 0 }, 4, env);
+    expect(phone.phone).toBe(true);
+    expect(phone.maxPages).toBe(computer.maxPages);
+    expect(phone.maxPages).toBeGreaterThanOrEqual(30);
+    expect(phone.reason).not.toMatch(/at most/);
   });
   it('choosing more photos than fit keeps the first ones and says so', () => {
     const files = Array.from({ length: 15 }, (_, i) => i);

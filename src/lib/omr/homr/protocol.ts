@@ -62,6 +62,27 @@ export interface RunRequest {
   /** send LogMessages (what the worker is doing; ?debug=reader, flags.ts) */
   debug?: boolean;
   title?: string;
+  /** pages read before (an import that goes on after a stop): not asked for and not read again */
+  done?: DonePage[];
+}
+
+/** An element of a page's MusicXML as plain data (xml.ts El without its methods), to post and to store. */
+export interface PlainEl {
+  tag: string;
+  attrs: [string, string][];
+  text: string | null;
+  children: PlainEl[];
+}
+
+/** What reading one page gave: its music (null: none found) and its facts. */
+export interface ReadPage {
+  xml: PlainEl | null;
+  result: HomrPageResult;
+}
+
+export interface DonePage {
+  index: number;
+  page: ReadPage;
 }
 
 export interface PageMessage {
@@ -158,6 +179,12 @@ export class PlainError extends Error {
 export const READER_STOPPED_MESSAGE =
   'The sheet-music reader stopped, most likely because it ran out of memory. Close other tabs and apps, or read fewer pages, and try again.';
 
+/** A page is read: the import keeps it, so a stop later in the piece doesn't lose it. */
+export interface PageReadMessage extends DonePage {
+  type: 'page-read';
+  jobId: number;
+}
+
 export interface NeedPageMessage {
   type: 'need-page';
   jobId: number;
@@ -171,7 +198,7 @@ export interface LogMessage {
   text: string;
 }
 
-export type WorkerResponse = ProgressMessage | ResultMessage | ErrorMessage | NeedPageMessage | LogMessage;
+export type WorkerResponse = ProgressMessage | ResultMessage | ErrorMessage | NeedPageMessage | PageReadMessage | LogMessage;
 
 /**
  * Plain-language error for a download that failed on the network (offline, a dropped mobile

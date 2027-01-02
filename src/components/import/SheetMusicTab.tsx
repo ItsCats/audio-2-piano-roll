@@ -9,7 +9,7 @@ import { isTouchDevice } from '../../lib/wakeLock';
 import { titleFromFileName } from '../../lib/songs';
 import type { Gray, PdfDocument } from '../../lib/omr';
 // small: sizes and estimates only (the reader's code loads when it reads)
-import { homrReaderSupport, type ReaderSupport } from '../../lib/omr/homr/support';
+import { homrReaderSupport, MAX_PAGES, type ReaderSupport } from '../../lib/omr/homr/support';
 import { aboutTime, readerFacts, readerMayBeTooHeavy } from '../../lib/omr/readers';
 import type { TempoUnit } from '../../lib/music/types';
 import type { ImportTempo } from '../../lib/score';
@@ -17,15 +17,8 @@ import type { PageTempo } from '../../lib/score/pageTempo';
 import { tempoFromImage } from '../../lib/omr/tempoOcr';
 import { TEMPO_UNITS, UNIT_LABEL, UNIT_NAME, tempoNumber } from '../../lib/sheet/tempoUnits';
 
-/** Most pages read in one go from this screen (the reader takes up to 20; this keeps waits sensible). */
-export const MAX_READ_PAGES = 10;
-/** On phones: about 50 s per page, and the tab may be ended for memory; a few pages at a time. */
-export const MAX_PHONE_PAGES = 3;
 /** PDF pages shown as thumbnails at first, and added by each "Show more pages". */
 export const THUMB_PAGES = 30;
-
-/** Most pages per read on this device. */
-export const maxPagesFor = (support: Pick<ReaderSupport, 'phone'>): number => (support.phone ? MAX_PHONE_PAGES : MAX_READ_PAGES);
 
 /** Photos chosen with room for `room` more pages: the ones kept, and a plain note when some were left out. */
 export function capPhotos<T>(files: T[], room: number, max: number): { keep: T[]; note: string | null } {
@@ -38,8 +31,9 @@ export function capPhotos<T>(files: T[], room: number, max: number): { keep: T[]
       : `Up to ${max} pages can be read at a time. Read these first, or remove a page to add another.`,
   };
 }
-/** Longest side of a photo's preview on the corner screen, px. */
+/** Longest side of a photo's preview on the corner screen, and in the list of pages (many at once), px. */
 const PREVIEW_SIDE = 1400;
+const THUMB_SIDE = 500;
 
 type Omr = typeof import('../../lib/omr');
 let omrModule: Promise<Omr> | null = null;
@@ -93,8 +87,10 @@ interface PdfState {
 interface PhotoItem {
   id: number;
   file: File;
-  image: Gray;
+  /** the size it was opened at, which the corners refer to (the picture itself isn't kept: 7 MB each) */
+  size: { w: number; h: number };
   preview: string;
+  thumb: string;
   corners: Corners;
   /** corners the reader suggested (null: none found) */
   auto: Corners | null;
@@ -146,7 +142,7 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
   }, []);
 
   const canRead = support.available;
-  const maxPages = maxPagesFor(support);
+  const maxPages = MAX_PAGES;
   const mode: 'pick' | 'pdf' | 'photo' = pdf ? 'pdf' : photos.length || opening ? 'photo' : 'pick';
 
   const reset = () => {
@@ -236,6 +232,8 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
     if (!files.length) return;
     setOpening((n) => n + files.length);
     const added: PhotoItem[] = [];
+    /** the first page's picture, to read its tempo */
+    let firstImage: Gray | null = null;
     try {
       const omr = await loadOmr();
       for (const file of files) {
@@ -243,7 +241,8 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
           const { image, quad } = await omr.loadPhoto(file);
           if (session.current !== my) return;
           const auto = quad ? quad.map((c) => [c[0], c[1]] as [number, number]) : null;
-          added.push({ id: photoSeq++, file, image, preview: grayUrl(omr, image, PREVIEW_SIDE), corners: auto ?? fullCorners(image.w, image.h), auto, confirmed: false });
+          firstImage ??= image;
+          added.push({ id: photoSeq++, file, size: { w: image.w, h: image.h }, preview: grayUrl(omr, image, PREVIEW_SIDE), thumb: grayUrl(omr, image, THUMB_SIDE), corners: auto ?? fullCorners(image.w, image.h), auto, confirmed: false });
         } catch {
           if (session.current !== my) return;
           setError(
@@ -264,7 +263,8 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
     }
     if (session.current !== my || !added.length) return;
     // the first page's tempo, read from the photo (photos have no text)
-    if (!photosNow.current.length) readTempo(() => tempoFromImage(added[0].image), my);
+    const top = firstImage;
+    if (!photosNow.current.length && top) readTempo(() => tempoFromImage(top), my);
     setPhotos((cur) => {
       const next = [...cur];
       // Retake: the new photo takes the old one's place (the old one stays until a new one arrives)
@@ -337,7 +337,7 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
   const readPhotos = async () => {
     if (!photos.length || photos.length > maxPages || busy) return;
     const omr = await loadOmr();
-    const list = photos.map((p) => ({ blob: p.file as Blob, name: p.file.name, image: p.image, quad: omr.orderQuad(p.corners) }));
+    const list = photos.map((p) => ({ blob: p.file as Blob, name: p.file.name, size: p.size, quad: omr.orderQuad(p.corners) }));
     const p = importSheet({ kind: 'photo', photos: list, fileName: photos[0].file.name, title: photoTitle(photos[0].file.name) }, withTempo(tempo));
     onStarted();
     reset();
@@ -393,7 +393,7 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
               <p className="text-[12.5px] text-ink-300">
                 {pdf.count === 1
                   ? 'One page.'
-                  : `${pdf.count} pages. Tap the ones to read (${pdf.selected.length} picked).${pdf.count > maxPages ? ` Up to ${maxPages} pages at a time${support.phone ? ' on a phone' : ''}.` : ''}`}
+                  : `${pdf.count} pages. Tap the ones to read (${pdf.selected.length} picked).${pdf.count > maxPages ? ` Up to ${maxPages} pages at a time.` : ''}`}
               </p>
               {pdf.count > 1 && (
                 <div className="flex flex-wrap gap-2">
@@ -442,7 +442,7 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
               </div>
               {pdf.full && (
                 <p role="status" className="text-[12.5px] text-warn">
-                  Up to {maxPages} pages can be read at a time{support.phone ? ' on a phone' : ''}. Tap a chosen page to remove it first, then choose another.
+                  Up to {maxPages} pages can be read at a time. Tap a chosen page to remove it first, then choose another.
                 </p>
               )}
               {pdf.count > pdf.thumbs.length && (
@@ -471,14 +471,14 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
             <CornerEditor
               key={editingItem.id}
               preview={editingItem.preview}
-              width={editingItem.image.w}
-              height={editingItem.image.h}
+              width={editingItem.size.w}
+              height={editingItem.size.h}
               corners={editingItem.corners}
               onChange={(c) => setCorners(editingItem.id, c)}
               onDone={() => confirm(editingItem.id)}
               onRetake={() => retake(editingItem.id)}
               retakeLabel={touch ? 'Retake' : 'Choose another photo'}
-              onReset={() => setCorners(editingItem.id, fullCorners(editingItem.image.w, editingItem.image.h))}
+              onReset={() => setCorners(editingItem.id, fullCorners(editingItem.size.w, editingItem.size.h))}
               label={photos.length > 1 ? `Page ${photos.findIndex((p) => p.id === editingItem.id) + 1}: adjust the corners` : undefined}
             />
           ) : (
@@ -493,13 +493,14 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
                 {photos.map((p, i) => (
                   <li key={p.id} className="flex flex-col gap-1.5 rounded-xl border border-ink-700 bg-ink-900/60 p-2">
                     <div className="relative overflow-hidden rounded-lg bg-black/40">
-                      <img src={p.preview} alt={`Page ${i + 1}`} className="block aspect-[0.75] w-full object-contain" />
-                      <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${p.image.w} ${p.image.h}`} preserveAspectRatio="xMidYMid meet" aria-hidden>
+                      <img src={p.thumb} alt={`Page ${i + 1}`} className="block aspect-[0.75] w-full object-contain" />
+                      <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox={`0 0 ${p.size.w} ${p.size.h}`} preserveAspectRatio="xMidYMid meet" aria-hidden>
                         <polygon points={p.corners.map((c) => c.join(',')).join(' ')} fill="none" stroke="var(--color-accent-400, #8aa2ff)" strokeWidth={2} vectorEffect="non-scaling-stroke" />
                       </svg>
                       <span className="absolute top-1 left-1 rounded bg-black/70 px-1.5 text-[11px] font-semibold text-[#f1f1f5]">Page {i + 1}</span>
                     </div>
-                    <div className="flex items-center justify-between gap-0.5">
+                    {/* (wraps on a phone, where a card is too narrow for all of them) */}
+                    <div className="flex flex-wrap items-center justify-between gap-0.5">
                       <button type="button" className="focus-ring flex h-9 items-center gap-1 rounded-md px-1.5 text-[12px] text-accent-300 hover:bg-ink-800" onClick={() => setEditing(p.id)}>
                         <Crop size={14} /> Corners
                       </button>
@@ -536,7 +537,7 @@ export function SheetMusicTab({ busy, onScoreFile, onStarted }: { busy: boolean;
                 </div>
               ) : (
                 <p className="text-[12px] text-ink-400">
-                  Up to {maxPages} pages at a time{support.phone ? ' on a phone' : ''}.{photos.length > maxPages ? ' Remove a page to read these.' : ''}
+                  Up to {maxPages} pages at a time.{photos.length > maxPages ? ' Remove a page to read these.' : ''}
                 </p>
               )}
               {photos.length > 0 && <TempoField tempo={tempo} onChange={setTempo} disabled={busy} />}
