@@ -11,14 +11,9 @@ import { inferredTempoMarks } from '../score';
 import type { BarResult } from './decode';
 import { noteBars, type NoteBarsNote } from './noteBars';
 import { runBarnetWorker } from './run';
-import type { BarnetRequest } from './worker';
 
 /** Longer songs keep the estimate (the model's input grows with the song). */
 const MAX_SECONDS = 20 * 60;
-
-async function runWorker(req: Omit<BarnetRequest, 'id' | 'modelUrl'>, signal?: AbortSignal): Promise<BarResult | null> {
-  return (await runBarnetWorker(req, signal)).result;
-}
 
 /**
  * The decoded bars as the sheet's tempo: quarter-note beats, or 8th-note beats in compound time
@@ -112,6 +107,18 @@ export function offBeatFix(r: BarResult, tempo: TempoInfo, notes: NoteBarsNote[]
   return { bpm, beats, beatsPerBar: bpb, beatUnit: 4, downbeatIndex: 0, confidence: 0.8, source: 'manual' };
 }
 
+/**
+ * The tempo a played-in MIDI file is written in, from the worker's answer: the bars from the notes where the model counted
+ * the off-beats (offBeatFix, which needs the steady bars of decode.ts), else the free-tempo bars (played.ts), else the steady ones.
+ */
+export function playedTempo({ result, tempo }: { result: BarResult | null; tempo?: TempoInfo }, notes: NoteBarsNote[], firstNote: number): TempoInfo | undefined {
+  const steady = result ? tempoFromBars(result, firstNote) : undefined;
+  const fixed = result && steady ? offBeatFix(result, steady, notes, firstNote) : undefined;
+  if (fixed || !tempo) return fixed ?? steady;
+  const { heard: _, ...free } = tempo;
+  return { ...free, confidence: 0.8, source: 'manual' };
+}
+
 /** Tempo marks where the played tempo changes (sheet tempo marks, not re-timed). */
 function tempoChanges(time: ReturnType<typeof gridFromLock>, duration: number): SheetTempo[] {
   const end = time.toPos(duration);
@@ -138,14 +145,12 @@ export async function withBarModel(song: Song, signal?: AbortSignal): Promise<So
     let firstNote = Infinity;
     for (const n of notes) if (n.start < firstNote) firstNote = n.start;
     const hint = sheetTempo(song.tempo, notes, song.duration).beatsPerBar;
-    const r = await runWorker(
-      { notes: notes.map((n) => ({ midi: n.midi, start: n.start, dur: n.dur, vel: n.vel })), pedal: pedal.map((p) => ({ start: p.start, end: p.end })), firstNote, hintBeatsPerBar: hint },
+    const res = await runBarnetWorker(
+      { notes: notes.map((n) => ({ midi: n.midi, start: n.start, dur: n.dur, vel: n.vel })), pedal: pedal.map((p) => ({ start: p.start, end: p.end })), firstNote, hintBeatsPerBar: hint, played: true },
       signal,
     );
-    if (!r) return song;
-    const modelTempo = tempoFromBars(r, firstNote);
-    if (!modelTempo) return song;
-    const tempo = offBeatFix(r, modelTempo, notes, firstNote) ?? modelTempo;
+    const tempo = playedTempo(res, notes, firstNote);
+    if (!tempo) return song;
     const sheetNotes: { start: number }[] = [...song.arrangements.hard.notes];
     for (const lv of ['easy', 'medium'] as const) {
       let first = Infinity;

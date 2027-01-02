@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import { noteBars } from '../../src/lib/sheet/barnet/noteBars';
-import { offBeatFix } from '../../src/lib/sheet/barnet/index';
+import { offBeatFix, playedTempo, tempoFromBars } from '../../src/lib/sheet/barnet/index';
 import type { BarResult } from '../../src/lib/sheet/barnet/decode';
 import type { TempoInfo } from '../../src/lib/music/types';
 import { BLIP_SECONDS, parseMidi } from '../../src/lib/music/midi';
@@ -96,6 +96,34 @@ describe('off-beat fix of the barline model', () => {
     const r = offBeatResult(downs);
     expect(offBeatFix({ ...r, pickup: true }, asTempo(r), notes, notes[0].start)).toBeUndefined();
     expect(offBeatFix({ ...r, compound: true }, asTempo(r), notes, notes[0].start)).toBeUndefined();
+  });
+});
+
+describe('the tempo a played-in MIDI file is written in', () => {
+  const beats = Array.from({ length: 33 }, (_, i) => 1 + 0.5 * i);
+  const steady: BarResult = { beats, downs: [0, 4, 8], beatsPerBar: 4, compound: false, first: 0, pickup: false };
+  const free: TempoInfo = { bpm: 100, beats: beats.map((t) => t * 1.2), beatsPerBar: 3, beatUnit: 4, downbeatIndex: 2, confidence: 0.9, source: 'estimated', heard: true };
+  const notes = beats.map((start) => ({ midi: 48, start, dur: 0.4, vel: 0.6, hand: 'L' as const }));
+
+  it('the free-tempo bars, locked like bars set by hand', () => {
+    const t = playedTempo({ result: steady, tempo: free }, notes, 1)!;
+    expect(t).toMatchObject({ beatsPerBar: 3, downbeatIndex: 2, source: 'manual' });
+    expect(t.beats).toEqual(free.beats);
+    expect('heard' in t).toBe(false);
+    expect(playedTempo({ result: null, tempo: free }, notes, 1)!.beatsPerBar).toBe(3);
+  });
+
+  it('without them the steady bars, without either nothing', () => {
+    expect(playedTempo({ result: steady }, notes, 1)).toEqual(tempoFromBars(steady, 1));
+    expect(playedTempo({ result: null }, notes, 1)).toBeUndefined();
+  });
+
+  it('counted on the off-beats: the bars from the notes win', () => {
+    const { notes: played, downs } = syncopated(32, 4);
+    const r = offBeatResult(downs);
+    const t = playedTempo({ result: r, tempo: free }, played, played[0].start)!;
+    const fd = t.beats.filter((_, i) => i % t.beatsPerBar === t.downbeatIndex);
+    for (const d of downs) expect(near(fd, d)).toBeLessThan(0.05);
   });
 });
 

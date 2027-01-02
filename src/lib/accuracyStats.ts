@@ -45,6 +45,7 @@ export const TEST_DATES: { what: string; date: string }[] = [
   { what: 'Band cover model, version 2 (fresh test songs, the app’s cover code)', date: '2026-12-12' },
   { what: 'Band cover model, version 3 (fresh test songs, the app’s cover code)', date: '2026-12-30' },
   { what: 'Bars of piano recordings, against real scores', date: '2027-01-02' },
+  { what: 'Bars of played-in MIDI files, in the finished sheet music', date: '2027-01-02' },
 ];
 
 export interface GlanceCard {
@@ -361,10 +362,11 @@ export const BAND_MODEL_EFFECT = {
 };
 
 /**
- * Bars, time signature and pickup from the barline model (public/models/barnet/README.md, round 2, measured once
- * 2026-12-08 on the Gangqinpu test split, 503 played songs, never trained on; the "from audio" row uses
- * transcribed-looking versions of the same songs, not real recordings). Key: theory.ts detectKey on the Gangqinpu
- * validation split (492 songs), which its rule was tuned on.
+ * Bars, time signature and pickup from the barline model (public/models/barnet/README.md, round 2). Played-in files: measured
+ * 2027-01-02 on the Gangqinpu test split, 514 played songs, never trained or tuned on, from the bar lines the sheet writes
+ * (the 2026-12-08 figure, 77%, was the model's own bars before they became a sheet; in the sheet it was 62%). "From audio":
+ * 2026-12-08, transcribed-looking versions of 503 of the same songs, not real recordings. Key: theory.ts detectKey on the
+ * Gangqinpu validation split (492 songs), which its rule was tuned on.
  */
 /** Piano recordings through the real import, before and after the beat model (tests/accuracy/sheets, the 20 held-back pieces). */
 export const BARS_HEARD = {
@@ -380,15 +382,16 @@ export const BARS_HEARD = {
 export const BARS_FROM_NOTES = {
   title: 'Bars and time signatures',
   intro:
-    'The sheet music needs bar lines, a time signature and beat 1. For played-in MIDI files and songs made from audio, our barline model finds them. Measured on 503 played piano songs with their written scores (Gangqinpu test set), which the model never trained on.',
+    'The sheet music needs bar lines, a time signature and beat 1. For played-in MIDI files and songs made from audio, our barline model finds them. Measured on 514 played piano songs with their written scores (Gangqinpu test set), which the model never trained on.',
   rows: [
-    { what: 'Bar lines found (within 70 ms), played-in MIDI files', before: '50%', after: '77%' },
-    { what: 'Time signature right, played-in MIDI files', before: 'n/a', after: '81%' },
-    { what: 'Pickup bar right, played-in MIDI files', before: 'n/a', after: '86%' },
+    { what: 'Bar lines found (within 70 ms), played-in MIDI files', before: '52%', after: '77%' },
+    { what: 'Time signature right, played-in MIDI files', before: '74%', after: '84%' },
+    { what: 'Pickup bar right, played-in MIDI files', before: '68%', after: '86%' },
     { what: 'Bar lines found (within 70 ms), songs from audio', before: '47%', after: '58%', note: 'Simulated: the same songs with missed, extra and chopped notes, like a transcription. Not real recordings.' },
     { what: 'Key signature right', before: 'n/a', after: '87%', note: '492 other played songs. The key rule was tuned on these same songs.' },
   ] as CompareRow[],
   notes: [
+    'Checked in the finished sheet music. Until January 2 this page said 77% too, but that was the model’s own answer: one bar of a different length moved every bar line after it, so in the sheet only 62% were right. Now the sheet keeps them.',
     'If the bars or the speed are off on a song from audio, fix them in one tap in the Notes tab: Tempo ×2 or ÷2, the time signature, or “Beat 1 is here”.',
     'MIDI files with a real tempo map and sheet music you import keep their own bars.',
   ],
@@ -607,7 +610,7 @@ export const DATASETS: Dataset[] = [
   { name: 'CREPE / torchcrepe', use: 'Pitch of the singer and the bass on those tracks', license: 'MIT', url: 'https://github.com/maxrmorrison/torchcrepe' },
   { name: 'librosa (pYIN) & mir_eval', use: 'Independent second pitch tracker; standard accuracy metrics', license: 'ISC; MIT', url: 'https://github.com/mir-evaluation/mir_eval' },
   { name: 'Slakh2100', use: '19 band songs made from MIDI with every note known, the answer key for the band model (never trained on; other Slakh songs trained it)', license: 'CC BY 4.0', url: 'https://github.com/ethman/slakh-utils' },
-  { name: 'Gangqinpu', use: '503 played piano songs with their written scores, the answer key for bars, time signatures and pickups (never trained on)', license: 'CC BY-NC-SA 4.0', url: 'https://huggingface.co/datasets/Wayne42/gangqinpu' },
+  { name: 'Gangqinpu', use: '514 played piano songs with their written scores, the answer key for bars, time signatures and pickups (never trained on)', license: 'CC BY-NC-SA 4.0', url: 'https://huggingface.co/datasets/Wayne42/gangqinpu' },
   { name: 'GuitarSet & Guitar-TECHS', use: 'Recorded guitar with string and fret answer keys, to score the guitar models', license: 'CC BY 4.0', url: 'https://guitarset.weebly.com' },
   { name: 'Test songs and recordings', use: '5 songs with a singer, 1 instrumental soundtrack track, 4 piano recordings, used privately for measuring only and never copied into the app or shared', license: 'Copyrighted (not distributed)' },
 ];
