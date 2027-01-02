@@ -32,6 +32,27 @@ const handFromName = (name: string): Note['hand'] | null => {
   return null;
 };
 
+/** semitones between the lowest and the highest key one hand can hold (a tenth) */
+const HAND_SPAN = 16;
+/** music for two hands: this share of the strikes is further apart than that */
+const TWO_HANDS = 0.1;
+
+/** More than one hand can play: keys too far apart are down together, and not just once in a while. */
+function needsTwoHands(notes: Note[]): boolean {
+  const ns = sortNotes(notes);
+  let held: Note[] = [];
+  let strikes = 0;
+  let wide = 0;
+  for (let i = 0; i < ns.length; ) {
+    const t = ns[i].start;
+    held = held.filter((n) => n.start + n.dur > t + 0.05);
+    for (; i < ns.length && ns[i].start <= t + 0.03; i++) held.push(ns[i]);
+    strikes++;
+    if (Math.max(...held.map((n) => n.midi)) - Math.min(...held.map((n) => n.midi)) > HAND_SPAN) wide++;
+  }
+  return wide >= TWO_HANDS * strikes && wide > 0;
+}
+
 export function parseMidi(data: ArrayBuffer): ParsedMidi {
   const midi = new Midi(data);
   const warnings: string[] = [];
@@ -64,7 +85,9 @@ export function parseMidi(data: ArrayBuffer): ParsedMidi {
       });
     }
   });
-  const hintsKnown = tracks.every((_, i) => named[i] !== null) || twoStaff;
+  let hintsKnown = tracks.every((_, i) => named[i] !== null) || twoStaff;
+  // some programs call everything "right hand": one hand can't play that, so the hands are found like in a file without names
+  if (hintsKnown && notes.every((n) => n.hand === notes[0].hand) && needsTwoHands(notes)) hintsKnown = false;
   const duration = Math.max(songDuration(notes), midi.duration);
   if (!hintsKnown) notes = splitHands(notes);
 

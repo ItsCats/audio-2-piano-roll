@@ -107,6 +107,7 @@
  "Credits": "Crédits",
  "Thanks to": "Merci à",
  "Piano2Vision runs on AI models, piano recordings, fonts and open-source code that other people shared for free. Thank you to everyone below. Each one links to its project and license.": "Piano2Vision s’appuie sur des modèles d’IA, des enregistrements de piano, des polices et du code open source que d’autres personnes ont partagés gratuitement. Merci à toutes celles et ceux qui suivent. Chaque nom renvoie à son projet et à sa licence.",
+ "We trained some of these models ourselves. <0>See our models on GitHub</0>: how they work, how good they are, the files, and a page to try each one in your browser.": "Nous avons entraîné nous-mêmes certains de ces modèles. <0>Voir nos modèles sur GitHub</0> : comment ils fonctionnent, leur précision, les fichiers et une page pour essayer chacun dans ton navigateur.",
  "Sections": "Sections",
  "Read the license": "Lire la licence",
  "By {0}": "Par {0}",

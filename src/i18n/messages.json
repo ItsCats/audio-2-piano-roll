@@ -2883,6 +2883,7 @@
   "Thanks to": "src/pages/Credits.tsx",
   "Piano2Vision runs on AI models, piano recordings, fonts and open-source code that other people shared for free. Thank you to everyone below. Each one links to its project and license.": "src/pages/Credits.tsx",
   "Sections": "src/pages/Credits.tsx",
+  "We trained some of these models ourselves. <0>See our models on GitHub</0>: how they work, how good they are, the files, and a page to try each one in your browser.": "src/pages/Credits.tsx",
   "Read the license": "src/pages/Credits.tsx",
   "By {0}": "src/pages/Credits.tsx",
   "Design inspiration": "src/pages/Credits.tsx",
