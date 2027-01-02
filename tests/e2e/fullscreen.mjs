@@ -1,7 +1,7 @@
 /**
  * Studio full screen (src/components/studio/FullscreenStage.tsx) in Playwright Chromium.
  *
- *   node tests/e2e/fullscreen.mjs [--port 5391] [--shots DIR] [--dist BUILD_DIR --dist-port 5392]
+ *   node tests/e2e/fullscreen.mjs [--port 5391] [--shots DIR] [--only iphone,ipad,desktop,sheet,guitar] [--dist BUILD_DIR --dist-port 5392]
  *
  * iPhone 14 emulation, with the Fullscreen API removed as on iPhone Safari (the fixed-layer path),
  * portrait then landscape:
@@ -12,7 +12,9 @@
  *  - the one-time portrait hint shows and stays dismissed (localStorage);
  *  - while playing the controls hide after ~3 s; a tap on the notes brings them back and does not
  *    seek, edit or pause, also when it lands where a hidden control (Exit, Pause, speed) sits;
- *  - the bottom controls sit above the on-screen keys, so a paused user sees and can tap every key;
+ *  - paused they hide too (after ~4 s, or at once with a tap on the notes) and a tap brings them back,
+ *    while a drag on the notes still moves through the song;
+ *  - the controls are one row of at most 48 px at the top: nothing over the notes near the keys;
  *  - the system back gesture leaves full screen and stays on the song;
  *  - rotating re-lays out the canvas; exiting restores the layout; leaving the page while full
  *    screen restores the shell and the page's overflow.
@@ -22,9 +24,11 @@
  * dialog is open.
  * Sheet music view (desktop and iPhone): its "Full screen" button sits in the sheet's own toolbar
  * and can be clicked (nothing covers it, and no second button under the toolbar); in full screen
- * the toolbar (Smaller / Bigger / Follow) sits below the "Exit full screen" row, not under it; on
- * exit focus returns to the button. On the overlay's position bar ← seeks once and Alt / Cmd + ←
+ * the toolbar (Smaller / Bigger / Follow) sits below the controls' row, not under it, and paused
+ * controls stay (nothing is under them); on exit focus returns to the button. On the overlay's position bar ← seeks once and Alt / Cmd + ←
  * is left to the browser.
+ * Guitar view (iPhone): the tab is at the top, so the row is at the bottom; a tap on a note picks it and its
+ * "Fix this note" card sits above the row, a tap elsewhere hides the controls.
  * With --dist, a production build is served with the netlify.toml headers (tests/e2e/isolation.server.py)
  * and the web app manifest, its icons and the apple-touch-icon load without CSP violations while
  * the page stays cross-origin isolated.
@@ -47,6 +51,7 @@ const port = Number(opt('port', '5391'));
 const shots = opt('shots', fs.mkdtempSync(path.join(os.tmpdir(), 'p2v-fullscreen-')));
 const dist = opt('dist');
 const distPort = Number(opt('dist-port', '5392'));
+const only = opt('only')?.split(',');
 fs.mkdirSync(shots, { recursive: true });
 const { chromium, devices } = await import('playwright');
 
@@ -81,9 +86,11 @@ const measure = () => {
   };
   const controls = stage?.querySelector(':scope > [data-fs-controls]');
   const bar = document.querySelector('[data-fs-controls] [aria-label="Song position"]')?.parentElement?.parentElement;
+  const onNotes = (fx, fy) => document.elementFromPoint(r.left + r.width * fx, r.top + Number(canvas.dataset.keysTop) * fy) === canvas;
   return {
-    barBottom: bar ? Math.round(bar.getBoundingClientRect().bottom) : null,
-    canvasTop: r.top,
+    bar: bar ? [Math.round(bar.getBoundingClientRect().top - r.top), Math.round(bar.getBoundingClientRect().bottom - r.top)] : null,
+    notesFree: [0.3, 0.6, 0.95].every((fy) => [0.1, 0.5, 0.9].every((fx) => onNotes(fx, fy))),
+    controlsVisibility: controls ? getComputedStyle(controls).visibility : null,
     mode: stage?.dataset.fullscreen,
     fsElementIsStage: document.fullscreenElement === stage && !!stage,
     inner: [innerWidth, innerHeight],
@@ -173,7 +180,7 @@ async function iphone(browser, base) {
     const b = await page.getByRole('button', { name, exact: true }).boundingBox();
     ok(!!b && b.height >= 44 && b.width >= 44, `iPhone: "${name}" target ≥ 44 px`, b && [b.width, b.height]);
   }
-  ok(m.barBottom !== null && m.barBottom <= m.canvasTop + m.keysTop + 1, 'iPhone portrait: bottom controls sit above the piano keys', { barBottom: m.barBottom, keysTop: m.keysTop });
+  ok(m.bar !== null && m.bar[0] >= 0 && m.bar[1] <= 48, 'iPhone portrait: one row of controls, at most 48 px at the top', m.bar);
   ok(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName === 'CANVAS', [m.inner[0] / 2, m.keysTop + (m.inner[1] - m.keysTop) * 0.5]), 'iPhone portrait (paused): a tap on the keys reaches the keys');
   const sb = await page.getByRole('slider', { name: 'Song position', exact: true }).boundingBox();
   ok(!!sb && sb.height >= 44, 'iPhone: seek bar touch area ≥ 44 px tall', sb && [Math.round(sb.width), sb.height]);
@@ -181,6 +188,8 @@ async function iphone(browser, base) {
   await page.getByRole('button', { name: 'Dismiss' }).tap();
   m = await page.evaluate(measure);
   ok(!m.hint && m.hintKey === 'dismissed', 'iPhone: hint dismissed and remembered');
+  ok(m.notesFree, 'iPhone portrait: nothing over the notes below the row');
+  await pausedTaps(page, 'iPhone portrait');
 
   // speed from the overlay
   await page.getByRole('button', { name: /^Playback speed/ }).tap();
@@ -230,7 +239,7 @@ async function iphone(browser, base) {
   await page.touchscreen.tap(422, 120);
   await waitControls(page, true, 2000);
   m = await page.evaluate(measure);
-  ok(m.barBottom !== null && m.barBottom <= m.canvasTop + m.keysTop + 1, 'iPhone landscape: bottom controls sit above the piano keys', { barBottom: m.barBottom, keysTop: m.keysTop });
+  ok(m.bar !== null && m.bar[0] >= 0 && m.bar[1] <= 48 && m.notesFree, 'iPhone landscape: one row of controls at the top, nothing over the notes below it', m.bar);
   await waitControls(page, false);
   await ghostTaps(page, 'iPhone landscape');
   await waitControls(page, false);
@@ -241,14 +250,24 @@ async function iphone(browser, base) {
   ok(!(await page.evaluate(measure)).controlsShown, 'iPhone landscape: controls hide again while playing');
   await shot(page, 'iphone14-landscape-hidden');
 
-  // pause from the overlay: controls stay
+  // pause from the overlay: the controls stay a moment, then hide as well
   await page.touchscreen.tap(422, 120);
   await waitControls(page, true, 2000);
   await page.getByRole('button', { name: 'Pause', exact: true }).tap();
-  await sleep(3800);
+  await sleep(2500);
   m = await page.evaluate(measure);
-  ok(!m.playing && m.controlsShown, 'iPhone: paused → controls stay visible');
-  ok(m.barBottom <= m.canvasTop + m.keysTop + 1 && (await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.tagName === 'CANVAS', [200, m.keysTop + (m.inner[1] - m.keysTop) * 0.5])), 'iPhone landscape (paused): every key visible and tappable', { barBottom: m.barBottom, keysTop: m.keysTop });
+  ok(!m.playing && m.controlsShown, 'iPhone: just paused → controls still there');
+  await waitControls(page, false);
+  m = await page.evaluate(measure);
+  ok(!m.playing && m.controlsOpacity === 0 && m.controlsVisibility === 'hidden', 'iPhone: paused and left alone → controls hide', { opacity: m.controlsOpacity, visibility: m.controlsVisibility });
+  // as small as iPhone Safari gets sideways, with its own bars showing
+  await page.setViewportSize({ width: 750, height: 260 });
+  await sleep(600);
+  await pausedTaps(page, 'iPhone landscape, short');
+  await shot(page, 'iphone-landscape-short');
+  await page.setViewportSize({ width: 844, height: 390 });
+  await sleep(600);
+  await showControls(page);
 
   // exit restores the layout
   await page.getByRole('button', { name: 'Exit full screen' }).tap();
@@ -309,6 +328,44 @@ async function iphone(browser, base) {
   await ctx.close();
 }
 
+/** a tap on the notes if the controls are hidden (starts a fresh countdown when they are not) */
+async function showControls(page) {
+  const m = await page.evaluate(measure);
+  if (!m.controlsShown) await page.touchscreen.tap(m.inner[0] / 2, m.keysTop * 0.6);
+  await waitControls(page, true, 2000);
+}
+
+/** paused: a tap on the notes hides the controls and the next one brings them back; neither moves the song, a drag does */
+async function pausedTaps(page, label) {
+  await showControls(page);
+  await page.evaluate(() => window.__pv.getPlayer().seek(20));
+  const { inner, keysTop } = await page.evaluate(measure);
+  const [x, y] = [inner[0] / 2, keysTop * 0.7];
+  await page.touchscreen.tap(x, y);
+  await sleep(500);
+  let m = await page.evaluate(measure);
+  ok(!m.playing && !m.controlsShown && m.controlsOpacity === 0 && Math.abs(m.time - 20) < 0.05, `${label} (paused): a tap on the notes hides the controls`, { shown: m.controlsShown, time: m.time });
+  // a drag down moves on in the song and leaves them hidden (real touches: Playwright only taps)
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, ty) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: ty === null ? [] : [{ x, y: ty }] });
+  await touch('touchStart', keysTop * 0.3);
+  for (const f of [0.35, 0.45, 0.55, 0.65]) await touch('touchMove', keysTop * f);
+  await touch('touchEnd', null);
+  await sleep(200);
+  m = await page.evaluate(measure);
+  ok(!m.controlsShown && m.time > 20.2, `${label} (paused, hidden): dragging the notes moves through the song`, { shown: m.controlsShown, time: m.time });
+  // the exit button's spot: that tap only brings the row back
+  const t = m.time;
+  await page.touchscreen.tap(inner[0] - 24, 24);
+  await sleep(500);
+  m = await page.evaluate(measure);
+  ok(m.controlsShown && m.mode === 'pseudo' && !m.playing && Math.abs(m.time - t) < 0.05, `${label} (paused): a tap brings them back, also where Exit sits`, { shown: m.controlsShown, mode: m.mode });
+  // the piano keys play and change nothing else
+  await page.touchscreen.tap(x, keysTop + (inner[1] - keysTop) * 0.8);
+  await sleep(150);
+  ok((await page.evaluate(measure)).controlsShown, `${label} (paused): the piano keys don't hide them`);
+}
+
 /** is the element's centre hit by a pointer there (nothing on top of it)? */
 const hitTest = (sel) => {
   const out = {};
@@ -365,6 +422,11 @@ async function sheetView(browser, base, kind) {
   await page.locator('[data-testid="sheet-toolbar"] button[title="Reset size"]').click();
   await shot(page, `${kind}-sheet-fullscreen`);
 
+  if (phone) {
+    await sleep(4500);
+    ok((await page.evaluate(() => document.querySelector('[data-fs-controls]').getAttribute('aria-hidden'))) === 'false', 'iPhone sheet full screen (paused): the controls stay, nothing is under them');
+  }
+
   // the overlay's position bar: ← seeks once; Alt / Cmd + ← is the browser's Back, left alone
   await page.evaluate(() => window.__pv.getPlayer().seek(20));
   await sleep(200);
@@ -393,6 +455,55 @@ async function sheetView(browser, base, kind) {
   await ctx.close();
 }
 
+async function guitarView(browser, base) {
+  const ctx = await browser.newContext({ ...devices['iPhone 14'], viewport: { width: 1280, height: 800 } });
+  await ctx.addInitScript(NO_FULLSCREEN_API);
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => ok(false, `guitar page error: ${e.message}`));
+  await openDemo(page, base);
+  // (made on a wide window, where the panel is open)
+  await page.locator('aside [role="tab"]', { hasText: 'Notes' }).click();
+  await page.getByTestId('make-guitar-part').click();
+  await page.getByTestId('guitar-view').waitFor({ timeout: 30000 });
+  await page.evaluate(() => {
+    window.__pv.getPlayer().pause();
+    window.__pv.getPlayer().seek(21);
+  });
+  await page.setViewportSize({ width: 750, height: 260 });
+  await sleep(600);
+  await page.evaluate(() => document.querySelector('[data-fs-enter]').click());
+  await page.waitForSelector('[data-fullscreen="pseudo"]');
+  await sleep(600);
+  const look = () =>
+    page.evaluate(() => {
+      const box = (q) => {
+        const b = document.querySelector(q)?.getBoundingClientRect();
+        return b ? [Math.round(b.top), Math.round(b.bottom)] : null;
+      };
+      const row = document.querySelector('[data-fs-controls] [aria-label="Song position"]').parentElement.parentElement.getBoundingClientRect();
+      return { row: [Math.round(row.top), Math.round(row.bottom)], fix: box('[data-testid="guitar-fix"]'), shown: document.querySelector('[data-fs-controls]').getAttribute('aria-hidden') === 'false', h: innerHeight };
+    });
+  let g = await look();
+  ok(g.shown && g.row[0] >= g.h - 48, 'guitar: the row is at the bottom, away from the tab', g);
+  await shot(page, 'iphone-guitar');
+  await page.touchscreen.tap(700, 60);
+  await sleep(500);
+  ok(!(await look()).shown, 'guitar (paused): a tap beside the notes hides the controls');
+  // a fret number in the tab: the note is picked, the controls stay as they were (hidden)
+  for (const [x, y] of [[358, 54], [454, 54], [335, 29]]) {
+    await page.touchscreen.tap(x, y);
+    await sleep(300);
+    if ((await look()).fix) break;
+  }
+  ok(!(await look()).shown, 'guitar (paused, hidden): a tap on a note leaves the controls hidden');
+  await page.keyboard.press('Shift'); // (any key brings them back)
+  await sleep(500);
+  g = await look();
+  await shot(page, 'iphone-guitar-fix');
+  ok(g.fix !== null && g.shown && g.fix[1] <= g.row[0] && g.fix[0] >= 0, 'guitar (paused): a tap on a note opens its card, whole and above the row', g);
+  await ctx.close();
+}
+
 async function desktop(browser, base) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   const page = await ctx.newPage();
@@ -406,6 +517,8 @@ async function desktop(browser, base) {
   let m = await page.evaluate(measure);
   ok(m.mode === 'native' && m.fsElementIsStage, 'desktop: F uses the real Fullscreen API on the stage', { mode: m.mode, fs: m.fsElementIsStage });
   ok(m.css[2] === m.inner[0] && m.css[3] === m.inner[1], 'desktop: canvas fills the full-screen window', { css: m.css, inner: m.inner });
+  await sleep(4500);
+  ok((await page.evaluate(measure)).controlsShown, 'desktop (a mouse): paused controls stay');
   ok(Math.abs(m.backing[0] - m.css[2] * 2) <= 1 && Math.abs(m.backing[1] - m.css[3] * 2) <= 1, 'desktop: backing store at 2×', m.backing);
   await page.keyboard.press('Space');
   await page.waitForFunction(() => window.__pv.getPlayer().isPlaying, null, { timeout: 30000 });
@@ -565,11 +678,17 @@ await vite.listen();
 const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 try {
   const base = `http://localhost:${port}`;
-  await iphone(browser, base);
-  await ipad(browser, base);
-  await desktop(browser, base);
-  await sheetView(browser, base, 'desktop');
-  await sheetView(browser, base, 'iPhone');
+  const parts = {
+    iphone: () => iphone(browser, base),
+    ipad: () => ipad(browser, base),
+    desktop: () => desktop(browser, base),
+    sheet: async () => {
+      await sheetView(browser, base, 'desktop');
+      await sheetView(browser, base, 'iPhone');
+    },
+    guitar: () => guitarView(browser, base),
+  };
+  for (const name of only ?? Object.keys(parts)) await parts[name]();
   if (dist) await production(browser);
 } catch (e) {
   ok(false, `crashed: ${e.stack ?? e}`);

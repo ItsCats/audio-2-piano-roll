@@ -847,7 +847,7 @@ export default function StudioPage() {
         {/* full screen covers the app and the controls around the view (edit mode is for the normal layout) */}
         {/* the sheet music has its own toolbar in the stage's corner: its Full screen button lives there */}
         {/* the sheet keeps Edit mode in full screen (its edit tools dock inside the stage) */}
-        <FullscreenStage onEnter={() => useSettings.getState().sheet.view !== 'sheet' && setEditMode(false)} enterButton={!guitarOn && view !== 'sheet'}>
+        <FullscreenStage onEnter={() => useSettings.getState().sheet.view !== 'sheet' && setEditMode(false)} enterButton={!guitarOn && view !== 'sheet'} overNotes={guitarOn || view !== 'sheet'} controlsAtBottom={guitarOn}>
           {guitarOn ? (
             <Suspense
               fallback={

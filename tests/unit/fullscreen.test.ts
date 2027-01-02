@@ -163,6 +163,45 @@ describe('createAutoHide', () => {
     vi.advanceTimersByTime(3100);
     expect(a.visible).toBe(false);
   });
+  it('paused over the notes (a phone): hides after its own time, and hide() works', () => {
+    const { a } = setup();
+    a.setPausedDelay(4000);
+    a.poke();
+    vi.advanceTimersByTime(3900);
+    expect(a.visible).toBe(true);
+    vi.advanceTimersByTime(200);
+    expect(a.visible).toBe(false);
+    a.poke();
+    a.hide();
+    expect(a.visible).toBe(false);
+    a.poke();
+    a.setHeld(true); // a menu open, the seek bar dragged
+    vi.advanceTimersByTime(10000);
+    a.hide();
+    expect(a.visible).toBe(true);
+  });
+  it('pausing shows the controls again before they hide; playing keeps its 3 s', () => {
+    const { a } = setup();
+    a.setPausedDelay(4000);
+    a.setPlaying(true);
+    vi.advanceTimersByTime(3100);
+    expect(a.visible).toBe(false);
+    a.setPlaying(false);
+    expect(a.visible).toBe(true);
+    vi.advanceTimersByTime(4100);
+    expect(a.visible).toBe(false);
+  });
+  it('a view where paused controls stay (the sheet music) brings hidden ones back', () => {
+    const { a } = setup();
+    a.setPausedDelay(4000);
+    a.hide();
+    expect(a.visible).toBe(false);
+    a.setPausedDelay(null);
+    expect(a.visible).toBe(true);
+    vi.advanceTimersByTime(10000);
+    a.hide();
+    expect(a.visible).toBe(true);
+  });
   it('hide() works at once while playing; stop() cancels the countdown', () => {
     const { a } = setup();
     a.setPlaying(true);

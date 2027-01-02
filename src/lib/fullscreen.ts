@@ -142,21 +142,24 @@ export interface AutoHide {
   readonly visible: boolean;
   /** the user touched or moved something: show the controls and restart the countdown */
   poke(): void;
-  /** controls hide only while playing; pausing shows them and keeps them up */
+  /** pausing shows the controls; they then stay up, or hide after the paused delay */
   setPlaying(playing: boolean): void;
+  /** how long paused controls stay without a touch; null (the start value): until the song plays */
+  setPausedDelay(ms: number | null): void;
   /** while held (dragging the seek bar, a menu open) they never hide */
   setHeld(held: boolean): void;
-  /** hide now (a tap on the notes while playing); ignored while paused or held */
+  /** hide now (a tap on the notes); ignored while held, and while paused without a paused delay */
   hide(): void;
   /** cancel the countdown (unmount); the object stays usable */
   stop(): void;
 }
 
-/** Controls that fade out after `delay` ms without a touch while the song plays. */
+/** Controls that fade out after `delay` ms without a touch while the song plays (paused: see setPausedDelay). */
 export function createAutoHide(onChange: (visible: boolean) => void, delay = 3000, timers: Timers = realTimers): AutoHide {
   let visible = true;
   let playing = false;
   let held = false;
+  let pausedDelay: number | null = null;
   let timer: unknown = null;
   const set = (v: boolean) => {
     if (v === visible) return;
@@ -169,11 +172,12 @@ export function createAutoHide(onChange: (visible: boolean) => void, delay = 300
   };
   const schedule = () => {
     clear();
-    if (!playing || held) return;
+    const ms = playing ? delay : pausedDelay;
+    if (ms === null || held) return;
     timer = timers.set(() => {
       timer = null;
       set(false);
-    }, delay);
+    }, ms);
   };
   return {
     get visible() {
@@ -188,13 +192,18 @@ export function createAutoHide(onChange: (visible: boolean) => void, delay = 300
       if (!p) set(true);
       schedule();
     },
+    setPausedDelay(ms) {
+      pausedDelay = ms;
+      if (ms === null && !playing) set(true);
+      schedule();
+    },
     setHeld(h) {
       held = h;
       if (h) set(true);
       schedule();
     },
     hide() {
-      if (!playing || held) return;
+      if (held || (!playing && pausedDelay === null)) return;
       clear();
       set(false);
     },

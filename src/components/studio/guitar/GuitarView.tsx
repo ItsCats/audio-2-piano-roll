@@ -51,7 +51,7 @@ function FixSheet({ part, note, onClose }: { part: GuitarPart; note: GuitarNote;
       role="dialog"
       aria-label="Fix this note"
       data-testid="guitar-fix"
-      className="absolute inset-x-2 bottom-2 z-10 rounded-xl border border-ink-700 bg-ink-850/95 p-3 shadow-2xl backdrop-blur sm:inset-x-auto sm:right-3 sm:w-[360px]"
+      className="absolute inset-x-2 bottom-[calc(var(--fs-bottom,0px)+0.5rem)] z-10 max-h-[calc(100%-var(--fs-bottom,0px)-1rem)] overflow-y-auto rounded-xl border border-ink-700 bg-ink-850/95 p-3 shadow-2xl backdrop-blur sm:inset-x-auto sm:right-3 sm:w-[360px]"
       onPointerDown={(e) => e.stopPropagation()}
     >
       <div className="flex items-start gap-2">
@@ -126,7 +126,7 @@ function SourceSwitch({ paper, songId }: { paper: boolean; songId: string }) {
       role="radiogroup"
       aria-label="What plays"
       data-testid="guitar-source"
-      className={cn('absolute bottom-3 left-3 z-[5] flex rounded-full p-1', paper ? 'bg-[#1b1b1f]/90' : 'bg-[#0c0416]/80')}
+      className={cn('absolute bottom-[calc(var(--fs-bottom,0px)+0.75rem)] left-3 z-[5] flex rounded-full p-1', paper ? 'bg-[#1b1b1f]/90' : 'bg-[#0c0416]/80')}
       onPointerDown={(e) => e.stopPropagation()}
     >
       {(
@@ -304,6 +304,7 @@ export function GuitarView() {
     if (!d || d.id !== e.pointerId || d.moved) return;
     const { x, y } = local(e);
     const id = rendererRef.current?.hitTest(x, y, stateNow()) ?? null;
+    if (id !== null || selected !== null) e.preventDefault(); // used here: not a tap for the full-screen controls (FullscreenStage.tsx)
     select(id);
     dirty.current = true;
   };

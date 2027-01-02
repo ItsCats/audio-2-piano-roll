@@ -3,12 +3,15 @@
  * full screen with it). Uses the real Fullscreen API where the browser has it, and on iPhone (where
  * Safari only allows it on <video>) a fixed layer that covers the whole viewport.
  *
- * In full screen only the view and a few overlay controls show: play/pause, a seek bar, speed and
- * "Exit full screen". While playing they fade out after 3 s without a touch; a tap on the notes
- * brings them back (that tap does nothing else, not even press the control that appears under the
- * finger). Taps on the on-screen piano keys always reach the view: a child marks where its keys
- * start with `data-keys-top` (CSS px from its own top), and the bottom controls sit above that line
- * so they never cover the keys.
+ * In full screen only the view and one slim row at the top show: play/pause, a seek bar, speed and
+ * exit. At the top the notes are still far from the keys; a view with its music at the top has the row
+ * at the bottom (`controlsAtBottom`, the guitar with its tab). The row fades out after 3 s without a touch
+ * while playing, and a tap on the notes hides it or brings it back (the tap that brings it back does
+ * nothing else, not even press the control that appears under the finger). On a touch screen the same
+ * goes for a paused song when the view's notes run under the row (`overNotes`); there a tap the view
+ * itself uses (it calls preventDefault on that pointerup) and a drag stay with the view. Taps on the
+ * on-screen piano keys always reach the view: a child marks where its keys start with `data-keys-top`
+ * (CSS px from its own top).
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Maximize, Minimize2, Pause, Play, Smartphone, X } from 'lucide-react';
@@ -40,7 +43,12 @@ import {
 } from '../../lib/fullscreen';
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5];
+/** a touch that moves less (px) and ends sooner (ms) is a tap */
+const TAP_SLOP = 10;
+const TAP_MS = 500;
 const HIDE_AFTER_MS = 3000;
+/** paused: a little longer, to find Play */
+const HIDE_PAUSED_AFTER_MS = 4000;
 
 function usePortrait(): boolean {
   const query = () => {
@@ -152,8 +160,8 @@ function SeekBar({ duration, visible, onHold }: { duration: number; visible: boo
   };
 
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-2.5">
-      <span ref={timeRef} className="w-10 shrink-0 text-right font-mono text-[12px] text-white tabular-nums">
+    <div className="flex min-w-0 flex-1 items-center gap-2">
+      <span ref={timeRef} className="min-w-8 shrink-0 text-right font-mono text-[11.5px] text-white tabular-nums">
         0:00
       </span>
       <div
@@ -173,24 +181,27 @@ function SeekBar({ duration, visible, onHold }: { duration: number; visible: boo
         onPointerMove={(e) => dragging.current && seekTo(e.clientX)}
         onPointerUp={end}
         onPointerCancel={end}
+        onLostPointerCapture={end}
         onKeyDown={onKeyDown}
       >
-        <div className="pointer-events-none relative h-1 w-full overflow-hidden rounded-full bg-white/25">
+        <div className="pointer-events-none relative h-[3px] w-full overflow-hidden rounded-full bg-white/30">
           <div ref={fillRef} className="absolute inset-y-0 left-0 bg-accent-400" />
         </div>
         <div
           ref={thumbRef}
-          className="pointer-events-none absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_8px_rgba(0,0,0,0.6)]"
+          className="pointer-events-none absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_6px_rgba(0,0,0,0.6)]"
         />
       </div>
-      <span className="w-10 shrink-0 font-mono text-[12px] text-white/70 tabular-nums">{formatTime(duration)}</span>
+      <span className="min-w-8 shrink-0 font-mono text-[11.5px] text-white/70 tabular-nums">{formatTime(duration)}</span>
     </div>
   );
 }
 
 const pill = 'focus-ring pointer-events-auto flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-black/55 px-4 text-[13px] font-medium text-white ring-1 ring-white/15 backdrop-blur-md hover:bg-black/75';
 
-function Controls({ auto, visible, keysHeight, onExit }: { auto: AutoHide; visible: boolean; keysHeight: number; onExit: () => void }) {
+const plain = 'focus-ring flex h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-white hover:bg-white/15 active:bg-white/20';
+
+function Controls({ auto, visible, overNotes, atBottom, onExit }: { auto: AutoHide; visible: boolean; overNotes: boolean; atBottom: boolean; onExit: () => void }) {
   const playing = useTransport((s) => s.playing);
   const rate = useTransport((s) => s.rate);
   const title = useStudio((s) => s.song?.title ?? '');
@@ -207,7 +218,8 @@ function Controls({ auto, visible, keysHeight, onExit }: { auto: AutoHide; visib
       aria-hidden={!visible}
       // hidden controls can't be focused or tapped: a tap goes to the stage, which shows them again
       inert={!visible}
-      className={cn('pointer-events-none absolute inset-0 z-20 transition-opacity duration-300', visible ? 'opacity-100' : 'opacity-0')}
+      // (`invisible` too, after the fade: nothing of them is drawn over the notes)
+      className={cn('pointer-events-none absolute inset-0 z-20 flex flex-col transition-[opacity,visibility] duration-300', atBottom && 'justify-end', visible ? 'opacity-100' : 'invisible opacity-0')}
       style={{
         paddingTop: 'env(safe-area-inset-top, 0px)',
         paddingRight: 'env(safe-area-inset-right, 0px)',
@@ -215,90 +227,88 @@ function Controls({ auto, visible, keysHeight, onExit }: { auto: AutoHide; visib
         paddingLeft: 'env(safe-area-inset-left, 0px)',
       }}
     >
-      <div className={cn('relative flex h-full flex-col justify-between', !visible && '[&_*]:pointer-events-none!')}>
-        {/* pt-3 + the h-11 pill = FS_TOP_INSET: a view's own top toolbar sits just below this row */}
-        <div className="flex items-center gap-3 bg-gradient-to-b from-black/70 to-transparent px-3 pt-3 pb-8">
-          <p className="min-w-0 flex-1 truncate text-[14px] font-semibold text-white drop-shadow">{title}</p>
-          <button type="button" className={pill} onClick={onExit} title="Exit full screen (Esc)" aria-label="Exit full screen">
-            <Minimize2 size={17} />
-            Exit full screen
+      {/* pt-1 (or pb-1) + the h-11 controls = FS_ROW */}
+      <div
+        className={cn(
+          'relative px-1.5',
+          atBottom ? 'bg-gradient-to-t pt-3 pb-1' : 'bg-gradient-to-b pt-1',
+          overNotes ? 'from-black/90 via-black/60 to-transparent' : 'bg-ink-950/90',
+          overNotes && !atBottom && 'pb-3',
+          !visible && '[&_*]:pointer-events-none!',
+        )}
+      >
+        <div className="pointer-events-auto flex items-center gap-1">
+          <button type="button" onClick={() => getPlayer().toggle()} aria-label={playing ? 'Pause' : 'Play'} title={playing ? 'Pause (Space)' : 'Play (Space)'} className={plain}>
+            {playing ? <Pause size={20} fill="currentColor" /> : <Play size={20} fill="currentColor" className="ml-0.5" />}
+          </button>
+          {/* the title only where there is room to spare (not on a phone) */}
+          <p className="max-w-[28%] truncate pr-2 text-[13px] font-medium text-white/90 max-lg:hidden">{title}</p>
+          <SeekBar duration={duration} visible={visible} onHold={(h) => auto.setHeld(h)} />
+          <button
+            type="button"
+            className={cn(plain, 'px-2 font-mono text-[12.5px]')}
+            onClick={() => setSpeedOpen((o) => !o)}
+            aria-expanded={speedOpen}
+            aria-label={`Playback speed ${rate}×`}
+            title="Playback speed"
+          >
+            {rate}×
+          </button>
+          <button type="button" className={plain} onClick={onExit} title="Exit full screen (Esc)" aria-label="Exit full screen">
+            <Minimize2 size={18} />
           </button>
         </div>
-
-        {/* sits just above the on-screen keys (keysHeight), so they stay visible and playable */}
-        {/* (--fs-rail: the sheet's edit tools as a column on the right, set by the sheet view: the controls stay beside it) */}
-        <div className="relative bg-gradient-to-t from-black/60 to-transparent px-3 pt-8 pb-2" style={{ marginBottom: keysHeight, marginRight: 'var(--fs-rail, 0px)' }}>
-          {speedOpen && (
-            <div
-              role="group"
-              aria-label="Playback speed"
-              className="pointer-events-auto absolute right-3 bottom-[4.25rem] flex gap-1 rounded-full bg-black/80 p-1 ring-1 ring-white/15 backdrop-blur-md"
-              onKeyDown={(e) => {
-                if (e.key !== 'Escape') return;
-                e.stopPropagation(); // Esc closes this menu, not full screen
-                setSpeedOpen(false);
-              }}
-            >
-              {SPEEDS.map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  aria-pressed={rate === s}
-                  onClick={() => {
-                    useTransport.getState().set({ rate: s });
-                    setSpeedOpen(false);
-                  }}
-                  className={cn(
-                    'focus-ring h-11 min-w-11 rounded-full px-2.5 font-mono text-[13px]',
-                    rate === s ? 'bg-white text-ink-950' : 'text-white hover:bg-white/15',
-                  )}
-                >
-                  {s}×
-                </button>
-              ))}
-            </div>
-          )}
-          <div className="pointer-events-auto flex items-center gap-2 rounded-full bg-black/70 p-1 ring-1 ring-white/10 backdrop-blur-md">
-            <button
-              type="button"
-              onClick={() => getPlayer().toggle()}
-              aria-label={playing ? 'Pause' : 'Play'}
-              title={playing ? 'Pause (Space)' : 'Play (Space)'}
-              className="focus-ring flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white text-ink-950 shadow-lg active:scale-95"
-            >
-              {playing ? <Pause size={22} fill="currentColor" /> : <Play size={22} fill="currentColor" className="ml-0.5" />}
-            </button>
-            <SeekBar duration={duration} visible={visible} onHold={(h) => auto.setHeld(h)} />
-            <button
-              type="button"
-              className={cn(pill, 'min-w-14 bg-white/10 px-3 font-mono ring-0 hover:bg-white/20')}
-              onClick={() => setSpeedOpen((o) => !o)}
-              aria-expanded={speedOpen}
-              aria-label={`Playback speed ${rate}×`}
-              title="Playback speed"
-            >
-              {rate}×
-            </button>
+        {speedOpen && (
+          <div
+            role="group"
+            aria-label="Playback speed"
+            className={cn('pointer-events-auto absolute right-2 flex gap-1 rounded-full bg-black/85 p-1 ring-1 ring-white/15', atBottom ? 'bottom-full' : 'top-full')}
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape') return;
+              e.stopPropagation(); // Esc closes this menu, not full screen
+              setSpeedOpen(false);
+            }}
+          >
+            {SPEEDS.map((s) => (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={rate === s}
+                onClick={() => {
+                  useTransport.getState().set({ rate: s });
+                  setSpeedOpen(false);
+                }}
+                className={cn(
+                  'focus-ring h-11 min-w-11 rounded-full px-2.5 font-mono text-[13px]',
+                  rate === s ? 'bg-white text-ink-950' : 'text-white hover:bg-white/15',
+                )}
+              >
+                {s}×
+              </button>
+            ))}
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
 }
 
 /**
- * Space (CSS px from the view's top) the top overlay row (title, "Exit full screen") takes in full
- * screen. Exposed to the view as the `--fs-top` CSS variable so a view with its own toolbar at the
- * top (the sheet music) can sit below it instead of under it; 0 outside full screen.
+ * Height of the controls' row in full screen. Exposed to the view as `--fs-top` or `--fs-bottom` (where
+ * the row is), so what a view has at that edge (the sheet music's toolbar, the guitar's "What plays")
+ * can sit next to the row instead of under it; 0 outside full screen.
  */
-export const FS_TOP_INSET = '3.5rem';
+const FS_ROW = '3rem';
 
 /**
  * `enterButton`: show the stage's own "Full screen" button in the top-right corner. A view that
  * has a toolbar there (the sheet music) passes false and puts its own button (marked
  * `data-fs-enter`, calling `toggleStageFullscreen`) in that toolbar, so neither covers the other.
+ * `overNotes`: the view's notes run under the controls, so on a touch screen they also hide while paused;
+ * false for a view that leaves room for them (the sheet music, below `--fs-top`).
+ * `controlsAtBottom`: for a view whose music is at the top.
  */
-export function FullscreenStage({ children, onEnter, enterButton = true }: { children: ReactNode; onEnter?: () => void; enterButton?: boolean }) {
+export function FullscreenStage({ children, onEnter, enterButton = true, overNotes = true, controlsAtBottom = false }: { children: ReactNode; onEnter?: () => void; enterButton?: boolean; overNotes?: boolean; controlsAtBottom?: boolean }) {
   const stageRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<HTMLDivElement>(null);
   const enterBtnRef = useRef<HTMLButtonElement>(null);
@@ -431,6 +441,8 @@ export function FullscreenStage({ children, onEnter, enterButton = true }: { chi
   }, [active, visible]);
 
   useEffect(() => auto.setPlaying(playing), [auto, playing]);
+  const hidesPaused = touch && overNotes;
+  useEffect(() => auto.setPausedDelay(hidesPaused ? HIDE_PAUSED_AFTER_MS : null), [auto, hidesPaused]);
 
   // a phone left alone to watch the notes would lock its screen
   useEffect(() => {
@@ -445,9 +457,25 @@ export function FullscreenStage({ children, onEnter, enterButton = true }: { chi
     }
   }, [active, touch, portrait, hintDismissed, keysHeight]);
 
+  /** a touch on the notes of a paused song: a tap (not a drag) hides the controls or brings them back */
+  const pausedTap = useRef<{ id: number; x: number; y: number; at: number } | null>(null);
   const onPointerDownCapture = (e: React.PointerEvent) => {
     if (!active) return;
-    tapGuard.pointerDown(stageTap(e));
+    const first = e.isPrimary && !playing && hidesPaused && e.pointerType !== 'mouse';
+    pausedTap.current = first && (e.target as HTMLElement).tagName === 'CANVAS' && !onKeys(e) ? { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp } : null;
+    tapGuard.pointerDown(pausedTap.current ? false : stageTap(e));
+  };
+  // (after the view's own handler: a tap it used, like picking a guitar note, has its default prevented)
+  const onPointerUp = (e: React.PointerEvent) => {
+    const t = pausedTap.current;
+    pausedTap.current = null;
+    if (!t || t.id !== e.pointerId || e.isDefaultPrevented()) return;
+    if (Math.hypot(e.clientX - t.x, e.clientY - t.y) > TAP_SLOP || e.timeStamp - t.at > TAP_MS) return;
+    if (auto.visible) auto.hide();
+    else {
+      auto.poke();
+      tapGuard.pointerDown(true); // its click would land on the control now under the finger
+    }
   };
   /** what a pointerdown on the stage does; true when it was swallowed (then so is its click) */
   const stageTap = (e: React.PointerEvent): boolean => {
@@ -468,7 +496,7 @@ export function FullscreenStage({ children, onEnter, enterButton = true }: { chi
       swallow(e);
       return true;
     }
-    return false; // paused with the controls up: the tap reaches the view (drag to move through the song)
+    return false; // paused: the tap reaches the view (drag to move through the song)
   };
   // the click after a revealing tap would land on the control now under the finger: drop it
   const onClickCapture = (e: React.MouseEvent) => {
@@ -492,6 +520,8 @@ export function FullscreenStage({ children, onEnter, enterButton = true }: { chi
       onPointerDownCapture={onPointerDownCapture}
       onClickCapture={onClickCapture}
       onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={() => (pausedTap.current = null)}
     >
       <div
         ref={viewRef}
@@ -503,7 +533,7 @@ export function FullscreenStage({ children, onEnter, enterButton = true }: { chi
                 right: 'env(safe-area-inset-right, 0px)',
                 bottom: 'env(safe-area-inset-bottom, 0px)',
                 left: 'env(safe-area-inset-left, 0px)',
-                ['--fs-top' as string]: FS_TOP_INSET,
+                [controlsAtBottom ? '--fs-bottom' : '--fs-top']: FS_ROW,
               }
             : { inset: 0 }
         }
@@ -531,13 +561,19 @@ export function FullscreenStage({ children, onEnter, enterButton = true }: { chi
         </button>
       )}
 
-      {active && <Controls auto={auto} visible={visible} keysHeight={keysHeight} onExit={exit} />}
+      {active && <Controls auto={auto} visible={visible} overNotes={overNotes} atBottom={controlsAtBottom} onExit={exit} />}
+      {/* for screen readers, which can't tap "the notes" to get hidden controls back */}
+      {active && !visible && (
+        <button type="button" className="sr-only" onClick={() => auto.poke()}>
+          Show the controls
+        </button>
+      )}
 
       {showHint && visible && (
         <div
           data-fs-controls
           role="status"
-          className="absolute inset-x-0 top-[calc(env(safe-area-inset-top,0px)+4.25rem)] z-30 flex justify-center px-3"
+          className="absolute inset-x-0 top-[calc(env(safe-area-inset-top,0px)+3.5rem)] z-30 flex justify-center px-3"
         >
           <div className="flex max-w-sm items-center gap-2 rounded-2xl bg-black/80 py-1 pr-1 pl-3.5 text-[13px] text-white ring-1 ring-white/15 backdrop-blur-md">
             <Smartphone size={17} className="shrink-0 rotate-90 text-accent-300" />
