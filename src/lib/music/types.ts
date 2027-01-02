@@ -127,6 +127,11 @@ export interface TempoInfo {
   /** Where the tempo came from. */
   source: 'midi' | 'estimated' | 'manual';
   /**
+   * An estimated tempo whose beats and bars were heard in the recording (lib/sheet/beatthis): written as they are, never
+   * halved or doubled, and kept when the notes are detected again.
+   */
+  heard?: true;
+  /**
    * Sheet only (lib/sheet/grid.ts sheetTempo, never stored): the swing found in the notes, see
    * SheetGridLock.swing.
    */

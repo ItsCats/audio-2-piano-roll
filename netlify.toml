@@ -254,6 +254,12 @@
   for = "/models/barnet/*.onnx"
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
+# The beat model for piano recordings (4.8 MB, src/lib/sheet/beatthis; public/models/beatthis/README.md), asked for with
+# ?v=<sha256 prefix>.
+[[headers]]
+  for = "/models/beatthis/*.onnx"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
 # CREPE tiny pitch model (2 MB, src/lib/pitch)
 [[headers]]
   for = "/models/crepe/*"

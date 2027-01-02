@@ -88,6 +88,9 @@ Known differences from Python homr (measured, see `public/models/homr/README.md`
   staff). Neither side is closer to the float32 encoder. Shipping the encoder with float16 weights instead
   (+9 MB) would give the same output as Python homr.
 - numpy's unstable `argsort` tie order in homr's peak finder is replaced by a stable order.
+- Staff lines that the segmentation joined into one blob (a thin speck down the edge of a thick final bar line) are cut apart
+  (`joinedLines.ts`); Python homr finds no staff there and leaves out the whole line of music. Pages without such a blob give
+  the same staffs as before (86 of 86 pages of public domain scores, 2027-01-02).
 - Where Python homr would stop with an exception (a staff without sample points, an empty voice) the
   port skips that staff instead.
 

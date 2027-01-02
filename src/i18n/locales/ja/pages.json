@@ -1194,5 +1194,16 @@
  "Tune finder (our own)": "メロディー判定モデル",
  "Finds which notes of a piano part are the tune, for the Easy and Medium versions. It is tiny (8 KB) and part of the app.": "ピアノの音のうちどれがメロディーかを見分け、「かんたん」と「ふつう」に使います。とても小さく（8 KB）、アプリに含まれています。",
  "The Piano2Vision contributors. Trained on POP909 (Ziyu Wang, Ke Chen et al., “POP909: A Pop-song Dataset for Music Arrangement Generation”, ISMIR 2020; MIT, Copyright (c) 2020 Music X Lab).": "Piano2Visionの貢献者。学習データ：POP909（Ziyu Wang、Ke Chenほか、「POP909: A Pop-song Dataset for Music Arrangement Generation」、ISMIR 2020、MIT、Copyright (c) 2020 Music X Lab）。",
- "We designed two very small networks and trained them from scratch on 536 of its songs, changed in many ways (other keys, the tune higher or lower, missed and extra notes), without the songs our tests use.": "とても小さなネットワークを2つ設計し、POP909の536曲でゼロから学習させました。曲にはさまざまな変化（別の調、高い・低いメロディー、抜けた音や余分な音）を加え、テストに使う曲は含めていません。"
+ "We designed two very small networks and trained them from scratch on 536 of its songs, changed in many ways (other keys, the tune higher or lower, missed and extra notes), without the songs our tests use.": "とても小さなネットワークを2つ設計し、POP909の536曲でゼロから学習させました。曲にはさまざまな変化（別の調、高い・低いメロディー、抜けた音や余分な音）を加え、テストに使う曲は含めていません。",
+ "Bar lines in the right place (within 70 ms)": "正しい位置の小節線（70ミリ秒以内）",
+ "Notes at the right place in the bar": "小節の中の正しい位置にある音",
+ "From the notes alone": "音符だけから",
+ "Heard in the recording": "録音を聴いて",
+ "Very fast pieces, and pieces played with a very free tempo, still come out wrong often.": "とても速い曲や、テンポをとても自由に揺らした演奏では、まだよく間違えます。",
+ "Bars of piano recordings, against real scores": "ピアノ録音の小節（実際の楽譜との比較）",
+ "Hears the beats and bar lines in a piano recording, so the sheet music follows a pianist who slows down and speeds up. Downloaded only when you import a recording with a piano model.": "ピアノの録音から拍と小節線を聞き取り、遅くなったり速くなったりする演奏にも楽譜が合うようにします。ピアノモデルで録音をインポートしたときだけダウンロードされます。",
+ "Beat This! (small)": "Beat This!（small）",
+ "Francesco Foscarin, Jan Schlüter, Gerhard Widmer (Institute of Computational Perception, JKU Linz)": "Francesco Foscarin, Jan Schlüter, Gerhard Widmer (Institute of Computational Perception, JKU Linz)",
+ "Changed: we converted the “small0” checkpoint to ONNX with int8 weights (public/models/beatthis/README.md). What turns its answers into bars is our own code. Paper: “Beat this! Accurate beat tracking without DBN postprocessing”, ISMIR 2024.": "変更点：「small0」のチェックポイントを、int8の重みを持つONNXに変換しました（public/models/beatthis/README.md）。モデルの答えを小節にする部分は私たちのコードです。論文：“Beat this! Accurate beat tracking without DBN postprocessing”、ISMIR 2024。",
+ "For piano recordings, a beat model listens to the recording itself (since January 2). Checked on 20 free recordings of Chopin and Bach against their real scores. It was tuned mostly on 53 others.": "ピアノの録音では、拍を聞き取るモデルが録音そのものを聴きます（1月2日から）。ショパンとバッハの自由に使える録音20曲を、実際の楽譜と比べて確認しました。調整には主に別の53曲を使いました。"
 }

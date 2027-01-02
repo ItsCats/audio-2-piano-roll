@@ -103,6 +103,15 @@ export const CREDITS: CreditGroup[] = [
         note: 'We designed a small network (dilated convolutions over 50 frames per second of played notes and pedal) and trained it from scratch: the scores were played back with human-like timing (tempo drift and jumps, slowdowns, uneven chords, pedal, wrong notes), and the scores’ own bar lines were the answers. No score is included in the model (public/models/barnet/LICENSE).',
       },
       {
+        name: 'Beat This! (small)',
+        use: 'Hears the beats and bar lines in a piano recording, so the sheet music follows a pianist who slows down and speeds up. Downloaded only when you import a recording with a piano model.',
+        author: 'Francesco Foscarin, Jan Schlüter, Gerhard Widmer (Institute of Computational Perception, JKU Linz)',
+        license: 'MIT',
+        licenseUrl: LIC.mit,
+        url: 'https://github.com/CPJKU/beat_this',
+        note: 'Changed: we converted the “small0” checkpoint to ONNX with int8 weights (public/models/beatthis/README.md). What turns its answers into bars is our own code. Paper: “Beat this! Accurate beat tracking without DBN postprocessing”, ISMIR 2024.',
+      },
+      {
         name: 'Tune finder (our own)',
         use: 'Finds which notes of a piano part are the tune, for the Easy and Medium versions. It is tiny (8 KB) and part of the app.',
         author: 'The Piano2Vision contributors. Trained on POP909 (Ziyu Wang, Ke Chen et al., “POP909: A Pop-song Dataset for Music Arrangement Generation”, ISMIR 2020; MIT, Copyright (c) 2020 Music X Lab).',

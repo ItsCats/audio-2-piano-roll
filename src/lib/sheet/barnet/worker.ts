@@ -25,8 +25,10 @@ export interface BarnetRequest {
   hintBeatsPerBar?: number;
   /** A song made from audio: the beat tracker's tempo, refined with the model (audio.ts refineTempo). */
   tracker?: TempoInfo;
+  /** Answer with the model's bar-line strengths too (50 a second), for the beats heard in a recording (../beatthis). */
+  strengths?: boolean;
 }
-export type BarnetResponse = { id: number; ok: true; result: BarResult | null; refined?: Refined } | { id: number; ok: false; error: string };
+export type BarnetResponse = { id: number; ok: true; result: BarResult | null; refined?: Refined; downbeat?: Float32Array } | { id: number; ok: false; error: string };
 
 let session: Promise<ort.InferenceSession> | null = null;
 
@@ -46,7 +48,7 @@ function getSession(url: string): Promise<ort.InferenceSession> {
 }
 
 self.onmessage = async (e: MessageEvent<BarnetRequest>) => {
-  const { id, modelUrl, notes, pedal, firstNote, hintBeatsPerBar, tracker } = e.data;
+  const { id, modelUrl, notes, pedal, firstNote, hintBeatsPerBar, tracker, strengths } = e.data;
   try {
     const s = await getSession(modelUrl);
     const { data, frames: T } = barnetFrames(notes, pedal);
@@ -57,7 +59,7 @@ self.onmessage = async (e: MessageEvent<BarnetRequest>) => {
     const rows: [Float32Array, Float32Array, Float32Array] = [a.subarray(0, T), a.subarray(T, 2 * T), a.subarray(2 * T, 3 * T)];
     const result = decodeBars(rows, firstNote, { hintBeatsPerBar }) ?? null;
     const refined = tracker && result ? refineTempo(tracker, rows, firstNote, result) : undefined;
-    self.postMessage({ id, ok: true, result, ...(refined ? { refined } : {}) } satisfies BarnetResponse);
+    self.postMessage({ id, ok: true, result, ...(refined ? { refined } : {}), ...(strengths ? { downbeat: rows[1].slice() } : {}) } satisfies BarnetResponse);
   } catch (err) {
     self.postMessage({ id, ok: false, error: err instanceof Error ? err.message : String(err) } satisfies BarnetResponse);
   }

@@ -60,7 +60,7 @@ export interface ShareLevel {
   edited?: true;
 }
 
-export type ShareTempo = Pick<TempoInfo, 'bpm' | 'beats' | 'beatsPerBar' | 'beatUnit' | 'downbeatIndex' | 'confidence' | 'source' | 'qpm' | 'from' | 'fromText'>;
+export type ShareTempo = Pick<TempoInfo, 'bpm' | 'beats' | 'beatsPerBar' | 'beatUnit' | 'downbeatIndex' | 'confidence' | 'source' | 'heard' | 'qpm' | 'from' | 'fromText'>;
 
 /** Where the song came from (SongSource.kind, without file names or links). */
 export type ShareKind = 'audio' | 'midi' | 'score' | 'demo';
@@ -120,6 +120,7 @@ function checkTempo(raw: unknown): ShareTempo {
   need(isInt(t.downbeatIndex, 0, Math.max(0, beats.length)), 'tempo.downbeatIndex');
   need(isNum(t.confidence) && t.confidence >= 0 && t.confidence <= 1, 'tempo.confidence');
   need(TEMPO_SOURCES.includes(t.source as TempoInfo['source']), 'tempo.source');
+  need(t.heard === undefined || t.heard === true, 'tempo.heard');
   need(t.qpm === undefined || (isNum(t.qpm) && t.qpm >= 1 && t.qpm <= 2000), 'tempo.qpm');
   need(t.from === undefined || TEMPO_FROM.includes(t.from as never), 'tempo.from');
   need(t.fromText === undefined || typeof t.fromText === 'string', 'tempo.fromText');
@@ -132,6 +133,7 @@ function checkTempo(raw: unknown): ShareTempo {
     source: t.source as TempoInfo['source'],
   };
   if (t.beatUnit !== undefined) out.beatUnit = t.beatUnit as 2 | 4 | 8;
+  if (t.heard) out.heard = true;
   if (t.qpm !== undefined) out.qpm = t.qpm as number;
   if (t.from !== undefined) out.from = t.from as ShareTempo['from'];
   const fromText = typeof t.fromText === 'string' ? cleanText(t.fromText, 40) : '';

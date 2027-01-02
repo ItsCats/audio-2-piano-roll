@@ -29,7 +29,7 @@
  * measured with the Full song method before the band model; they say so. TEST_DATES lists when each part was
  * measured; ACCURACY_UPDATED is when the page last changed.
  */
-export const ACCURACY_UPDATED = '2026-12-31';
+export const ACCURACY_UPDATED = '2027-01-02';
 
 /** When each part of the page was measured (shown in the footer, oldest first). */
 export const TEST_DATES: { what: string; date: string }[] = [
@@ -44,6 +44,7 @@ export const TEST_DATES: { what: string; date: string }[] = [
   { what: 'Band cover model', date: '2026-12-10' },
   { what: 'Band cover model, version 2 (fresh test songs, the app’s cover code)', date: '2026-12-12' },
   { what: 'Band cover model, version 3 (fresh test songs, the app’s cover code)', date: '2026-12-30' },
+  { what: 'Bars of piano recordings, against real scores', date: '2027-01-02' },
 ];
 
 export interface GlanceCard {
@@ -365,6 +366,17 @@ export const BAND_MODEL_EFFECT = {
  * transcribed-looking versions of the same songs, not real recordings). Key: theory.ts detectKey on the Gangqinpu
  * validation split (492 songs), which its rule was tuned on.
  */
+/** Piano recordings through the real import, before and after the beat model (tests/accuracy/sheets, the 20 held-back pieces). */
+export const BARS_HEARD = {
+  intro:
+    'For piano recordings, a beat model listens to the recording itself (since January 2). Checked on 20 free recordings of Chopin and Bach against their real scores. It was tuned mostly on 53 others.',
+  rows: [
+    { what: 'Bar lines in the right place (within 70 ms)', before: '33%', after: '70%' },
+    { what: 'Notes at the right place in the bar', before: '21%', after: '48%' },
+  ] as CompareRow[],
+  note: 'Very fast pieces, and pieces played with a very free tempo, still come out wrong often.',
+};
+
 export const BARS_FROM_NOTES = {
   title: 'Bars and time signatures',
   intro:

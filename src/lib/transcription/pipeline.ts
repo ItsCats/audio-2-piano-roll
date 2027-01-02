@@ -332,6 +332,19 @@ function transcriptionTempo(accomp: Note[], merged: Note[], duration: number): T
   return estimateTempo(accomp.length ? accomp : merged, duration);
 }
 
+/** The beats and bars heard in a piano recording (sheet/beatthis); null when they can't be found or the song isn't one. */
+async function heardBars(blob: Blob, result: TranscriptionResult, signal: AbortSignal | undefined): Promise<TempoInfo | null> {
+  if (result.info.method !== 'piano-specialist') return null;
+  try {
+    const { heardTempo } = await import('../sheet/beatthis');
+    return await heardTempo(blob, result.notes, result.duration, signal);
+  } catch (err) {
+    if (signal?.aborted || (err as Error)?.name === 'AbortError') throw aborted();
+    console.warn('[transcription] beat model failed; the beats come from the notes', err);
+    return null;
+  }
+}
+
 /**
  * The tracked tempo with the barline model's bars (where beat 1 is, beats per bar, the beats where the
  * model clearly hears them better), from the transcription's notes. Applied by import and
@@ -1034,7 +1047,7 @@ export async function transcribeAudio(
     // (the band cover model's own beats and bar lines are kept as they are)
     if (opts.modelBars !== false && result.notes.length && !result.info.bandModel?.beats) {
       onProgress({ stage: 'arranging', progress: null, detail: 'Finding the bar lines' });
-      result.tempo = await withModelBars(result.tempo, result.notes, result.duration, signal);
+      result.tempo = (await heardBars(blob, result, signal)) ?? (await withModelBars(result.tempo, result.notes, result.duration, signal));
     }
     return result;
   } finally {
