@@ -395,25 +395,32 @@ describe('sheet rhythm', () => {
   });
   it('never writes two dots, every voice fills its measure (seeded random songs)', () => {
     const r = rng(5);
-    for (let trial = 0; trial < 12; trial++) {
-      const level = (['easy', 'medium', 'hard'] as const)[trial % 3];
+    let halves = 0;
+    for (let trial = 0; trial < 36; trial++) {
+      // the later songs are fast: 32nds, triplet 16ths and trills
+      const level = trial < 12 ? (['easy', 'medium', 'hard'] as const)[trial % 3] : 'hard';
+      const quick = trial < 12 ? 0.4 : [0.12, 0.2, 0.07][trial % 3];
       const bpb = [4, 3, 2, 6][trial % 4];
       const notes: Note[] = [];
       let t = 0.1;
       for (let i = 0; i < 150; i++) {
-        t += r() * 0.4;
-        notes.push(note(30 + Math.floor(r() * 60), t, 0.05 + r() * 1.5, r() < 0.5 ? 'L' : 'R'));
+        t += trial < 12 ? r() * quick : quick * (0.8 + 0.4 * r());
+        notes.push(note(trial < 12 ? 30 + Math.floor(r() * 60) : 60 + Math.floor(r() * 3) * 2, t, trial < 12 ? 0.05 + r() * 1.5 : quick, r() < (trial < 12 ? 0.5 : 0.1) ? 'L' : 'R'));
         if (r() < 0.2) notes.push(note(30 + Math.floor(r() * 60), t + (r() - 0.5) * 0.02, 0.05 + r(), r() < 0.5 ? 'L' : 'R'));
       }
-      const score = buildScore({ notes, tempo: tempo(100 + trial * 7, { beatsPerBar: bpb, beatUnit: bpb === 6 ? 8 : 4, downbeatIndex: trial % 2 }), duration: t + 2, level });
+      const score = buildScore({ notes, tempo: tempo(trial < 12 ? 100 + trial * 7 : 30 + trial, { beatsPerBar: bpb, beatUnit: bpb === 6 ? 8 : 4, downbeatIndex: trial % 2 }), duration: t + 2, level, trills: trial % 2 === 0 });
       const xml = toMusicXml(score, { title: 'x' });
+      // (a score with 32nds counts in halves of a division)
+      const per = Number(/<divisions>(\d+)<\/divisions>/.exec(xml)![1]) / DIV;
+      if (per === 2) halves++;
       expect(xml).not.toMatch(/<dot\/><dot\/>/);
       voiceSums(xml).forEach(({ sums, backups }, m) => {
-        const len = m === 0 && score.time.pickup ? score.time.pickup : score.time.measureLen;
+        const len = per * (m === 0 && score.time.pickup ? score.time.pickup : score.time.measureLen);
         for (const s of sums.values()) expect(s).toBe(len);
         for (const b of backups) expect(b).toBe(len);
       });
     }
+    expect(halves).toBeGreaterThan(5);
   });
 });
 

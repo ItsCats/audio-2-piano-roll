@@ -23,6 +23,8 @@ export { setSheetDisplay, sheetDisplay, type SheetDisplay } from './display';
  * long song).
  */
 const CACHE_SIZE = 6;
+/** Fewer notes than this say little about the key: the song's own key it is. */
+const MIN_KEY_NOTES = 16;
 const cache = new Map<Arrangement, { tempo: Song['tempo']; key: Song['key']; duration: number; sheet: Song['sheet']; display: SheetDisplay; score: Score }>();
 const tempoCache = new WeakMap<Song['tempo'], Song['tempo']>();
 
@@ -65,6 +67,8 @@ export function buildSheet(song: Song, difficulty: Difficulty, display: SheetDis
     pedal: arr.showPedal || (display.pedal && arr.pedal.length) ? arr.pedal : undefined,
     // a song read from sheet music keeps the key signatures written in it
     autoKeys: song.transcription?.method !== 'score-file',
+    trills: song.transcription?.method !== 'score-file',
+    keyNotes: song.key?.fifths === undefined && (song.base?.length ?? 0) >= MIN_KEY_NOTES ? song.base : undefined,
     // a transcribed recording: its repeats written alike where they nearly agree (notation only)
     repeats: song.transcription?.method === 'basic-pitch' || song.transcription?.method === 'piano-specialist',
   });

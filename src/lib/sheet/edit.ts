@@ -12,6 +12,7 @@ import { stepInKey } from './pitch';
 import { writtenIndex, writtenSpan } from './written';
 import { articulatedSound, levelAt } from './marks';
 import { keyAt } from './keys';
+import { MIN_NOTES as MIN_TRILL, type Trill } from './trills';
 import { DIV, type Score, type Staff } from './types';
 
 export interface SheetCtx {
@@ -90,8 +91,30 @@ export function lengthsAt(score: Score, on: number, triplet = false): number[] {
   return base;
 }
 
-/** Where a note is written: its pin while valid, else its written note, else its quantized place. */
+/**
+ * A place on the sheet for a note inside a trill is where it is played, between the grid's points: such a note is never
+ * pinned (pinned() below), so a trill keeps its speed when it is moved or copied, and is found again. Its end is a hair
+ * off any whole number to tell.
+ */
+const FREE = 1e-6;
+const exact = (on: number, off: number) => Number.isInteger(on) && Number.isInteger(off);
+
+/** The note with its place on the sheet fixed there; one between the grid's points (in a trill) has no pin. */
+export function pinned(n: Note, on: number, off: number): Note {
+  if (exact(on, off)) return { ...n, pin: { on, off, t: n.start, d: n.dur } };
+  const { pin: _p, ...free } = n;
+  void _p;
+  return free;
+}
+
+/** Where a note is written: its pin while valid, else its written note, else its quantized place (in a trill: its own place inside it). */
 export function spanOf(ctx: SheetCtx, n: Note): { on: number; off: number } {
+  const trill = ctx.score.trillNotes?.get(n.id);
+  if (trill) {
+    const toPos = ctx.score.time.toPos;
+    const at = (writtenSpan(ctx.score, n.id)?.on ?? trill.on) - trill.on;
+    return { on: at + toPos(n.start), off: at + toPos(n.start + n.dur) + FREE };
+  }
   if (ctx.song.sheet && pinValid(n) && n.pin!.off > n.pin!.on) return { on: n.pin!.on, off: n.pin!.off };
   const w = writtenSpan(ctx.score, n.id);
   if (w) return { on: w.on, off: w.off };
@@ -131,6 +154,7 @@ export function fitEnd(ctx: SheetCtx, on: number, off: number, except?: Set<numb
 
 /** The note placed at written positions: seconds from the grid, pinned there (the end fitted to the grid). */
 export function placeAt(ctx: SheetCtx, n: Note, on: number, offIn: number, moving?: Set<number>): Note {
+  if (!exact(on, offIn)) return pinAt(ctx.score.time, n, on, offIn);
   return pinAt(ctx.score.time, n, on, fitEnd(ctx, on, offIn, moving ?? new Set([n.id])));
 }
 
@@ -142,15 +166,15 @@ export function pinAt(t: Pick<Score['time'], 'posToTime'>, n: Note, on: number, 
     // articulations sound from the new written length
     const base = { dur, vel: n.artBase?.vel ?? n.vel };
     const snd = articulatedSound(base, n.art, dur);
-    return { ...n, start, dur: snd.dur, vel: snd.vel, artBase: base, pin: { on, off, t: start, d: snd.dur } };
+    return pinned({ ...n, start, dur: snd.dur, vel: snd.vel, artBase: base }, on, off);
   }
-  return { ...n, start, dur, pin: { on, off, t: start, d: dur } };
+  return pinned({ ...n, start, dur }, on, off);
 }
 
 /** The note pinned where it is written now, its sound unchanged. */
 function pinHere(ctx: SheetCtx, n: Note): Note {
   const { on, off } = spanOf(ctx, n);
-  return { ...n, pin: { on, off, t: n.start, d: n.dur } };
+  return pinned(n, on, off);
 }
 
 /** The note cut to end at a written position (its start kept). */
@@ -158,7 +182,7 @@ export function cutAt(ctx: SheetCtx, n: Note, span: { on: number }, off: number,
   // `before`: the start of a same-pitch note it must stop for (a played note can start a little early)
   const end = Math.min(ctx.score.time.posToTime(off), before);
   const dur = Math.max(0.01, end - n.start);
-  return { ...n, dur, pin: { on: span.on, off, t: n.start, d: dur } };
+  return pinned({ ...n, dur }, span.on, Number.isInteger(span.on) ? off : off + FREE);
 }
 
 /**
@@ -275,7 +299,7 @@ export function moveOp(ctx: SheetCtx, ids: Set<number>, dir: 1 | -1, beat = fals
     const on = Math.max(0, s.on + delta);
     const len = s.off - s.on;
     let off = on + len;
-    if (snapPos(ctx.score, off) !== off) off = Math.max(on + gridStep(ctx.score, on), snapPos(ctx.score, off));
+    if (exact(s.on, s.off) && snapPos(ctx.score, off) !== off) off = Math.max(on + gridStep(ctx.score, on), snapPos(ctx.score, off));
     return placeAt(ctx, n, on, off, ids);
   });
   return finish(ctx, notes, touched, [...ids]);
@@ -325,6 +349,8 @@ export function newEnd(ctx: SheetCtx, s: { on: number; off: number }, ch: Length
 /** Length: a palette value, shorter / longer through the palette, dot on or off, triplet on or off. Following notes don't move. */
 export function lengthOp(ctx: SheetCtx, ids: Set<number>, ch: LengthChange): SheetEditResult | null {
   const touched = new Set<number>();
+  const trills = new Set([...ids].map((id) => ctx.score.trillNotes?.get(id)).filter((t) => !!t));
+  if (trills.size) return trillLength(ctx, ids, [...trills], ch);
   const notes = arrNotes(ctx).map((n) => {
     if (!ids.has(n.id)) return n;
     const s = spanOf(ctx, n);
@@ -335,6 +361,45 @@ export function lengthOp(ctx: SheetCtx, ids: Set<number>, ch: LengthChange): She
   });
   if (!touched.size) return null;
   return finish(ctx, notes, touched, [...ids]);
+}
+
+/** A trill made longer swaps on at its speed, a shorter one stops earlier (at least MIN_TRILL notes, faster if need be). Other selected notes change as usual. */
+function trillLength(ctx: SheetCtx, ids: Set<number>, trills: Trill[], ch: LengthChange): SheetEditResult | null {
+  const t = ctx.score.time;
+  const rest = new Set([...ids].filter((id) => !ctx.score.trillNotes!.has(id)));
+  const other = rest.size ? lengthOp(ctx, rest, ch) : null;
+  let notes = other?.notes ?? arrNotes(ctx);
+  const inTrill = new Map(ctx.score.trillNotes);
+  const touched = new Set<number>();
+  for (const trill of trills) {
+    const s = writtenSpan(ctx.score, trill.ids[0]);
+    const end = s && newEnd(ctx, s, ch, ids);
+    if (!end || end === s.off) continue;
+    const mine = notes.filter((n) => trill.ids.includes(n.id)).sort((a, b) => a.start - b.start);
+    if (mine.length < 2) continue;
+    const from = mine[0].start;
+    const len = t.posToTime(end) - t.posToTime(s.on);
+    const gap = (mine[mine.length - 1].start - from) / (mine.length - 1);
+    const count = Math.max(MIN_TRILL, Math.round(len / gap));
+    const fit = Math.min(1, len / (count * gap));
+    // longer: the swapping goes on where a turn ended it
+    const keep = count > mine.length ? mine.filter((n) => n.midi === trill.midi || n.midi === trill.midi + trill.up) : mine;
+    const made: Note[] = [];
+    for (let i = 0; i < count; i++) {
+      const n = keep[i];
+      const like = n ?? keep.find((x) => x.midi !== made[i - 1].midi) ?? keep[0];
+      const start = n ? from + (n.start - from) * fit : made[i - 1].start + gap * fit;
+      if (start >= from + len) break;
+      made.push({ ...pinned(like, FREE, FREE), id: n ? n.id : newNoteId(), start, dur: Math.max(0.01, Math.min(like.dur * fit, from + len - start)) });
+    }
+    for (const n of made) {
+      touched.add(n.id);
+      inTrill.set(n.id, trill);
+    }
+    notes = [...notes.filter((n) => !trill.ids.includes(n.id)), ...made].sort((a, b) => a.start - b.start);
+  }
+  if (!touched.size) return other;
+  return finish({ ...ctx, score: { ...ctx.score, trillNotes: inTrill } }, notes, touched, [...rest, ...touched]);
 }
 
 /** Deletes notes. */
@@ -493,7 +558,7 @@ export function shiftOp(ctx: SheetCtx, ids: Set<number>, by: { steps?: number; s
     if (!delta) return { ...pinHere(ctx, n), midi };
     const on = s.on + delta;
     let off = on + (s.off - s.on);
-    if (snapPos(ctx.score, off) !== off) off = Math.max(on + gridStep(ctx.score, on), snapPos(ctx.score, off));
+    if (exact(s.on, s.off) && snapPos(ctx.score, off) !== off) off = Math.max(on + gridStep(ctx.score, on), snapPos(ctx.score, off));
     return { ...placeAt(ctx, n, on, off), midi };
   });
   return finish(ctx, notes, touched, [...ids]);

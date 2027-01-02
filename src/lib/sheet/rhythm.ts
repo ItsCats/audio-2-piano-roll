@@ -42,6 +42,7 @@ const VALUES: [number, NoteType, 0 | 1][] = [
   [12, 'quarter', 0],
   [9, 'eighth', 1],
   [6, 'eighth', 0],
+  [4.5, '16th', 1],
   [3, '16th', 0],
 ];
 
@@ -64,6 +65,8 @@ function allowed(d: number, dots: number, m: number, ctx: RhythmContext, rest: b
   }
   // inside a beat: stay inside it
   if (inBeat + d > B) return false;
+  // a dotted 16th starts or ends on an 8th (with a 32nd after or before it)
+  if (d === 4.5) return inBeat % 6 === 0 || (inBeat + d) % 6 === 0;
   if (d >= 6 && inBeat % 3 !== 0) return false;
   if (d === 12) return inBeat % 6 === 0 && (B !== 24 || inBeat % 12 === 0);
   if (d === 18) return inBeat === 0;
@@ -139,6 +142,7 @@ export interface BeamItem {
 
 const beamable = (it: BeamItem) => !it.rest && (it.type === 'eighth' || it.type === '16th' || it.type === '32nd');
 const level2 = (it: BeamItem) => it.type === '16th' || it.type === '32nd';
+const level3 = (it: BeamItem) => it.type === '32nd';
 
 /**
  * Beams for the items of one voice in one measure (in order): 8ths and shorter are beamed per
@@ -167,18 +171,20 @@ export function beams(items: BeamItem[], ctx: RhythmContext, groupLen?: number):
       j++;
     if (j > i) {
       for (let k = i; k <= j; k++) out[k].push([1, k === i ? 'begin' : k === j ? 'end' : 'continue']);
-      // second beam over runs of 16ths; hooks for single 16ths
-      let k = i;
-      while (k <= j) {
-        if (!level2(items[k])) {
-          k++;
-          continue;
+      // second beam over runs of 16ths, third over 32nds; hooks for single ones
+      for (const [no, fast] of [[2, level2], [3, level3]] as const) {
+        let k = i;
+        while (k <= j) {
+          if (!fast(items[k])) {
+            k++;
+            continue;
+          }
+          let e = k;
+          while (e + 1 <= j && fast(items[e + 1])) e++;
+          if (e > k) for (let x = k; x <= e; x++) out[x].push([no, x === k ? 'begin' : x === e ? 'end' : 'continue']);
+          else out[k].push([no, k === i ? 'forward hook' : 'backward hook']);
+          k = e + 1;
         }
-        let e = k;
-        while (e + 1 <= j && level2(items[e + 1])) e++;
-        if (e > k) for (let x = k; x <= e; x++) out[x].push([2, x === k ? 'begin' : x === e ? 'end' : 'continue']);
-        else out[k].push([2, k === i ? 'forward hook' : 'backward hook']);
-        k = e + 1;
       }
     }
     i = j + 1;

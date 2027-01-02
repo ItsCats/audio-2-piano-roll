@@ -24,7 +24,7 @@
  * Later sections (2026-12-08 refresh) copy figures measured elsewhere, not a new run of the round-2 songs:
  * BAND_MODEL_EFFECT (pianoSpecialist/models.ts COVER_MODEL, public/models/c1/README.md, docs/TRANSCRIPTION.md 3b2;
  * its last two notes copy the README's version 2 and 3 fresh-set tables, measured by the training kit, not through the app),
- * BARS_FROM_NOTES (public/models/barnet/README.md, theory.ts detectKey) and GUITAR_EFFECT (docs/TRANSCRIPTION.md 3e).
+ * BARS_FROM_NOTES (public/models/barnet/README.md, sheet/keyPlan.ts keySections) and GUITAR_EFFECT (docs/TRANSCRIPTION.md 3e).
  * The round-2 song sections (the five sung songs, the instrumental track, separation, playability, speed) were
  * measured with the Full song method before the band model; they say so. TEST_DATES lists when each part was
  * measured; ACCURACY_UPDATED is when the page last changed.
@@ -365,8 +365,8 @@ export const BAND_MODEL_EFFECT = {
  * Bars, time signature and pickup from the barline model (public/models/barnet/README.md, round 2). Played-in files: measured
  * 2027-01-02 on the Gangqinpu test split, 514 played songs, never trained or tuned on, from the bar lines the sheet writes
  * (the 2026-12-08 figure, 77%, was the model's own bars before they became a sheet; in the sheet it was 62%). "From audio":
- * 2026-12-08, transcribed-looking versions of 503 of the same songs, not real recordings. Key: theory.ts detectKey on the
- * Gangqinpu validation split (492 songs), which its rule was tuned on.
+ * 2026-12-08, transcribed-looking versions of 503 of the same songs, not real recordings. Key: the signature at the
+ * start of the same 514 sheets, 2027-01-02 (sheet/keyPlan.ts keySections; before: theory.ts detectKey, one key for all notes).
  */
 /** Piano recordings through the real import, before and after the beat model (tests/accuracy/sheets, the 20 held-back pieces). */
 export const BARS_HEARD = {
@@ -388,7 +388,7 @@ export const BARS_FROM_NOTES = {
     { what: 'Time signature right, played-in MIDI files', before: '74%', after: '84%' },
     { what: 'Pickup bar right, played-in MIDI files', before: '68%', after: '86%' },
     { what: 'Bar lines found (within 70 ms), songs from audio', before: '47%', after: '58%', note: 'Simulated: the same songs with missed, extra and chopped notes, like a transcription. Not real recordings.' },
-    { what: 'Key signature right', before: 'n/a', after: '87%', note: '492 other played songs. The key rule was tuned on these same songs.' },
+    { what: 'Key signature right', before: '84%', after: '92%', note: 'The key a song starts in, on the same 514 songs, which the key rule was not tuned on. Before January 2, one key was picked for the whole song.' },
   ] as CompareRow[],
   notes: [
     'Checked in the finished sheet music. Until January 2 this page said 77% too, but that was the model’s own answer: one bar of a different length moved every bar line after it, so in the sheet only 62% were right. Now the sheet keeps them.',

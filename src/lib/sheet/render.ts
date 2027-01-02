@@ -497,7 +497,7 @@ export class SheetRenderer {
         const gm = staves[si];
         for (const se of gm?.staffEntries ?? []) {
           const rel = se.relInMeasureTimestamp?.RealValue ?? 0;
-          const pos = ms + Math.round(rel * 48);
+          const pos = ms + Math.round(rel * 96) / 2;
           for (const gve of se.graphicalVoiceEntries ?? []) for (const gn of gve.notes ?? []) raw.push({ gn, m, staff: si === 0 ? 1 : 2, pos });
           // a whole-bar rest is drawn in the middle of the bar: it doesn't mark where beat 1 is
           const notes = (se.graphicalVoiceEntries ?? []).flatMap((g) => g.notes ?? []);

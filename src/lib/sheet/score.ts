@@ -6,9 +6,11 @@ import { agreeRepeats } from './repeats';
 import { quantize, type RawNote } from './quantize';
 import { keyFifths } from './spelling';
 import { keyAt, minorTonicOf } from './keys';
-import { autoKeySections, spellingKeys } from './keyPlan';
+import { autoKeySections, keySections, keyWeight, spellingKeys } from './keyPlan';
 import { decompose } from './rhythm';
 import { DIV, LEVEL_RULES, PLAYED_HARD, type ClefSign, type KeySig, type NoteMarks, type Score, type StaffVoices, type TempoMark, type TimeMap } from './types';
+import { tempoSections } from './tempoSections';
+import { joinTrills, type PlayedNote } from './trills';
 import { assignVoices } from './voices';
 
 export interface ScoreInput {
@@ -31,14 +33,21 @@ export interface ScoreInput {
   pedal?: PedalRange[];
   /**
    * Key changes for long passages in another key when no key signatures were placed on the sheet
-   * (keyPlan.ts autoKeySections). Default true; off for songs read from sheet music.
+   * (keyPlan.ts). Default true; off for songs read from sheet music.
    */
   autoKeys?: boolean;
+  /**
+   * The song's notes, for its keys: the key of every bar is read from them, the opening one too (keyPlan.ts keySections),
+   * so every level has the same. Absent: `key` opens the song (autoKeySections).
+   */
+  keyNotes?: Pick<Note, 'midi' | 'start' | 'dur' | 'vel'>[];
   /**
    * Repeated sections written alike where all their repeats but one agree (repeats.ts): songs made
    * from audio, whose transcription errs differently in each repeat. Notation only.
    */
   repeats?: boolean;
+  /** Trills written as one note with "tr" (trills.ts). */
+  trills?: boolean;
 }
 
 /** Quarters in one beat of a tempo unit. */
@@ -84,6 +93,14 @@ export function inferredTempoMarks(time: TimeMap, measureStartTimes: number[], m
     const secs = measureStartTimes[m + 1] - measureStartTimes[m];
     local.push(secs > 0 ? markBpm((len / DIV / qPerBeat) * (60 / secs)) : NaN);
   }
+  if (time.source === 'manual') {
+    // played by a person: a mark only where a part of the piece goes at another speed
+    for (const s of tempoSections(local, startBpm === undefined ? undefined : first)) {
+      const bpm = round(s.speed);
+      marks.push({ measure: s.bar, bpm, qpm: Math.round(toQpm(bpm) * 100) / 100 });
+    }
+    return marks;
+  }
   let cur = marks[0].bpm;
   for (let m = 1; m + 1 < measureCount; m++) {
     const a = local[m];
@@ -116,8 +133,9 @@ export function buildScore(input: ScoreInput): Score {
   const time = input.lock ? gridFromLock(input.lock, tempo.source, input.meters) : buildGrid(tempo, duration, notes);
   // played timing (an audio transcription, a played-in MIDI file): Hard writes note ends before
   // rests on the 8th grid, unless the sheet was edited before that rule (its lock keeps the old look)
-  const played = level === 'hard' && time.source !== 'midi' && (input.lock ? (input.lock.rhythm ?? 0) : SHEET_RHYTHM) >= 1;
-  const base = played ? { ...LEVEL_RULES[level], ...PLAYED_HARD } : LEVEL_RULES[level];
+  const rhythm = input.lock ? (input.lock.rhythm ?? 0) : SHEET_RHYTHM;
+  const played = level === 'hard' && time.source !== 'midi' && rhythm >= 1;
+  const base = { ...LEVEL_RULES[level], ...(played ? PLAYED_HARD : {}), ...(level === 'hard' && rhythm >= 2 ? { fine: true } : {}) };
   // compound meters (6/8 …): rests on the dotted-quarter beat (Easy) or 8ths, and a lone 8th stays
   // an 8th (the quarter grid is not a unit there)
   const rules = time.compound ? { ...base, restGrid: base.restGrid >= 12 ? 18 : base.restGrid, maxStep: 6 } : base;
@@ -127,7 +145,9 @@ export function buildScore(input: ScoreInput): Score {
     const m = time.measureOf(k * DIV);
     return time.meterAt(m).compound || time.measureOf(k * DIV + DIV - 1) !== m;
   };
-  const raw: RawNote[] = notes.map((n) => ({
+  const strikes = notes.map((n): PlayedNote => ({
+    start: n.start,
+    end: n.start + n.dur,
     midi: n.midi,
     on: time.toPos(n.start),
     off: time.toPos(n.start + Math.max(0.01, n.dur)),
@@ -135,6 +155,7 @@ export function buildScore(input: ScoreInput): Score {
     ids: n.id !== undefined ? [n.id] : [],
     ...(input.lock && pinValid(n) && n.pin!.off > n.pin!.on ? { pin: { on: n.pin!.on, off: n.pin!.off } } : {}),
   }));
+  const { notes: raw, trills } = input.trills ? joinTrills(strikes) : { notes: strikes as RawNote[], trills: undefined };
   const q = quantize(raw, rules, noTriplet);
   if (input.repeats) q.notes = agreeRepeats(q.notes, time, q.tripletQuarters).notes;
   const vctx = {
@@ -160,6 +181,14 @@ export function buildScore(input: ScoreInput): Score {
   let fifths = keyFifths(input.key);
   let mode: 'major' | 'minor' = input.key?.mode === 'minor' ? 'minor' : 'major';
   let minorTonic = input.key && mode === 'minor' ? ((Math.round(input.key.tonic) % 12) + 12) % 12 : undefined;
+  // the key of each bar, from the song's notes
+  const auto: KeySig[] = [];
+  if (input.autoKeys !== false && input.keyNotes) {
+    const weights = Array.from({ length: measureCount }, () => new Array<number>(12).fill(0));
+    for (const n of input.keyNotes) weights[Math.min(measureCount - 1, Math.max(0, time.measureOf(time.toPos(n.start) + DIV / 8)))][((n.midi % 12) + 12) % 12] += keyWeight(n);
+    for (const k of keySections(weights)) auto.push({ measure: k.measure, fifths: k.fifths, mode: k.mode, ...(k.mode === 'minor' ? { minorTonic: k.tonic } : {}) });
+    if (auto.length) [fifths, mode, minorTonic] = [auto[0].fifths, auto[0].mode, auto[0].minorTonic];
+  }
   // key signatures placed on the sheet (one at pos 0 replaces the song's key on the sheet)
   const keys: KeySig[] = [{ measure: 0, fifths, mode, minorTonic }];
   if (input.lock && input.keys?.length) {
@@ -177,7 +206,8 @@ export function buildScore(input: ScoreInput): Score {
   const counts = Array.from({ length: measureCount }, () => new Array<number>(12).fill(0));
   for (const sv of staves) for (const v of sv.voices) for (const c of v) if (!c.tieIn?.length) for (const m of c.midis) counts[Math.min(measureCount - 1, time.measureOf(c.on))][m % 12]++;
   if (input.autoKeys !== false && !(input.lock && input.keys?.length)) {
-    for (const [m, f] of autoKeySections(counts, fifths, mode === 'minor' ? minorTonic : undefined).slice(1))
+    if (auto.length) keys.push(...auto.slice(1));
+    else for (const [m, f] of autoKeySections(counts, fifths, mode === 'minor' ? minorTonic : undefined).slice(1))
       keys.push(f === fifths ? { measure: m, fifths, mode, minorTonic } : { measure: m, fifths: f, mode: 'major' });
   }
   const spellKeys = spellingKeys(counts, (m) => keyAt({ keys, fifths, mode, minorTonic }, m).fifths);
@@ -218,6 +248,7 @@ export function buildScore(input: ScoreInput): Score {
     tempoMarks: swingMark(time, tempoMarks(time, measureStartTimes, measureCount, input.lock ? input.tempos : undefined)),
     keys,
     ...(spellKeys.size ? { spellKeys } : {}),
+    ...(trills?.size ? { trills, trillNotes: new Map([...trills.values()].flatMap((t) => t.ids.map((id) => [id, t] as const))) } : {}),
     ...extras(input, time, rules.level),
   };
 }

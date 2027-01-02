@@ -50,8 +50,9 @@ describe('Accuracy page refresh (2026-12-08)', () => {
     const barnet = read('public/models/barnet/README.md');
     for (const row of ['| Bar lines within 70 ms (F) | 0.52 | 0.62 | **0.77** |', '| Time signature exactly right | 74% | 81% | **84%** |', '| Pickup right | 68% | 86% | **86%** |']) expect(barnet).toContain(row);
     expect(BARS_FROM_NOTES.rows.slice(0, 3).map((r) => r.before)).toEqual(['52%', '74%', '68%']);
+    expect(read('docs/TRANSCRIPTION.md')).toContain('84 % to 92 %');
     expect(barnet).toContain('F = 0.58');
-    expect(BARS_FROM_NOTES.rows.map((r) => r.after)).toEqual(['77%', '84%', '86%', '58%', '87%']);
+    expect(BARS_FROM_NOTES.rows.map((r) => r.after)).toEqual(['77%', '84%', '86%', '58%', '92%']);
     const doc = read('docs/TRANSCRIPTION.md');
     for (const x of ['0.753', '0.403 → 0.450', 'in tune 0.851 → 0.851', 'in tune 0.884 → 0.884', '12–13 s with 3', '16–18 s with 3']) expect(doc).toContain(x);
     expect(GUITAR_EFFECT.rows.map((r) => r.after)).toEqual(['88%', '89%', '75%', '45%', '16–18 s']);

@@ -107,6 +107,102 @@ function tripletFeel(byQuarter: Map<number, number[]>, gridOf: Map<number, numbe
   }
 }
 
+/** A run's note is over before this long (divisions) into the next one; a rolled chord's notes are held. */
+const RUN_HOLD = 2.5;
+/** What a grid costs a quarter of a run besides its notes' distances (squared, in units of RUN_LOOSE quarters): plain 16ths nothing. */
+export const RUN_COST: Record<4 | 6 | 8, number> = { 4: 0, 6: 3, 8: 3 };
+const RUN_LOOSE = 0.05;
+/** Notes farther apart than this (divisions, the middle one of the close gaps) are 16ths played ahead of the beat, not 32nds (1.5). */
+const RUN_GAP: Record<6 | 8, number> = { 6: 2.3, 8: 2 };
+/** Six in a quarter needs this many notes to show. */
+const SIX_NOTES = 4;
+/** Farthest a run's notes may be from their places, on average (shares of the grid's step): beyond, the quarter stays as it is. */
+const RUN_ODD: Record<4 | 6 | 8, number> = { 4: 0.45, 6: 0.35, 8: 0.35 };
+
+/** A quarter of a staff with a run in it: its grid, and the place (divisions) of each of its notes. */
+interface Runs {
+  grid: Map<number, 4 | 6 | 8>;
+  place: Map<RawNote, number>;
+}
+
+/** Places for strikes (x: quarters into the beat, in order), each later than the one before, as near as can be. */
+function inOrder(xs: number[], g: number): { at: number[]; err: number } | null {
+  const n = xs.length;
+  if (n > g) return null;
+  // best[s]: the least error with the strikes so far placed, the last one on step s
+  let best = new Array<number>(g).fill(0);
+  const from: number[][] = [];
+  xs.forEach((x, i) => {
+    const next = new Array<number>(g).fill(Infinity);
+    const f = new Array<number>(g).fill(-1);
+    let m = i ? Infinity : 0;
+    let mk = -1;
+    for (let s = 0; s < g; s++) {
+      if (i && s && best[s - 1] < m) [m, mk] = [best[s - 1], s - 1];
+      if (s >= i) [next[s], f[s]] = [m + (x - s / g) ** 2, mk];
+    }
+    best = next;
+    from.push(f);
+  });
+  let s = best.indexOf(Math.min(...best));
+  if (!(best[s] < Infinity)) return null;
+  const err = best[s];
+  const at = new Array<number>(n);
+  for (let i = n - 1; i >= 0; i--) {
+    at[i] = s;
+    s = from[i][s];
+  }
+  return { at, err };
+}
+
+/**
+ * Quarters where a hand plays notes one after the other that 16ths would put on the same spot. Each gets a place of its own,
+ * in order: as 16ths when it can be that (uneven playing), else as 32nds or as six in a quarter. Keys: staff · 1e6 + quarter.
+ */
+function runs(raw: RawNote[], noSix: (k: number) => boolean): Runs {
+  const out: Runs = { grid: new Map(), place: new Map() };
+  const pinned = new Set(raw.flatMap((r) => (r.pin ? [Math.floor(r.pin.on / DIV), Math.floor(r.pin.off / DIV)] : [])));
+  const sixFits = (k: number, staff: Staff) =>
+    !noSix(k) && !pinned.has(k) && raw.every((r) => r.staff === staff || Math.floor(r.on / DIV + 1 / 16) !== k || snapErr(r.on / DIV - k, 6) < 0.05);
+  for (const staff of [1, 2] as const) {
+    // the staff's strikes: a chord once, over when its first note is
+    const on: { q: number; off: number; notes: RawNote[] }[] = [];
+    for (const r of raw.filter((n) => n.staff === staff && !n.pin).sort((a, b) => a.on - b.on)) {
+      const last = on[on.length - 1];
+      if (last && r.on / DIV - last.q <= SAME_ONSET_Q) {
+        last.off = Math.min(last.off, r.off);
+        last.notes.push(r);
+      } else on.push({ q: r.on / DIV, off: r.off, notes: [r] });
+    }
+    const byK = new Map<number, { x: number; gap: number; crowded: boolean; notes: RawNote[] }[]>();
+    on.forEach((o, i) => {
+      const k = Math.floor(o.q + 1 / 16);
+      const next = on[i + 1];
+      let a = byK.get(k);
+      if (!a) byK.set(k, (a = []));
+      a.push({ x: o.q - k, gap: next ? (next.q - o.q) * DIV : Infinity, crowded: !!next && Math.round(next.q * 4) === Math.round(o.q * 4) && o.off - next.q * DIV < RUN_HOLD, notes: o.notes });
+    });
+    for (const [k, xs] of byK) {
+      const close = xs.filter((o) => o.crowded).map((o) => o.gap).sort((a, b) => a - b);
+      if (k < 0 || !close.length) continue;
+      const gap = close[close.length >> 1];
+      let best: { g: 4 | 6 | 8; at: number[]; cost: number } | null = null;
+      for (const g of [4, 8, 6] as const) {
+        if (g !== 4 && gap > RUN_GAP[g]) continue;
+        if (g === 6 && (xs.length < SIX_NOTES || !sixFits(k, staff))) continue;
+        const r = inOrder(xs.map((o) => o.x), g);
+        if (!r || Math.sqrt(r.err / xs.length) * g > RUN_ODD[g]) continue;
+        const cost = RUN_COST[g] + r.err / RUN_LOOSE ** 2;
+        if (!best || cost < best.cost) best = { g, at: r.at, cost };
+      }
+      if (!best) continue;
+      out.grid.set(staff * 1e6 + k, best.g);
+      for (const [i, o] of xs.entries()) for (const r of o.notes) out.place.set(r, (k + best.at[i] / best.g) * DIV);
+    }
+  }
+  return out;
+}
+
 /**
  * `noTriplet(k)`: quarter k may not be written as a triplet (a compound-meter bar, or a quarter that
  * a bar line cuts in two).
@@ -129,10 +225,21 @@ export function quantize(raw: RawNote[], rules: SheetLevelRules, noTriplet: (k: 
     if (g === 3) tripletQuarters.add(k);
   }
   if (rules.grids.includes(3)) tripletFeel(byQuarter, gridOf, tripletQuarters, noTriplet);
+  const run: Runs = rules.fine ? runs(raw, (k) => noTriplet(k)) : { grid: new Map(), place: new Map() };
+  for (const [key, g] of run.grid) {
+    // a triplet quarter keeps its triplets for the other hand; this hand's run is written in them only as six
+    if (tripletQuarters.has(key % 1e6) && g !== 6) {
+      run.grid.delete(key);
+      for (const [r, p] of run.place) if (r.staff === Math.floor(key / 1e6) && Math.floor(p / DIV) === key % 1e6) run.place.delete(r);
+    } else if (g === 6) tripletQuarters.add(key % 1e6);
+  }
+  const fine = (pos: number, staff: Staff) => (run.grid.size ? run.grid.get(staff * 1e6 + Math.floor(pos / DIV)) : undefined);
   // quarters without onsets: ends snap to 8ths (quarters on Easy... 8ths too, the minimum there)
   const emptyGrid = 2;
-  const snap = (pos: number) => {
+  const snap = (pos: number, staff: Staff) => {
     const q = pos / DIV;
+    const f = fine(pos + DIV / 16, staff);
+    if (f) return (Math.round(q * f) / f) * DIV;
     const k = Math.floor(q + 1 / 8);
     const g = gridOf.get(k) ?? emptyGrid;
     return Math.round((Math.round(q * g) / g) * DIV);
@@ -142,7 +249,7 @@ export function quantize(raw: RawNote[], rules: SheetLevelRules, noTriplet: (k: 
   const finest = Math.max(...rules.grids.filter((g) => g !== 3));
   const firstAt = new Map<number, number>();
   for (const r of [...raw].sort((a, b) => a.on - b.on)) {
-    const on = snap(r.on);
+    const on = run.place.get(r) ?? snap(r.on, r.staff);
     const id = (r.staff * 128 + r.midi) * 1e7 + on;
     const prev = firstAt.get(id);
     if (prev === undefined) firstAt.set(id, r.on);
@@ -168,7 +275,7 @@ export function quantize(raw: RawNote[], rules: SheetLevelRules, noTriplet: (k: 
       } else if (cur % g !== 0) gridOf.set(k, Math.max(cur, g) % Math.min(cur, g) === 0 ? Math.max(cur, g) : 4);
     }
   }
-  const stepAt = (on: number) => Math.max(rules.minDur, Math.min(rules.maxStep ?? Infinity, DIV / (gridOf.get(Math.floor(on / DIV)) ?? emptyGrid)));
+  const stepAt = (on: number, staff: Staff) => (fine(on, staff) ? DIV / fine(on, staff)! : Math.max(rules.minDur, Math.min(rules.maxStep ?? Infinity, DIV / (gridOf.get(Math.floor(on / DIV)) ?? emptyGrid))));
   const rawOn = new Map<QNote, number>();
   let notes: QNote[] = raw.map((r) => {
     if (r.pin) {
@@ -176,8 +283,8 @@ export function quantize(raw: RawNote[], rules: SheetLevelRules, noTriplet: (k: 
       rawOn.set(n, r.pin.on);
       return n;
     }
-    const on = Math.max(0, snap(r.on));
-    const off = Math.max(on + stepAt(on), snap(r.off));
+    const on = Math.max(0, run.place.get(r) ?? snap(r.on, r.staff));
+    const off = Math.max(on + stepAt(on, r.staff), snap(r.off, r.staff));
     const n: QNote = { midi: r.midi, on, off, staff: r.staff, src: [...(r.ids ?? [])] };
     rawOn.set(n, r.on);
     return n;
@@ -190,7 +297,7 @@ export function quantize(raw: RawNote[], rules: SheetLevelRules, noTriplet: (k: 
       const k = Math.floor(n.off / DIV);
       if (n.pinned || n.off % DIV === 0 || !tripletQuarters.has(k)) continue;
       let later = false;
-      for (let p = n.off; p < (k + 1) * DIV && !later; p += 4) later = onsets.has(n.staff * 1e7 + p);
+      for (let p = n.off; p < (k + 1) * DIV && !later; p += fine(n.off, n.staff) === 6 ? 2 : 4) later = onsets.has(n.staff * 1e7 + p);
       if (later) continue;
       const lo = k * DIV;
       n.off = n.off - lo <= 4 && lo > n.on ? lo : (k + 1) * DIV;
@@ -223,7 +330,7 @@ export function quantize(raw: RawNote[], rules: SheetLevelRules, noTriplet: (k: 
         n.on = prev.off;
       }
       if (prev.on === n.on) {
-        const step = stepAt(n.on);
+        const step = stepAt(n.on, n.staff);
         const to = n.on + step;
         const next = notes[i + 1];
         const nextOn = next && next.staff === n.staff && next.midi === n.midi ? next.on : Infinity;

@@ -8,7 +8,7 @@
  */
 import type { Articulation, DynamicValue, Hand, Note, PedalRange, SheetMark } from '../music/types';
 import { DYNAMIC_LEVEL, afterAccent, isAccentDynamic } from './dynamics';
-import { spanOf, snapPos, gridStep, type SheetCtx } from './edit';
+import { pinned, spanOf, snapPos, gridStep, type SheetCtx } from './edit';
 import { DIV } from './types';
 import { newMarkId } from './carry';
 
@@ -59,10 +59,10 @@ export function withArticulations(ctx: SheetCtx, n: Note, art: Articulation[]): 
   const { art: _a, artBase: _b, ...rest } = n;
   void _a;
   void _b;
-  if (!art.length) return { ...rest, dur: base.dur, vel: base.vel, pin: { on: span.on, off: span.off, t: n.start, d: base.dur } };
+  if (!art.length) return pinned({ ...rest, dur: base.dur, vel: base.vel }, span.on, span.off);
   const t = ctx.score.time;
   const snd = articulatedSound(base, art, Math.max(0.01, t.posToTime(span.off) - t.posToTime(span.on)));
-  return { ...rest, dur: snd.dur, vel: snd.vel, art: [...art], artBase: base, pin: { on: span.on, off: span.off, t: n.start, d: snd.dur } };
+  return pinned({ ...rest, dur: snd.dur, vel: snd.vel, art: [...art], artBase: base }, span.on, span.off);
 }
 
 /** A note whose sound without articulations is now `vel` (articulations re-applied on top). */

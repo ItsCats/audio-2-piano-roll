@@ -15,7 +15,7 @@ import { deleteOtherSongVersion, swapSongVersions } from '../../../state/songVer
 import { isAudioSong } from '../../../lib/music/autoPedal';
 import { blendAddedNotes, redetectNotes, redetectedBlendInfo, withLeadPass, EXTRACTION_PRESETS } from '../../../lib/transcription/pipeline';
 import { regularBeats } from '../../../lib/music/beats';
-import { detectKey } from '../../../lib/music/theory';
+import { openingKey } from '../../../lib/music/theory';
 import { generateAllArrangements } from '../../../lib/music/difficulty';
 import { DIFFICULTIES, type CoverStyle, type Difficulty, type ExtractionParams, type NoteLength, type Song, type TempoInfo } from '../../../lib/music/types';
 import { COVER_STYLES, coverStyleHint } from '../../../lib/music/coverStyles';
@@ -456,7 +456,7 @@ export function ArrangementPanel() {
           ...rest,
           base: notes,
           tempo,
-          key: detectKey(notes),
+          key: openingKey(notes),
           arrangements: generateAllArrangements(notes, song.basePedal, tempo, song.duration, arrangementOptions(song)),
           transcription: { ...info, params, ...(pianoBlend ? { pianoBlend } : {}) },
           thumbnail: makeThumbnail(notes, song.duration),

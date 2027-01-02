@@ -750,7 +750,7 @@
  "Bar lines found (within 70 ms), songs from audio": "見つけた小節線（70ミリ秒以内）、音声から作った曲",
  "Simulated: the same songs with missed, extra and chopped notes, like a transcription. Not real recordings.": "シミュレーション：同じ曲に、採譜で起きるような音の抜け、余分な音、途切れた音を加えたものです。実際の録音ではありません。",
  "Key signature right": "調号が正しい",
- "492 other played songs. The key rule was tuned on these same songs.": "別の演奏492曲。調のルールは、この同じ曲で調整しました。",
+ "The key a song starts in, on the same 514 songs, which the key rule was not tuned on. Before January 2, one key was picked for the whole song.": "曲が始まる調です。同じ514曲で測定しました（調のルールはこれらの曲では調整していません）。1月2日より前は、曲全体で1つの調を選んでいました。",
  "Checked in the finished sheet music. Until January 2 this page said 77% too, but that was the model’s own answer: one bar of a different length moved every bar line after it, so in the sheet only 62% were right. Now the sheet keeps them.": "完成した楽譜で確認した数値です。1月2日まで、このページには同じ77%と書いてありましたが、それはモデル自身の答えの数値でした。長さの違う小節が1つあると、その後の小節線がすべてずれてしまい、楽譜で正しかったのは62%だけでした。今は楽譜でも小節線がずれません。",
  "If the bars or the speed are off on a song from audio, fix them in one tap in the Notes tab: Tempo ×2 or ÷2, the time signature, or “Beat 1 is here”.": "音声から作った曲で小節や速さがずれていたら、ノートタブからワンタップで直せます：テンポ ×2 または ÷2、拍子、「ここが1拍目」。",
  "MIDI files with a real tempo map and sheet music you import keep their own bars.": "正しいテンポ情報のあるMIDIファイルと、インポートした楽譜は、元の小節をそのまま使います。",

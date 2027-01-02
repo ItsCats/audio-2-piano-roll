@@ -216,7 +216,7 @@ export function buildGrid(tempo: TempoInfo, duration: number, notes: { start: nu
  * writes the note ends of played music on the 8th grid before rests (score.ts). A sheet edited
  * under older rules keeps them, so its unedited notes look as they did.
  */
-export const SHEET_RHYTHM = 1;
+export const SHEET_RHYTHM = 2;
 
 /** The values a TimeMap is made from (the same as a Song.sheet grid lock). */
 export function gridParams(tempo: TempoInfo, duration: number, notes: { start: number }[]): SheetGridLock {

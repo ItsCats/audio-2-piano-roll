@@ -2,7 +2,7 @@ import { DIFFICULTIES, type Arrangement, type Difficulty, type Note, type NoteLe
 import { generateAllArrangements, generateArrangement, type ArrangementOptions } from './music/difficulty';
 import { autoPedal, isAudioSong } from './music/autoPedal';
 import { quarterGrid } from './music/tempoFix';
-import { detectKey } from './music/theory';
+import { openingKey } from './music/theory';
 import { songDuration } from './music/cleanup';
 import { newId } from './storage/db';
 import { decodePercents } from './fileNames';
@@ -189,7 +189,7 @@ export function buildSong(input: BuildInput): Song {
     duration,
     source: input.source,
     tempo: input.tempo,
-    key: input.key ?? detectKey(input.notes),
+    key: input.key ?? openingKey(input.notes),
     transcription: input.transcription,
     base: input.notes,
     basePedal: input.pedal,

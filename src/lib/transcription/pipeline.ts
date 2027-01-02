@@ -36,7 +36,7 @@ import { pianoHands } from '../music/handTrack';
 import { asPlayed } from '../music/noteLength';
 import { estimateTempo } from '../music/beats';
 import { c1Tempo } from '../music/c1Beats';
-import { detectKey } from '../music/theory';
+import { openingKey } from '../music/theory';
 import { addExtraLead, recoverLead, type LeadRecoveryOptions } from '../music/leadRecovery';
 import { PIANO_BLEND, blendFills, blendRestrikes, blendLeadCandidates, octaveFixes, packSpecNotes, prepareSpecialist, riffPassages, specNotesFromOutputs, unpackSpecNotes, type BlendEvidence, type SpecNote } from '../music/pianoBlend';
 import { extractMelodyLine, instrumentLine, mergeMelody, tuneCandidates } from '../music/melody';
@@ -1275,7 +1275,7 @@ async function transcribeAudioOnce(
     notes,
     duration,
     tempo,
-    key: detectKey(notes),
+    key: openingKey(notes),
     posteriors: {
       ...toStored(result, drums?.length ? drums : undefined),
       ...(bass ? { bass } : {}),
@@ -1463,7 +1463,7 @@ async function transcribePianoPart(
     notes,
     duration,
     tempo,
-    key: detectKey(notes),
+    key: openingKey(notes),
     posteriors: { ...toStored(result, drums?.length ? drums : undefined), separated: true },
     info: {
       method: 'basic-pitch',
@@ -1560,7 +1560,7 @@ function bandResult(
     notes,
     duration,
     tempo,
-    key: detectKey(notes),
+    key: openingKey(notes),
     info: {
       method: 'basic-pitch',
       estimated: true,
@@ -1661,7 +1661,7 @@ function coverResult(
     notes,
     duration,
     tempo,
-    key: detectKey(notes),
+    key: openingKey(notes),
     info: {
       method: 'basic-pitch',
       estimated: true,
@@ -1896,7 +1896,7 @@ async function transcribeWithSpecialist(
     pedal: played.pedal,
     duration,
     tempo,
-    key: detectKey(notes),
+    key: openingKey(notes),
     info: {
       method: 'piano-specialist',
       pianoModel,

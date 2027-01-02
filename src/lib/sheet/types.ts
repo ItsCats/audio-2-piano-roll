@@ -4,6 +4,7 @@
  * DIVISIONS per quarter note (12: a 16th is 3, a triplet 8th 4, a triplet 16th 2).
  */
 import type { Articulation, Difficulty, SheetMark, TempoUnit } from '../music/types';
+import type { Trill } from './trills';
 
 export const DIV = 12;
 
@@ -32,6 +33,8 @@ export interface SheetLevelRules {
    * then one plain written value (no dot, no tie): a quarter, not a dotted 8th + 16th rest.
    */
   plainFill?: number;
+  /** 32nds, and six notes in a quarter, where a hand plays faster than 16ths. */
+  fine?: boolean;
 }
 
 /**
@@ -197,6 +200,10 @@ export interface Score {
   marks?: SheetMark[];
   /** Fingering and articulations by Song note id; absent: none. */
   noteMarks?: Map<number, NoteMarks>;
+  /** Trills written as one note with "tr" (trills.ts), by the id of their first note; absent: none. */
+  trills?: Map<number, Trill>;
+  /** The Song notes inside them: each keeps its own place in time when the written note is edited (edit.ts). */
+  trillNotes?: Map<number, Trill>;
   /** Pedal written on the sheet (Arrangement.showPedal), in divisions on the level grid; absent: not shown. */
   pedals?: { on: number; off: number }[];
   /**

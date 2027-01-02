@@ -3537,7 +3537,7 @@
   "Bar lines found (within 70 ms), songs from audio": "src/lib/accuracyStats.ts",
   "Simulated: the same songs with missed, extra and chopped notes, like a transcription. Not real recordings.": "src/lib/accuracyStats.ts",
   "Key signature right": "src/lib/accuracyStats.ts",
-  "492 other played songs. The key rule was tuned on these same songs.": "src/lib/accuracyStats.ts",
+  "The key a song starts in, on the same 514 songs, which the key rule was not tuned on. Before January 2, one key was picked for the whole song.": "src/lib/accuracyStats.ts",
   "Checked in the finished sheet music. Until January 2 this page said 77% too, but that was the model’s own answer: one bar of a different length moved every bar line after it, so in the sheet only 62% were right. Now the sheet keeps them.": "src/lib/accuracyStats.ts",
   "If the bars or the speed are off on a song from audio, fix them in one tap in the Notes tab: Tempo ×2 or ÷2, the time signature, or “Beat 1 is here”.": "src/lib/accuracyStats.ts",
   "MIDI files with a real tempo map and sheet music you import keep their own bars.": "src/lib/accuracyStats.ts",

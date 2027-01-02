@@ -174,5 +174,13 @@ export class AccidentalTracker {
   }
 }
 
+/** The accidental written over a trill when its upper note is not the key's next note: its name, or null. */
+export function trillAccidental(main: Spelled, up: number, fifths: number): string | null {
+  const i = STEPS.indexOf(main.step);
+  const step = STEPS[(i + 1) % 7];
+  const alter = up - (((STEP_PC[(i + 1) % 7] - STEP_PC[i]) % 12) + 12) % 12 + main.alter;
+  return alter === keyAlter(step, fifths) ? null : (ACCIDENTAL_NAME[alter] ?? null);
+}
+
 /** Diatonic number (C0 = 0, D0 = 1 …) of a spelled note, for staff positions. */
 export const diatonic = (sp: Spelled) => sp.octave * 7 + STEPS.indexOf(sp.step);

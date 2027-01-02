@@ -3,7 +3,7 @@
  * treble staff and 5/6 on the bass staff. Can write a range of measures (for rendering the sheet
  * in chunks): the range starts with a complete <attributes> block and the octave marks in force.
  */
-import { AccidentalTracker, type Spelled } from './spelling';
+import { AccidentalTracker, trillAccidental, type Spelled } from './spelling';
 import { DIV, type Score, type Staff } from './types';
 import { buckets, toneTie, voiceItems, type Item } from './voiceItems';
 import { keyAt } from './keys';
@@ -57,6 +57,7 @@ const fmtNote = (
   acc: string | null,
   extra = '',
   tie: { start: boolean; stop: boolean } = { start: !!it.tieStart, stop: !!it.tieStop },
+  per = 1,
 ) => {
   const pc = it.piece;
   let s = '<note>';
@@ -65,7 +66,7 @@ const fmtNote = (
   else {
     s += `<pitch><step>${sp.step}</step>${sp.alter ? `<alter>${sp.alter}</alter>` : ''}<octave>${sp.octave}</octave></pitch>`;
   }
-  s += `<duration>${pc.dur}</duration>`;
+  s += `<duration>${pc.dur * per}</duration>`;
   if (sp !== null && tie.stop) s += '<tie type="stop"/>';
   if (sp !== null && tie.start) s += '<tie type="start"/>';
   s += `<voice>${voiceNo}</voice>`;
@@ -113,8 +114,8 @@ interface Dir {
  * A chord symbol inside a longer note or rest: its <offset> from that item's start (where it is
  * written). Rare: a symbol goes with an item starting right at it in either staff when there is one.
  */
-const atOffset = (d: Dir, itemPos: number) =>
-  d.pos > itemPos && d.xml.startsWith('<harmony') ? d.xml.replace('<staff>', `<offset>${d.pos - itemPos}</offset><staff>`) : d.xml;
+const atOffset = (d: Dir, itemPos: number, per: number) =>
+  d.pos > itemPos && d.xml.startsWith('<harmony') ? d.xml.replace('<staff>', `<offset>${(d.pos - itemPos) * per}</offset><staff>`) : d.xml;
 
 const DYN_SOUND = (v: DynamicValue) => Math.round(((DYNAMIC_LEVEL[v] * 127) / 90) * 10000) / 100;
 const dirXml = (placement: 'above' | 'below', type: string, staff: Staff, sound = '') =>
@@ -262,6 +263,8 @@ export function toMusicXml(score: Score, opts: MusicXmlOptions): string {
   const to = Math.max(from + 1, Math.min(score.measureCount, opts.to ?? score.measureCount));
   const breaks = new Set(opts.breaks ?? []);
   const bk = buckets(score);
+  // lengths are whole numbers: a score with 32nds counts in halves of a division
+  const per = score.notes.some((n) => !Number.isInteger(n.on) || !Number.isInteger(n.off)) ? 2 : 1;
   const x: string[] = [];
   x.push('<?xml version="1.0" encoding="UTF-8" standalone="no"?>');
   x.push('<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">');
@@ -307,7 +310,7 @@ export function toMusicXml(score: Score, opts: MusicXmlOptions): string {
     const meterChanged = !!meter && !!prevMeter && (meter.beatsPerBar !== prevMeter.beatsPerBar || meter.beatUnit !== prevMeter.beatUnit);
     if (m === from || clefChanged(0) || clefChanged(1) || keyChanged || meterChanged) {
       x.push('<attributes>');
-      if (m === from) x.push(`<divisions>${DIV}</divisions>`);
+      if (m === from) x.push(`<divisions>${DIV * per}</divisions>`);
       if (m === from || keyChanged) {
         const k = key ?? { fifths: score.fifths, mode: score.mode };
         // naturals cancel the old signature when it loses sharps or flats
@@ -358,7 +361,7 @@ export function toMusicXml(score: Score, opts: MusicXmlOptions): string {
         }
     let first = true;
     for (const [si, st] of streams.entries()) {
-      if (!first) x.push(`<backup><duration>${len}</duration></backup>`);
+      if (!first) x.push(`<backup><duration>${len * per}</duration></backup>`);
       first = false;
       const voiceNo = (st.staff === 1 ? 1 : 5) + st.voice;
       if (st.voice === 0 && m === from)
@@ -366,13 +369,13 @@ export function toMusicXml(score: Score, opts: MusicXmlOptions): string {
       const dirs = (placed.get(si) ?? []).sort((x, y) => x.pos - y.pos || x.order - y.order);
       let di = 0;
       for (const it of st.items) {
-        while (di < dirs.length && dirs[di].pos < it.piece.pos + it.piece.dur && dirs[di].pos < b) x.push(atOffset(dirs[di++], it.piece.pos));
+        while (di < dirs.length && dirs[di].pos < it.piece.pos + it.piece.dur && dirs[di].pos < b) x.push(atOffset(dirs[di++], it.piece.pos, per));
         if (it.kind === 'forward') {
-          x.push(`<forward><duration>${it.piece.dur}</duration><voice>${voiceNo}</voice><staff>${st.staff}</staff></forward>`);
+          x.push(`<forward><duration>${it.piece.dur * per}</duration><voice>${voiceNo}</voice><staff>${st.staff}</staff></forward>`);
           continue;
         }
         if (it.kind !== 'note') {
-          fmtNote(x, it, null, false, voiceNo, st.staff, '', null);
+          fmtNote(x, it, null, false, voiceNo, st.staff, '', null, '', undefined, per);
           continue;
         }
         const c = it.chord!;
@@ -382,6 +385,11 @@ export function toMusicXml(score: Score, opts: MusicXmlOptions): string {
         spelled(score, c).forEach((sp, j) => {
           let extra = '';
           const tie = toneTie(it, j);
+          const trill = score.trills && !tie.stop ? c.srcByMidi?.[j].map((id) => score.trills!.get(id)).find((x) => x) : undefined;
+          if (trill) {
+            const acc = trillAccidental(sp, trill.up, key?.fifths ?? score.fifths);
+            extra += `<ornaments><trill-mark placement="above"/>${acc ? `<accidental-mark placement="above">${acc}</accidental-mark>` : ''}</ornaments>`;
+          }
           if (plan) {
             for (const id of c.srcByMidi?.[j] ?? []) {
               const tags = [...(!tie.stop ? (plan.first.get(id) ?? []) : []), ...(!tie.start ? (plan.last.get(id) ?? []) : [])];
@@ -396,7 +404,7 @@ export function toMusicXml(score: Score, opts: MusicXmlOptions): string {
           }
           if (!firstNote.has(st.staff)) firstNote.set(st.staff, x.length);
           lastNote.set(st.staff, x.length);
-          fmtNote(x, it, sp, j > 0, voiceNo, st.staff, st.stem, it.acc?.[j] ?? null, extra, tie);
+          fmtNote(x, it, sp, j > 0, voiceNo, st.staff, st.stem, it.acc?.[j] ?? null, extra, tie, per);
         });
         if (it.lastOfChord && c.ottavaStop) x.push(octaveShift('stop', st.staff));
       }
